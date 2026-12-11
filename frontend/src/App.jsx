@@ -23,6 +23,7 @@ import ProgressStatus from './components/ProgressStatus.jsx';
 import StatsPage from './pages/StatsPage.jsx';
 import PurchasePage from './pages/PurchasePage.jsx';
 import StockPage from './pages/StockPage.jsx';
+import SettlePage from './pages/SettlePage.jsx';
 import CallLogPage from './pages/CallLogPage.jsx';
 import MaterialPage from './pages/MaterialPage.jsx';
 import AccountManagement from './pages/AccountManagement.jsx';
@@ -66,6 +67,7 @@ const MENUS = [
       { key: 'statsMain', label: '통계정보', path: '/stats', exact: true },
       { key: 'purchases', label: '매입·매출관리', path: '/stats/purchases', perm: 'purchase.manage', feature: 'purchases' },
       { key: 'stock', label: '재고체크', path: '/stats/stock', perm: 'stock.manage', feature: 'stocks' },
+      { key: 'settle', label: '기사정산', path: '/stats/settle', perm: 'settle.manage', feature: 'engineerSettle' },
     ],
   },
   // 운영자 전용 (업체 관리자는 설정 > 사용자관리 에서 실장을 관리)
@@ -406,6 +408,7 @@ function StatsSubPage({ path, subs }) {
   const has = (key) => subs.some((s) => s.key === key);
   if (path.startsWith('/stats/purchases') && has('purchases')) return <PurchasePage />;
   if (path.startsWith('/stats/stock') && has('stock')) return <StockPage />;
+  if (path.startsWith('/stats/settle') && has('settle')) return <SettlePage />;
   return <StatsPage />;
 }
 

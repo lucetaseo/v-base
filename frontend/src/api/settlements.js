@@ -1,0 +1,257 @@
+// ============================================================
+// 기사 정산 (기능 engineerSettle) — 아르떼(조명): 품목별 도급가 × 수량, 사진으로 완료 확인
+//   1) 상품관리에서 상품마다 도급가(기사에게 주는 금액, product.contractPrice)
+//   2) 기사가 계약의 품목 줄마다 [완료 사진]을 올리면 그 줄은 그 기사가 끝낸 것
+//      사진은 시공 사진(stepPhoto)과 같은 표에 lineKey 를 붙여 저장 — 계약에는 줄마다 누가·언제·몇 장만 (c.lineDone)
+//   3) 계약의 모든 품목 줄에 사진이 있으면 → 기사마다 '정산 대기' (그 기사 줄의 도급가 × 수량 합)
+//   4) 사무실(권한 settle.manage)이 확인 → '정산 완료' (그때 금액을 고정해 c.settles 에 남김, 추가·차감 금액 가능)
+//   기간: 보름 단위 (1~15일 / 16일~말일) — 시공 완료일(마지막 품목 사진 날, 한국 날짜) 기준
+//   c.lineDone: { [lineKey]: { engineerId, engineerName, at, count } }
+//   c.settles:  { [engineerId]: { engineerName, base, adjust, memo, amount, lines: [{ name, qty, price }], doneAt, doneBy } }
+// ============================================================
+import { ApiError, authorize, authorizeEngineer, nowIso, requireFeature } from './core.js';
+import { saveDb } from './runtime.js';
+import { numberOf } from './numbering.js';
+import { addHistory } from './views.js';
+import { formatAddress, won } from '../utils/format.js';
+import { isDateKey } from '../utils/date.js';
+import { addStepPhotos, lineKeysOf, listStepPhotos, removeStepPhoto } from './stepPhotos.js';
+
+export { lineKeysOf };
+
+export const SETTLE_STATE = ['진행 중', '정산 대기', '정산 완료'];
+const FEATURE = 'engineerSettle';
+
+// 한국 날짜 (서버는 UTC 로 돌 수 있어 9시간 더함)
+export const kstDate = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10) : '');
+
+const isMine = (me, s) => (s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId);
+const priceOf = (db, c, l) => {
+  const p = l.productId && db.products.find((x) => x.id === l.productId && x.companyId === c.companyId);
+  return Math.max(0, Number(p?.contractPrice) || 0);
+};
+
+// 계약 하나의 정산 모양 — 기사마다 한 줄 (사진 올린 기사만)
+export function settleRowsOf(db, c) {
+  const keys = lineKeysOf(c);
+  const done = c.lineDone || {};
+  const lines = (c.lineItems || []).map((l, i) => {
+    const d = done[keys[i]];
+    const price = priceOf(db, c, l);
+    return { key: keys[i], name: l.name, qty: l.qty || 1, price, amount: price * (l.qty || 1), engineerId: d?.engineerId || null, engineerName: d?.engineerName || '', at: d?.at || '', count: d?.count || 0 };
+  });
+  const missing = lines.filter((l) => !l.engineerId).length;
+  const finishedAt = missing || !lines.length ? '' : lines.reduce((m, l) => (l.at > m ? l.at : m), '');
+  const settles = c.settles || {};
+  const ids = new Set([...lines.filter((l) => l.engineerId).map((l) => l.engineerId), ...Object.keys(settles).map(Number)]);
+  return [...ids].map((engineerId) => {
+    const mine = lines.filter((l) => l.engineerId === engineerId);
+    const s = settles[engineerId];
+    const base = mine.reduce((sum, l) => sum + l.amount, 0);
+    return {
+      contractId: c.id,
+      no: numberOf(db, c),
+      customerName: c.customerName,
+      category: c.category,
+      address: formatAddress(c),
+      status: c.status,
+      engineerId,
+      engineerName: s?.engineerName || mine[0]?.engineerName || db.engineers.find((e) => e.id === engineerId)?.name || '',
+      lines: s ? s.lines : mine.map(({ name, qty, price, amount, count }) => ({ name, qty, price, amount, count })),
+      totalLines: lines.length,
+      missing,
+      missingNames: lines.filter((l) => !l.engineerId).map((l) => l.name),
+      noPrice: (s ? s.lines : mine).filter((l) => !l.price).length,
+      base: s ? s.base : base,
+      adjust: s?.adjust || 0,
+      memo: s?.memo || '',
+      amount: s ? s.amount : base,
+      state: s ? '정산 완료' : missing ? '진행 중' : '정산 대기',
+      finishedDate: kstDate(finishedAt) || (s ? kstDate(s.doneAt) : ''),
+      doneAt: s?.doneAt || '',
+      doneDate: kstDate(s?.doneAt), // 정산일 (한국 날짜)
+      doneBy: s?.doneBy || '',
+    };
+  });
+}
+
+const inPeriod = (r, from, to) => {
+  if (!from && !to) return true;
+  if (!r.finishedDate) return false; // 진행 중은 기간 지정 없을 때만
+  return (!from || r.finishedDate >= from) && (!to || r.finishedDate <= to);
+};
+
+function allRows(db, companyId, { from, to, state, engineerId } = {}) {
+  const f = isDateKey(from) ? from : '';
+  const t = isDateKey(to) ? to : '';
+  const out = [];
+  db.contracts
+    .filter((c) => c.companyId === companyId && !c.deletedAt && (c.lineDone || c.settles))
+    .forEach((c) =>
+      settleRowsOf(db, c).forEach((r) => {
+        if (c.status === '취소' && r.state !== '정산 완료') return; // 취소된 계약은 이미 정산한 것만
+        if (engineerId && r.engineerId !== Number(engineerId)) return;
+        if (state && r.state !== state) return;
+        if (r.state !== '진행 중' && !inPeriod(r, f, t)) return;
+        out.push(r);
+      }),
+    );
+  return out.sort((a, b) => (b.finishedDate || '9').localeCompare(a.finishedDate || '9') || b.contractId - a.contractId);
+}
+
+const findSettleContract = (db, user, id) => {
+  const c = db.contracts.find((x) => x.id === Number(id) && x.companyId === user.companyId && !x.deletedAt);
+  if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
+  return c;
+};
+
+// 사무실: 기사정산 화면 (통계정보 > 기사정산)
+export const settlements = {
+  // state: '진행 중' | '정산 대기' | '정산 완료' | '' / from·to: 보름 기간 (진행 중은 기간과 상관없이)
+  async list(opts = {}) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    return allRows(db, user.companyId, opts);
+  },
+
+  // 정산 완료: 지금 금액을 고정 (adjust: 추가 +, 차감 -)
+  async confirm(contractId, engineerId, { adjust = 0, memo = '' } = {}) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    const c = findSettleContract(db, user, contractId);
+    const row = settleRowsOf(db, c).find((r) => r.engineerId === Number(engineerId));
+    if (!row) throw new ApiError('이 계약에 그 기사가 완료한 품목이 없습니다.', 'NOT_FOUND');
+    if (row.state === '정산 완료') throw new ApiError('이미 정산 완료된 건입니다.');
+    if (row.state === '진행 중') throw new ApiError(`아직 사진이 없는 품목이 있습니다: ${row.missingNames.join(', ')}`);
+    const adj = Math.round(Number(adjust) || 0);
+    if (Math.abs(adj) > 100000000) throw new ApiError('추가·차감 금액을 확인해 주세요.');
+    const amount = row.base + adj;
+    if (amount < 0) throw new ApiError('차감 금액이 정산 금액보다 큽니다.');
+    c.settles = { ...(c.settles || {}) };
+    c.settles[row.engineerId] = {
+      engineerName: row.engineerName,
+      base: row.base,
+      adjust: adj,
+      memo: String(memo || '').trim().slice(0, 200),
+      amount,
+      lines: row.lines.map(({ name, qty, price }) => ({ name, qty, price, amount: price * qty })),
+      doneAt: nowIso(),
+      doneBy: user.name,
+    };
+    addHistory(c, user, '기사 정산', [{ label: `${row.engineerName} 기사`, from: '정산 대기', to: `정산 완료 ${won(amount)}${adj ? ` (추가·차감 ${won(adj)})` : ''}` }]);
+    c.updatedAt = nowIso();
+    saveDb(db);
+    return settleRowsOf(db, c).find((r) => r.engineerId === row.engineerId);
+  },
+
+  // 그 기사가 올린 품목 완료 사진 (확인용)
+  async photos(contractId, engineerId) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    const c = findSettleContract(db, user, contractId);
+    const keys = new Set(Object.entries(c.lineDone || {}).filter(([, d]) => d.engineerId === Number(engineerId)).map(([k]) => k));
+    return listStepPhotos(db, c).filter((p) => keys.has(p.lineKey));
+  },
+
+  // 정산 완료 되돌리기 (잘못 눌렀을 때)
+  async cancel(contractId, engineerId) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    const c = findSettleContract(db, user, contractId);
+    const s = c.settles?.[Number(engineerId)];
+    if (!s) throw new ApiError('정산 완료된 건이 아닙니다.', 'NOT_FOUND');
+    c.settles = { ...c.settles };
+    delete c.settles[Number(engineerId)];
+    if (!Object.keys(c.settles).length) delete c.settles;
+    addHistory(c, user, '기사 정산', [{ label: `${s.engineerName} 기사`, from: `정산 완료 ${won(s.amount)}`, to: '정산 취소' }]);
+    c.updatedAt = nowIso();
+    saveDb(db);
+    return { ok: true };
+  },
+};
+
+// 기사모바일: 품목별 완료 사진 + 내 정산 (engineerApp 에 합쳐짐)
+const assignedContract = (db, user, id) => {
+  const c = db.contracts.find((x) => x.id === Number(id) && x.companyId === user.companyId && !x.deletedAt);
+  if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
+  return c;
+};
+
+// 사진을 붙일 회차: 내 회차 중 오늘까지 가장 최근 것 (없으면 첫 내 회차)
+function myStepIndex(user, c) {
+  const today = kstDate(nowIso());
+  const mine = c.schedules.map((s, i) => ({ s, i })).filter(({ s }) => isMine(user, s));
+  const past = mine.filter(({ s }) => s.date && s.date <= today).sort((a, b) => b.s.date.localeCompare(a.s.date));
+  return (past[0] || mine[0])?.i ?? -1;
+}
+
+export const engineerSettle = {
+  // 계약의 품목 줄 + 누가 완료했는지 (내 줄만 도급가)
+  async lineWork(contractId) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    const c = assignedContract(db, user, contractId);
+    const keys = lineKeysOf(c);
+    const settled = !!c.settles?.[user.engineerId];
+    return {
+      settled,
+      lines: (c.lineItems || []).map((l, i) => {
+        const d = c.lineDone?.[keys[i]];
+        const mine = d?.engineerId === user.engineerId;
+        const price = priceOf(db, c, l);
+        return { key: keys[i], name: l.name, qty: l.qty || 1, done: !!d, mine, by: d?.engineerName || '', count: d?.count || 0, at: d?.at || '', ...(mine || !d ? { price, amount: price * (l.qty || 1) } : {}) };
+      }),
+    };
+  },
+
+  // 품목 완료 사진 올리기 → 그 줄은 내가 끝낸 것
+  async addLinePhotos(contractId, lineKey, photos = []) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    const c = assignedContract(db, user, contractId);
+    const keys = lineKeysOf(c);
+    const i = keys.indexOf(String(lineKey));
+    if (i < 0) throw new ApiError('품목을 찾을 수 없습니다. 화면을 새로 열어 주세요.', 'NOT_FOUND');
+    const d = c.lineDone?.[keys[i]];
+    if (d && d.engineerId !== user.engineerId) throw new ApiError(`${d.engineerName} 기사님이 이미 완료한 품목입니다.`);
+    if (c.settles?.[user.engineerId]) throw new ApiError('이 계약은 정산이 끝났습니다. 바꿀 것이 있으면 사무실에 알려 주세요.');
+    const step = myStepIndex(user, c);
+    if (step < 0) throw new ApiError('본인에게 배정된 일정이 아닙니다.', 'FORBIDDEN');
+    const list = (Array.isArray(photos) ? photos : []).filter(Boolean).map((p) => ({ ...(typeof p === 'string' ? { image: p } : p), item: c.lineItems[i].name }));
+    if (!list.length) throw new ApiError('사진을 골라 주세요.');
+    addStepPhotos(db, user, c, step, list, { lineKey: keys[i] });
+    const count = (db.paymentReceipts || []).filter((r) => r.contractId === c.id && r.lineKey === keys[i]).length;
+    c.lineDone = { ...(c.lineDone || {}), [keys[i]]: { engineerId: user.engineerId, engineerName: user.name, at: nowIso(), count } };
+    const missing = keys.filter((k) => !c.lineDone[k]).length;
+    addHistory(c, user, '품목 완료 사진 (기사)', [{ label: c.lineItems[i].name, from: d ? `${d.count}장` : '', to: `${count}장${missing ? '' : ' — 모든 품목 완료, 정산 대기'}` }]);
+    saveDb(db);
+    return engineerSettle.lineWork(contractId);
+  },
+
+  // 품목 완료 사진 보기 (그 품목 것만)
+  async linePhotos(contractId, lineKey) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    const c = assignedContract(db, user, contractId);
+    return listStepPhotos(db, c).filter((p) => p.lineKey === String(lineKey));
+  },
+
+  // 내가 올린 품목 완료 사진 지우기 (0장이 되면 그 품목은 다시 '사진 없음')
+  async removeLinePhoto(contractId, photoId) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    const c = assignedContract(db, user, contractId);
+    const row = (db.paymentReceipts || []).find((r) => r.id === Number(photoId) && r.contractId === c.id && r.lineKey);
+    if (!row) throw new ApiError('사진을 찾을 수 없습니다.', 'NOT_FOUND');
+    removeStepPhoto(db, user, c, photoId, { onlyMine: true });
+    saveDb(db);
+    return engineerSettle.lineWork(contractId);
+  },
+
+  // 내 정산 (기간: 보름) — 진행 중 / 정산 대기 / 정산 완료
+  async mySettlements({ from, to } = {}) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    return allRows(db, user.companyId, { from, to, engineerId: user.engineerId }).map(({ address, status, memo, doneBy, ...r }) => ({ ...r, memo }));
+  },
+};

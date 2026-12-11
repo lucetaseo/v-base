@@ -36,6 +36,7 @@ import { calcAmounts, materialText, scopeOf, timeLabel } from '../utils/contract
 import { formatAddress } from '../utils/format.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
 import { engineerMaterials } from './materials.js';
+import { engineerSettle } from './settlements.js';
 
 export const settingsOf = (company) => ({ ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) });
 
@@ -454,6 +455,7 @@ function isMine(me, s) {
 
 export const engineerApp = {
   ...engineerMaterials, // 자재 요청 (기능 materialRequest)
+  ...engineerSettle, // 품목 완료 사진·내 정산 (기능 engineerSettle)
   async mySchedules({ from, to } = {}) {
     const { db, user } = await authorizeEngineer();
     const out = [];

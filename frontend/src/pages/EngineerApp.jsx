@@ -17,13 +17,16 @@ import LineItems from '../components/LineItems.jsx';
 import InstallCard from '../components/InstallCard.jsx';
 import MapLink from '../components/MapLink.jsx';
 import { ContractMaterials, MaterialCard } from '../components/MaterialRequests.jsx';
+import { LineWork, MySettle } from '../components/EngineerSettle.jsx';
 
 // 기사모바일: 기사 계정으로 로그인하면 이 화면만 보입니다 (휴대폰 화면 기준).
 export default function EngineerApp({ route }) {
   const { user, company, logout } = useAuth();
   usePageTitle(`기사모바일 · ${company?.name || ''} VerityBase`, `${company?.name || ''} 기사`.trim());
-  const tab = route?.path === '/m/off' ? 'off' : route?.path === '/m/materials' ? 'materials' : 'schedule';
+  const TAB_OF = { '/m/off': 'off', '/m/materials': 'materials', '/m/settle': 'settle' };
+  const tab = TAB_OF[route?.path] || 'schedule';
   const materialOn = currentHasFeature('materialRequest');
+  const settleOn = currentHasFeature('engineerSettle');
   // 자재 요청 빨간 숫자: 사무실이 답했는데 아직 안 본 것
   const [matNew, setMatNew] = useState(0);
   useEffect(() => {
@@ -37,12 +40,12 @@ export default function EngineerApp({ route }) {
   // 기사 계정은 /engineer 주소만 사용
   useEffect(() => {
     // 기사모바일 주소는 /{업체}/m — 예전 주소(/engineer...)로 오면 같은 화면의 새 주소로
-    if (route && route.path !== '/m' && route.path !== '/m/off' && route.path !== '/m/materials' && !detail) {
+    if (route && route.path !== '/m' && !TAB_OF[route.path] && !detail) {
       const old = route.path.startsWith('/engineer') ? `/m${route.path.slice('/engineer'.length)}${window.location.search}` : '/m';
       navigate(old, { replace: true });
     }
   }, [route?.path]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setTab = (t) => navigate(t === 'off' ? '/m/off' : t === 'materials' ? '/m/materials' : '/m');
+  const setTab = (t) => navigate(t === 'schedule' ? '/m' : `/m/${t}`);
 
   return (
     <div className="engineer-app">
@@ -76,6 +79,11 @@ export default function EngineerApp({ route }) {
             자재 요청{matNew > 0 && <b className="nav-badge">{matNew}</b>}
           </button>
         )}
+        {settleOn && (
+          <button type="button" className={tab === 'settle' ? 'active' : ''} onClick={() => setTab('settle')}>
+            정산
+          </button>
+        )}
       </nav>
       {detail ? (
         <ContractView id={Number(detail.id)} step={Number(route.query.get('step'))} />
@@ -83,6 +91,8 @@ export default function EngineerApp({ route }) {
         <MySchedules />
       ) : tab === 'materials' && materialOn ? (
         <MyMaterials onSeen={setMatNew} />
+      ) : tab === 'settle' && settleOn ? (
+        <MySettle />
       ) : (
         <MyOffs />
       )}
@@ -714,6 +724,8 @@ function ContractView({ id, step }) {
               onError={handleError}
             />
           ))}
+
+      {currentHasFeature('engineerSettle') && <LineWork key={`lw${c.id}`} contractId={c.id} />}
 
       {currentHasFeature('materialRequest') && (
         <ContractMaterials

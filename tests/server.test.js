@@ -3159,3 +3159,89 @@ test('자재 요청 (materialRequest): 기사 요청 → 자재 담당(권한)�
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('기사 정산 (engineerSettle): 도급가 × 수량, 품목 완료 사진 → 정산 대기 → 사무실 정산 완료(추가·차감)·취소, 사진 지우기 제한, 권한·기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const p1 = await admin.ok('products', 'save', { name: '다운라이트', category: '줄눈', price: 30000, contractPrice: 8000 });
+  const p2 = await admin.ok('products', 'save', { name: '실링팬', category: '줄눈', price: 300000, contractPrice: 50000 });
+  assert.equal(p1.contractPrice, 8000, '상품에 도급가 저장');
+  const c = await admin.ok('contracts', 'create', {
+    ...base,
+    customerName: '정산고객',
+    customerPhone: '010-7272-1111',
+    lineItems: [
+      { productId: p1.id, name: '다운라이트', qty: 10, unitPrice: 30000 },
+      { productId: p2.id, name: '실링팬', qty: 1, unitPrice: 300000 },
+      { name: '직접입력 품목', qty: 1, unitPrice: 10000 },
+    ],
+    schedules: [{ date: '2026-12-01', time: '09:00', assignType: 'engineer', engineerId: gongId }],
+  });
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const img = (ch) => `data:image/png;base64,${ch.repeat(400)}`;
+  try {
+    assert.equal((await eng('engineerApp', 'lineWork', c.id)).status, 403, '기능 꺼지면 막힘');
+    assert.equal((await admin('settlements', 'list', {})).status, 403, '기능 꺼지면 막힘 (사무실)');
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true } });
+    let lw = await eng.ok('engineerApp', 'lineWork', c.id);
+    assert.deepEqual(lw.lines.map((l) => [l.key, l.done, l.amount]), [['다운라이트#1', false, 80000], ['실링팬#1', false, 50000], ['직접입력 품목#1', false, 0]]);
+    // 사진 2줄 → 진행 중
+    await eng.ok('engineerApp', 'addLinePhotos', c.id, '다운라이트#1', [img('A'), img('B')]);
+    lw = await eng.ok('engineerApp', 'addLinePhotos', c.id, '실링팬#1', [img('C')]);
+    assert.deepEqual(lw.lines.map((l) => [l.done, l.mine, l.count]), [[true, true, 2], [true, true, 1], [false, false, 0]]);
+    assert.equal((await eng('engineerApp', 'addLinePhotos', c.id, '없는품목#1', [img('D')])).status, 404);
+    let mine = await eng.ok('engineerApp', 'mySettlements', {});
+    assert.equal(mine.length, 1);
+    assert.equal(mine[0].state, '진행 중');
+    assert.deepEqual(mine[0].missingNames, ['직접입력 품목']);
+    assert.equal((await admin('settlements', 'confirm', c.id, gongId, {})).status, 400, '진행 중은 정산 완료 불가');
+    // 마지막 줄 → 정산 대기 (합계 80,000 + 50,000 + 0)
+    await eng.ok('engineerApp', 'addLinePhotos', c.id, '직접입력 품목#1', [img('E')]);
+    const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    let rows = await admin.ok('settlements', 'list', { from: day, to: day });
+    let r = rows.find((x) => x.contractId === c.id);
+    assert.equal(r.state, '정산 대기');
+    assert.equal(r.amount, 130000);
+    assert.equal(r.noPrice, 1, '도급가 없는 줄 표시');
+    assert.equal(r.finishedDate, day);
+    assert.equal((await admin.ok('settlements', 'list', { from: '2020-01-01', to: '2020-01-15' })).some((x) => x.contractId === c.id), false, '다른 보름에는 안 보임');
+    assert.equal((await admin.ok('settlements', 'photos', c.id, gongId)).length, 4);
+    // 권한 없는 실장 불가, 기사는 사무실 목록 불가
+    await admin.ok('users', 'create', { loginId: 'settleview', password: 'set12345', name: '보기실장', permissions: ['contract.view'] });
+    const viewer = client();
+    await viewer.ok('auth', 'login', 'settleview', 'set12345');
+    assert.equal((await viewer('settlements', 'list', {})).status, 403);
+    assert.equal((await eng('settlements', 'list', {})).status, 403);
+    // 정산 완료 (추가 +20,000) → 금액 고정, 그 뒤 도급가를 바꿔도 그대로
+    r = await admin.ok('settlements', 'confirm', c.id, gongId, { adjust: 20000, memo: '추가 타공' });
+    assert.equal(r.state, '정산 완료');
+    assert.equal(r.amount, 150000);
+    await admin.ok('products', 'save', { ...p1, contractPrice: 9000 });
+    rows = await admin.ok('settlements', 'list', { from: day, to: day, state: '정산 완료' });
+    assert.equal(rows.find((x) => x.contractId === c.id).amount, 150000, '정산 완료 금액은 고정');
+    mine = await eng.ok('engineerApp', 'mySettlements', { from: day, to: day });
+    assert.equal(mine[0].state, '정산 완료');
+    assert.equal(mine[0].amount, 150000);
+    // 정산 끝난 품목 사진은 못 지움 / 새로 못 올림
+    const photos = await eng.ok('engineerApp', 'linePhotos', c.id, '다운라이트#1');
+    assert.equal(photos.length, 2);
+    assert.equal((await eng('engineerApp', 'removeLinePhoto', c.id, photos[0].id)).status, 400);
+    assert.equal((await eng('engineerApp', 'addLinePhotos', c.id, '다운라이트#1', [img('F')])).status, 400);
+    // 정산 취소 → 정산 대기 (새 도급가로 다시 계산), 사진 다 지우면 그 줄은 다시 사진 없음 → 진행 중
+    await admin.ok('settlements', 'cancel', c.id, gongId);
+    rows = await admin.ok('settlements', 'list', { from: day, to: day });
+    assert.equal(rows.find((x) => x.contractId === c.id).amount, 140000);
+    const sp = await eng.ok('engineerApp', 'linePhotos', c.id, '실링팬#1');
+    lw = await eng.ok('engineerApp', 'removeLinePhoto', c.id, sp[0].id);
+    assert.equal(lw.lines[1].done, false);
+    mine = await eng.ok('engineerApp', 'mySettlements', {});
+    assert.equal(mine.find((x) => x.contractId === c.id).state, '진행 중');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
