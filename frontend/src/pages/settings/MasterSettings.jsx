@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
-import { currentHasFeature, currentWorkCategories, DEFAULT_SCHEDULE_SETTINGS, PRODUCT_KINDS } from '../../constants.js';
+import { currentHasFeature, currentWorkCategories, DEFAULT_SCHEDULE_SETTINGS, PRODUCT_KINDS, teamColor } from '../../constants.js';
 import { formatPhone, won } from '../../utils/format.js';
 import Pagination from '../../components/Pagination.jsx';
 import MoneyInput from '../../components/MoneyInput.jsx';
@@ -373,11 +373,33 @@ export function TeamSettings() {
         { key: 'name', label: '팀명', className: 'bold-text' },
         { key: 'kind', label: '종류' },
         { key: 'description', label: '설명', className: 'text-left' },
+        ...(currentHasFeature('scheduleBoard') ? [{ key: 'color', label: '달력 색', render: (r) => (r.kind === '시공팀' ? <span className="team-dot" style={{ background: teamColor(r) }} /> : '-') }] : []),
       ]}
       fields={[
         { key: 'name', label: '팀명', required: true },
         { key: 'kind', label: '종류', type: 'select', options: ['부서', '시공팀'], help: "시공팀은 계약서 '팀배정'과 기사 소속팀에 사용됩니다." },
         { key: 'description', label: '설명', wide: true },
+        ...(currentHasFeature('scheduleBoard')
+          ? [
+              {
+                key: 'color',
+                label: '달력 색',
+                type: 'custom',
+                render: (form, setField) => (
+                  <span className="team-color-field">
+                    <input type="color" value={form.color || teamColor(form.id ? form : null)} onChange={(e) => setField('color', e.target.value)} />
+                    {form.color ? (
+                      <button type="button" className="btn-link" onClick={() => setField('color', '')}>
+                        자동 색으로
+                      </button>
+                    ) : (
+                      <span className="sub-text">자동 (고르면 일정 달력에 이 색)</span>
+                    )}
+                  </span>
+                ),
+              },
+            ]
+          : []),
       ]}
     />
   );

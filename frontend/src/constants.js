@@ -92,6 +92,7 @@ export const FEATURES = [
   { key: 'customerLinkOnly', label: '고객 페이지는 받은 링크로만 (이름·휴대폰번호 로그인 막기 — 계약마다 다른 난수 링크)', on: false },
   { key: 'customerScheduleText', label: '고객 페이지 시공일은 조명 시공일만 글자로 (달력·목공·도배 등 다른 날짜 숨김)', on: false },
   { key: 'taxRequest', label: '고객 현금영수증·세금계산서 요청 (고객 페이지에서 요청 · 사업자등록증 사진 → 계약 목록 표시 · 발급 완료 · 엑셀)', on: false },
+  { key: 'scheduleBoard', label: '일정 달력 개선 (팀별 색 · 그날 담당별로 골라 보기 · 일정 메모 · 세대 정보 펼치기)', on: false },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];
 export function hasFeature(company, key) {
@@ -99,6 +100,9 @@ export function hasFeature(company, key) {
   const v = company?.features?.[key];
   return typeof v === 'boolean' ? v : f ? f.on : true;
 }
+// 일정 달력 팀 색 (기능 scheduleBoard): 팀에 색을 안 정했으면 번호 순으로 자동
+export const TEAM_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#4f46e5', '#059669', '#dc2626', '#65a30d', '#0d9488', '#7c3aed', '#c2410c'];
+export const teamColor = (team) => (team ? team.color || TEAM_COLORS[(Number(team.id) || 0) % TEAM_COLORS.length] : '#6b7280');
 export const currentHasFeature = (key) => hasFeature(currentCompany, key);
 // 운영자 입력 → { key: true/false } (모르는 이름은 버림)
 export function parseFeatures(value) {

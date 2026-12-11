@@ -784,6 +784,20 @@ export const contracts = {
     return contractView(c, user, db);
   },
 
+  // 일정 메모 (기능 scheduleBoard): 그 집 특이사항 — 미시공·자재·출입 등, 일정 달력에서 한눈에 보고 바로 고침
+  async setScheduleMemo(id, memo) {
+    const { db, user } = await authorize('schedule.edit');
+    requireFeature(db, user, 'scheduleBoard');
+    const c = findContract(db, user, id);
+    const next = String(memo || '').trim().slice(0, 500);
+    const before = c.scheduleMemo || '';
+    if (next === before) return { scheduleMemo: before };
+    c.scheduleMemo = next;
+    addHistory(c, user, '일정 메모', [{ label: '일정 메모', from: before, to: next }]);
+    saveDb(db);
+    return { scheduleMemo: next };
+  },
+
   // AS 접수(on=true) / AS 완료(on=false) — 계약 목록에서 여러 건, 계약 상세에서 한 건
   //   info: AS 접수 { date(접수일), request(요청 내용) }
   //   AS관리로 옮긴 계약은 계속 AS관리에 둠 (AS는 AS대로 관리). 재발할 수 있어 회차별로 쌓음:

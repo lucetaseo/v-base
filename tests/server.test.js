@@ -3075,3 +3075,31 @@ test('고객 현금영수증·세금계산서 요청 (taxRequest): 고객 요청
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('일정 달력 개선 (scheduleBoard): 팀 색 저장, 일정 메모 저장·달력에 보임·변경이력, 권한·기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '메모고객', customerPhone: '010-5353-1111', schedules: [{ date: '2026-11-05', ampm: '오전' }] });
+  try {
+    assert.equal((await admin('contracts', 'setScheduleMemo', c.id, '거실 미시공')).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { scheduleBoard: true } });
+    // 팀 색: 올바른 색만 저장
+    const t = await admin.ok('teams', 'save', { name: '색팀', kind: '시공팀', color: '#FF0000' });
+    assert.equal(t.color, '#ff0000');
+    assert.equal((await admin.ok('teams', 'save', { id: t.id, name: '색팀', kind: '시공팀', color: 'red' })).color, '', '잘못된 값은 자동 색');
+    // 일정 메모
+    await admin.ok('contracts', 'setScheduleMemo', c.id, '  거실 미시공 — 다음 방문 때 처리  ');
+    const row = (await admin.ok('schedules', 'list', { from: '2026-11-01', to: '2026-11-30' })).find((x) => x.contract.id === c.id);
+    assert.equal(row.contract.scheduleMemo, '거실 미시공 — 다음 방문 때 처리');
+    const full = await admin.ok('contracts', 'get', c.id);
+    assert.ok(full.history.some((h) => h.action === '일정 메모'));
+    const eng = client();
+    await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+    assert.notEqual((await eng('contracts', 'setScheduleMemo', c.id, 'x')).status, 200, '기사는 못 고침');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

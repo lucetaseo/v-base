@@ -243,6 +243,8 @@ const FOCUS_CALLS = new Set([
   'contracts.create',
   'contracts.update',
   'contracts.updateSchedule',
+  'contracts.setScheduleMemo',
+  'contracts.setTaxDone',
   'contracts.setAs',
   'contracts.moveToTrash',
   'contracts.restore',
