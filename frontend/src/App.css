@@ -7678,3 +7678,77 @@ a.import-no:hover {
   border-radius: 4px;
   display: block;
 }
+
+/* ===== 바로가기 링크 (기능 quickLinks) ===== */
+.quick-links {
+  position: relative;
+  display: inline-block;
+}
+.quick-links-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+.quick-links-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 41;
+  min-width: 260px;
+  max-width: min(360px, calc(100vw - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid #d6dbe3;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+  padding: 4px;
+}
+.quick-links-pop a {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: #1a202c;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.quick-links-pop a:hover {
+  background: #ebf4ff;
+}
+.quick-links-pop a .sub-text {
+  font-weight: 400;
+  font-size: 11px;
+}
+.quick-links.eng {
+  display: block;
+  margin-top: 6px;
+}
+.quick-links.eng .btn-quick {
+  background: rgba(255, 255, 255, 0.9);
+}
+.quick-link-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.quick-link-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.quick-link-row .ql-title {
+  width: 180px;
+}
+.quick-link-row .ql-url {
+  flex: 1;
+  min-width: 220px;
+}
+.quick-link-rows + .section-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

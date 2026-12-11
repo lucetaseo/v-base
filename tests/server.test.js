@@ -3319,3 +3319,39 @@ test('도면 도우미 (drawingTools): 상품 아이콘·색 → 고객 도면 �
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('바로가기 링크 (quickLinks): 설정 권한으로 저장·정리, 내 정보(me)에 실림, 기사는 기사용만, 기능 끄면 빈 목록 / 세대 링크 30개까지', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    assert.equal((await admin('companies', 'saveQuickLinks', [{ title: 'a', url: 'https://a.example' }])).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { quickLinks: true, householdLinks: true } });
+    assert.equal((await admin('companies', 'saveQuickLinks', [{ title: '나쁜', url: 'javascript:alert(1)' }])).status, 400, 'http(s) 주소만');
+    assert.equal((await eng('companies', 'saveQuickLinks', [])).status, 403, '기사는 저장 불가');
+    const saved = await admin.ok('companies', 'saveQuickLinks', [
+      { title: '이슈 체커', url: 'https://issues.example/teams' },
+      { title: '', url: 'https://manual.example/cs', forEngineer: true },
+      { title: '빈 줄', url: '' },
+    ]);
+    assert.deepEqual(saved, [
+      { title: '이슈 체커', url: 'https://issues.example/teams', forEngineer: false },
+      { title: 'manual.example/cs', url: 'https://manual.example/cs', forEngineer: true },
+    ]);
+    assert.equal((await admin.ok('auth', 'me')).company.quickLinks.length, 2);
+    assert.deepEqual((await eng.ok('auth', 'me')).company.quickLinks.map((l) => l.title), ['manual.example/cs'], '기사는 기사용 링크만');
+    assert.equal((await admin('companies', 'saveQuickLinks', Array.from({ length: 31 }, (_, i) => ({ url: `https://x.example/${i}` })))).status, 400, '30개까지');
+    // 세대 참고 링크 30개까지
+    const links = Array.from({ length: 35 }, (_, i) => ({ title: `링크${i}`, url: `https://h.example/${i}` }));
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '링크고객', customerPhone: '010-9191-1111', links });
+    assert.equal((await admin.ok('contracts', 'get', c.id)).links.length, 30);
+    await sup.ok('companies', 'update', good.id, { features: {} });
+    assert.deepEqual((await admin.ok('auth', 'me')).company.quickLinks, [], '기능 끄면 빈 목록');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

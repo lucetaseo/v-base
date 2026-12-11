@@ -43,6 +43,7 @@ import {
 } from '../constants.js';
 import {
   calcAmounts,
+  copyPrefill,
   groupPrefill,
   offBlocks,
   slotOf,
@@ -136,7 +137,8 @@ function initialForm(contract, company, user) {
 // 계약서 작성/수정 화면. contractId 가 없으면 신규.
 // prefillFrom: 이 계약과 같은 계약자·현장으로 새 시공을 추가할 때 원본 계약 id
 // prefillCategory: 계약 상세의 [+ 청소] 등으로 들어오면 그 구분으로 시작
-export default function ContractEditor({ contractId, prefillFrom, prefillCategory, engineers, onClose }) {
+// prefillCopy: 계약 복사 (기능 contractCopy) — 이 계약의 품목·금액·메모까지 같은 내용으로 새 계약
+export default function ContractEditor({ contractId, prefillFrom, prefillCategory, prefillCopy, engineers, onClose }) {
   const { user, company, can, handleError } = useAuth();
   const isEdit = !!contractId;
   const showAmount = can('contract.amount');
@@ -144,7 +146,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
   const brands = company?.brands?.length ? company.brands : BRANDS;
 
   const [contract, setContract] = useState(null);
-  const [form, setForm] = useState(() => (isEdit || prefillFrom ? null : initialForm(null, company, user)));
+  const [form, setForm] = useState(() => (isEdit || prefillFrom || prefillCopy ? null : initialForm(null, company, user)));
   const [saving, setSaving] = useState(false);
   const [productList, setProductList] = useState([]);
   const [allProducts, setAllProducts] = useState(false);
@@ -183,7 +185,13 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
   };
 
   useEffect(() => {
-    if (!isEdit && prefillFrom) {
+    if (!isEdit && prefillCopy) {
+      contractApi
+        .get(prefillCopy)
+        .then((src) => setForm({ ...initialForm(null, company, user), ...copyPrefill(src) }))
+        .catch(() => setForm(initialForm(null, company, user)));
+    }
+    if (!isEdit && !prefillCopy && prefillFrom) {
       contractApi
         .get(prefillFrom)
         .then((src) => setForm({ ...initialForm(null, company, user), ...groupPrefill(src), ...(currentCategories().includes(prefillCategory) ? { category: prefillCategory } : {}) }))
@@ -1339,7 +1347,7 @@ function ProductSearch({ items, kind, label, onPick }) {
   );
 }
 
-// 세대 참고 링크 (기능 householdLinks): 제목 + 주소 줄 여러 개 (최대 10개, http(s) 주소만 저장됨)
+// 세대 참고 링크 (기능 householdLinks): 제목 + 주소 줄 여러 개 (최대 30개, http(s) 주소만 저장됨)
 function LinksEditor({ links, onChange }) {
   const setRow = (i, patch) => onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   return (
@@ -1353,7 +1361,7 @@ function LinksEditor({ links, onChange }) {
           </button>
         </div>
       ))}
-      {links.length < 10 && (
+      {links.length < 30 && (
         <button type="button" className="btn-dark-sm" onClick={() => onChange([...links, { title: '', url: '' }])}>
           + 링크 추가
         </button>

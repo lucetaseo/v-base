@@ -229,6 +229,7 @@ const LIGHT_TABLES = {
   'notifications.saveAlimtalkSettings': [],
   'companies.termsSettings': [], // 계약조건: 업체 표만
   'auditLogs.list': [], // 수정 로그: 로그 표만 (scope.auditLogs)
+  'companies.saveQuickLinks': [], // 업체 표만 바꿈
   'companies.saveContractTerms': [], // 업체 표만 바꿈 (운영자가 전체 업체 계약까지 읽지 않게)
 };
 

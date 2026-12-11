@@ -317,11 +317,12 @@ function normalizeContractInput(db, user, data, existing) {
 
 // 입금 1건 정규화. 카드번호는 뒤 4자리만 저장 (전체 카드번호 저장 금지)
 // 세대 참고 링크: 제목 + http(s) 주소, 최대 10개 (빈 줄·잘못된 주소는 버림)
+export const LINKS_MAX = 30; // 세대 참고 링크 최대 (아르떼 요청으로 10 → 30)
 function cleanLinks(list) {
   return (Array.isArray(list) ? list : [])
     .map((l) => ({ title: String(l?.title || '').trim().slice(0, 50), url: String(l?.url || '').trim().slice(0, 500) }))
     .filter((l) => /^https?:\/\/\S+$/i.test(l.url))
-    .slice(0, 10)
+    .slice(0, LINKS_MAX)
     .map((l) => ({ title: l.title || l.url.replace(/^https?:\/\//i, '').slice(0, 50), url: l.url }));
 }
 
