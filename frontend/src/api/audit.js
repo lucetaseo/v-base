@@ -116,7 +116,7 @@ const TABLES = {
   stocks: (r) => `재고 ${r.name || ''}${r.spec ? ` (${r.spec})` : ''}`,
   purchases: (r) => `${r.kind === '매출' ? '매출' : '매입'} ${r.date || ''} ${r.item || ''}`.trim(),
   notifications: (r) => `알림톡 ${r.template || ''} → ${r.receiverName || ''}`,
-  paymentReceipts: (r) => (r.kind === 'contractPaper' ? '실물 계약서 사진' : r.kind === 'asPhoto' ? 'AS 사진' : '입금 영수증 사진'),
+  paymentReceipts: (r) => (r.kind === 'aptPlan' ? '아파트 타입 기본 도면' : r.kind === 'contractPaper' ? '실물 계약서 사진' : r.kind === 'asPhoto' ? 'AS 사진' : '입금 영수증 사진'),
 };
 
 // 항목 이름 (없는 항목은 영문 이름 그대로)

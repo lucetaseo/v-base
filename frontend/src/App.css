@@ -5612,6 +5612,21 @@ button.paper-add { font: inherit; }
   width: 100%;
 }
 
+.feature-panel { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.feature-group { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
+.feature-group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.feature-switches .perm-check.on { color: #1a5fd0; }
+
+/* 아파트 타입 기본 도면 */
+.apt-types-modal { max-width: 760px; }
+.apt-types-table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.apt-types-table th, .apt-types-table td { padding: 4px 6px; border-bottom: 1px solid #eef0f3; text-align: left; }
+.apt-types-table tr.on td { background: #f0f6ff; }
+.apt-plan-card { display: flex; flex-direction: column; gap: 4px; width: 150px; border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px; }
+.apt-plan-card img { width: 100%; height: 100px; object-fit: contain; background: #fafafa; }
+.dwg-type-banner { background: #eef6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dwg-add.dwg-type-on { background: #1a5fd0; color: #fff; border-color: #1a5fd0; }
+
 /* 계약 상세: 패키지·추가시공품목 칸 아래 금액 */
 .line-items-total {
   margin-top: 4px;

@@ -211,8 +211,11 @@ function SuperAdminView() {
                     {c.name}
                     <div className="sub-text">브랜드: {c.brands.join(', ')}</div>
                     <div className="sub-text">시공 구분: {companyCategories(c).join(' · ')}</div>
-                    {FEATURES.some((f) => !hasFeature(c, f.key)) && (
-                      <div className="sub-text">꺼진 기능: {FEATURES.filter((f) => !hasFeature(c, f.key)).map((f) => f.label).join(' · ')}</div>
+                    {FEATURES.some((f) => !f.on && hasFeature(c, f.key)) && (
+                      <div className="sub-text">켠 업체 전용·새 기능: {FEATURES.filter((f) => !f.on && hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
+                    )}
+                    {FEATURES.some((f) => f.on && !hasFeature(c, f.key)) && (
+                      <div className="sub-text">끈 기본 기능: {FEATURES.filter((f) => f.on && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
                     )}
                     {c.code ? (
                       <div className="company-url">
@@ -340,18 +343,7 @@ function SuperAdminView() {
             <CategoryEditor value={companyForm.categories || []} onChange={(categories) => setCompanyForm({ ...companyForm, categories })} />
           </Row>
           <Row label="기능 켜기/끄기">
-            <div className="feature-switches">
-              {FEATURES.map((f) => (
-                <label key={f.key} className="perm-check">
-                  <input
-                    type="checkbox"
-                    checked={!!companyForm.features?.[f.key]}
-                    onChange={(e) => setCompanyForm({ ...companyForm, features: { ...companyForm.features, [f.key]: e.target.checked } })}
-                  />
-                  {f.label}
-                </label>
-              ))}
-            </div>
+            <FeatureSwitches value={companyForm.features || {}} onChange={(features) => setCompanyForm({ ...companyForm, features })} />
             <div className="sub-text">체크를 빼면 이 업체 화면에서 그 기능이 사라지고 서버에서도 막힙니다. (자료는 지워지지 않아 다시 켜면 그대로)</div>
           </Row>
           <Row label="이용기간 *">
@@ -703,6 +695,59 @@ function CategoryEditor({ value, onChange }) {
         <button type="button" className="btn-link" onClick={() => onChange([...LIGHTING_CATEGORIES])}>조명용으로</button>
       </div>
       <div className="sub-text">▲▼ 로 순서를 바꾸면 계약 등록의 [구분] 칸이 이 순서로 나옵니다. 뺀 구분의 예전 계약은 그대로 남습니다.</div>
+    </div>
+  );
+}
+
+// 기능 켜기/끄기 (운영자): 기본 기능 / 업체 전용·새 기능(기본 꺼짐) 두 묶음 — 묶음마다 [모두 켜기]·[모두 끄기], 전체 [기본값으로]
+function FeatureSwitches({ value, onChange }) {
+  const [q, setQ] = useState('');
+  const groups = [
+    { title: '업체 전용 · 새 기능 (기본 꺼짐 — 필요한 업체만 켬)', list: FEATURES.filter((f) => !f.on) },
+    { title: '기본 기능 (기본 켜짐)', list: FEATURES.filter((f) => f.on) },
+  ];
+  const setAll = (list, on) => onChange({ ...value, ...Object.fromEntries(list.map((f) => [f.key, on])) });
+  const word = q.trim();
+  const shown = (f) => !word || f.label.includes(word) || f.key.toLowerCase().includes(word.toLowerCase());
+  const onCount = FEATURES.filter((f) => value[f.key]).length;
+  return (
+    <div className="feature-panel">
+      <div className="inline-fields">
+        <input className="input-text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="기능 찾기 (예: 도면, 정산)" />
+        <span className="sub-text">
+          켜짐 {onCount} / {FEATURES.length}
+        </span>
+        <button type="button" className="btn-link" onClick={() => setAll(FEATURES, true)}>전체 켜기</button>
+        <button type="button" className="btn-link" onClick={() => setAll(FEATURES, false)}>전체 끄기</button>
+        <button type="button" className="btn-link" onClick={() => onChange(Object.fromEntries(FEATURES.map((f) => [f.key, f.on])))} title="기본 기능만 켜고 업체 전용·새 기능은 모두 끔">
+          기본값으로
+        </button>
+      </div>
+      {groups.map((g) => {
+        const list = g.list.filter(shown);
+        if (!list.length) return null;
+        const n = g.list.filter((f) => value[f.key]).length;
+        return (
+          <div key={g.title} className="feature-group">
+            <div className="feature-group-head">
+              <b>{g.title}</b>{' '}
+              <span className="sub-text">
+                ({n}/{g.list.length} 켜짐)
+              </span>{' '}
+              <button type="button" className="btn-link" onClick={() => setAll(g.list, true)}>모두 켜기</button>
+              <button type="button" className="btn-link" onClick={() => setAll(g.list, false)}>모두 끄기</button>
+            </div>
+            <div className="feature-switches">
+              {list.map((f) => (
+                <label key={f.key} className={`perm-check ${value[f.key] ? 'on' : ''}`}>
+                  <input type="checkbox" checked={!!value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.checked })} />
+                  {f.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

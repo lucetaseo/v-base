@@ -220,3 +220,216 @@ export function copyDrawings(db, user, c, from, { drawingIds, icons = true } = {
   c.updatedAt = nowIso();
   return out;
 }
+
+// ============================================================
+// 아파트 타입 기본 도면 (기능 aptTypePlans) — 아파트관리에서 아파트마다 타입(예: 84A·59B)을 등록하고
+//   타입마다 기본 도면(평면도)을 저장 → 같은 아파트·타입 계약의 도면 화면에서 바로 불러오기
+//   아파트: types: [{ id, name(타입), area(평형·면적 메모), plans: [{ id, name, imageId, w, h, icons, shapes, updatedAt, byName }] }]
+//     plans.icons: 계약 품목 번호 대신 품목 이름(lineName) — 불러올 때 같은 이름 품목에 이어 붙임
+//   그림: paymentReceipts 의 kind 'aptPlan', contractId = -아파트번호 (계약 영수증과 겹치지 않게 · 서버는 그 번호로만 읽음)
+// ============================================================
+export const APT_PLAN_KIND = 'aptPlan';
+export const APT_TYPES_MAX = 30; // 아파트 하나에 타입 최대
+export const APT_PLANS_MAX = 10; // 타입 하나에 기본 도면 최대
+export const aptPlanCid = (aptId) => -Math.abs(Number(aptId) || 0);
+export const typeKey = (s) => aptKey(s).replace(/타입$/, '');
+
+const planImageOf = (db, apt, imageId) => (db.paymentReceipts || []).find((r) => r.id === imageId && r.contractId === aptPlanCid(apt.id) && r.kind === APT_PLAN_KIND);
+const nextLocalId = (arr) => (arr.length ? Math.max(...arr.map((x) => Number(x.id) || 0)) : 0) + 1;
+const planMeta = (p) => ({ id: p.id, name: p.name, w: p.w || null, h: p.h || null, icons: (p.icons || []).length, shapes: (p.shapes || []).length, updatedAt: p.updatedAt || '', byName: p.byName || '' });
+export const typesMeta = (apt) => (apt.types || []).map((t) => ({ id: t.id, name: t.name, area: t.area || '', plans: (t.plans || []).map(planMeta) }));
+
+// 계약의 현장 이름 → 아파트관리의 아파트 (띄어쓰기·대소문자 무시)
+export function aptOfContract(db, c) {
+  const k = aptKey(c.aptName);
+  if (!k) return null;
+  const same = db.apartments.filter((a) => a.companyId === c.companyId && aptKey(a.name) === k);
+  return same.find((a) => (a.types || []).length) || same[0] || null;
+}
+
+// 타입 목록 저장 (이름·면적, 순서) — 빠진 타입의 도면 그림은 지움
+export function saveAptTypes(db, apt, input = []) {
+  const old = apt.types || [];
+  const seen = new Set();
+  const out = [];
+  (Array.isArray(input) ? input : []).forEach((t) => {
+    const name = String(t?.name || '').trim().replace(/\s*타입$/, '').slice(0, 20);
+    if (!name || seen.has(typeKey(name))) return;
+    seen.add(typeKey(name));
+    const prev = t?.id ? old.find((x) => x.id === Number(t.id)) : null;
+    out.push({ id: prev?.id || 0, name, area: String(t?.area || '').trim().slice(0, 30), plans: prev?.plans || [] });
+  });
+  if (out.length > APT_TYPES_MAX) throw new ApiError(`타입은 아파트 하나에 ${APT_TYPES_MAX}개까지 등록할 수 있습니다.`);
+  let next = nextLocalId(old);
+  out.forEach((t) => {
+    if (!t.id) t.id = next++;
+  });
+  const keep = new Set(out.flatMap((t) => t.plans.map((p) => p.imageId)));
+  const gone = new Set(old.flatMap((t) => (t.plans || []).map((p) => p.imageId)).filter((id) => !keep.has(id)));
+  if (gone.size) db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.kind === APT_PLAN_KIND && r.contractId === aptPlanCid(apt.id) && gone.has(r.id)));
+  apt.types = out;
+  apt.updatedAt = nowIso();
+  return typesMeta(apt);
+}
+
+const findType = (apt, typeId) => {
+  const t = (apt.types || []).find((x) => x.id === Number(typeId));
+  if (!t) throw new ApiError('타입을 찾을 수 없습니다. 화면을 새로 고쳐 주세요.', 'NOT_FOUND');
+  return t;
+};
+
+function pushPlan(db, user, apt, t, { name, image, w, h, icons = [], shapes = [] }) {
+  t.plans = t.plans || [];
+  if (t.plans.length >= APT_PLANS_MAX) throw new ApiError(`기본 도면은 타입 하나에 ${APT_PLANS_MAX}장까지입니다.`);
+  db.paymentReceipts = db.paymentReceipts || [];
+  const row = { id: nextId(db, 'paymentReceipts'), companyId: apt.companyId, contractId: aptPlanCid(apt.id), apartmentId: apt.id, paymentId: null, kind: APT_PLAN_KIND, image, createdAt: nowIso() };
+  db.paymentReceipts.push(row);
+  const used = new Set(t.plans.map((p) => p.name));
+  let nm = String(name || '').trim().slice(0, 30) || `도면 ${t.plans.length + 1}`;
+  for (let k = 2; used.has(nm); k++) nm = `${String(name || '도면').trim().slice(0, 26)} ${k}`;
+  const p = {
+    id: nextLocalId(t.plans),
+    name: nm,
+    imageId: row.id,
+    w: Math.max(1, Math.round(Number(w) || 0)) || null,
+    h: Math.max(1, Math.round(Number(h) || 0)) || null,
+    icons: (Array.isArray(icons) ? icons : []).slice(0, ICONS_MAX).map((ic, i) => ({
+      id: String(ic?.id || `i${i + 1}`).slice(0, 20),
+      type: ICON_TYPES.includes(ic?.type) ? ic.type : 'etc',
+      x: num(ic?.x, 0, 100),
+      y: num(ic?.y, 0, 100),
+      lineName: String(ic?.lineName || '').slice(0, 100),
+      note: String(ic?.note || '').trim().slice(0, 100),
+    })),
+    shapes: cleanShapes(shapes),
+    updatedAt: nowIso(),
+    byName: user.name || '',
+  };
+  t.plans.push(p);
+  apt.updatedAt = nowIso();
+  return p;
+}
+
+// 아파트관리에서 도면 파일 올리기
+export function addAptPlan(db, user, apt, typeId, { name, image, w, h } = {}) {
+  const t = findType(apt, typeId);
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(image || ''))) throw new ApiError('도면은 그림 파일(jpg, png)로 올려 주세요.');
+  if (image.length > IMAGE_MAX) throw new ApiError('도면 그림이 너무 큽니다.');
+  return planMeta(pushPlan(db, user, apt, t, { name, image, w, h }));
+}
+
+export function renameAptPlan(apt, typeId, planId, name) {
+  const p = (findType(apt, typeId).plans || []).find((x) => x.id === Number(planId));
+  if (!p) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
+  p.name = String(name || '').trim().slice(0, 30) || p.name;
+  apt.updatedAt = nowIso();
+  return planMeta(p);
+}
+
+export function removeAptPlan(db, apt, typeId, planId) {
+  const t = findType(apt, typeId);
+  const p = (t.plans || []).find((x) => x.id === Number(planId));
+  if (!p) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
+  db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.id === p.imageId && r.contractId === aptPlanCid(apt.id) && r.kind === APT_PLAN_KIND));
+  t.plans = t.plans.filter((x) => x !== p);
+  apt.updatedAt = nowIso();
+}
+
+// 기본 도면 그림들 (미리보기) — planIds 가 없으면 그 타입 전부
+export function aptPlanImages(db, apt, typeId, planIds) {
+  const t = findType(apt, typeId);
+  const pick = Array.isArray(planIds) && planIds.length ? new Set(planIds.map(Number)) : null;
+  return (t.plans || []).filter((p) => !pick || pick.has(p.id)).map((p) => ({ ...planMeta(p), icons: p.icons || [], shapes: p.shapes || [], image: planImageOf(db, apt, p.imageId)?.image || '' }));
+}
+
+// 이 계약에 맞는 기본 도면: 같은 아파트의 타입들 (같은 타입이 맨 위 · matchTypeId)
+export function typePlansFor(db, c) {
+  const apt = aptOfContract(db, c);
+  if (!apt) return { apartmentId: null, aptName: c.aptName || '', aptType: c.aptType || '', matchTypeId: null, types: [] };
+  const types = typesMeta(apt);
+  const match = c.aptType ? types.find((t) => typeKey(t.name) === typeKey(c.aptType)) : null;
+  return {
+    apartmentId: apt.id,
+    aptName: apt.name,
+    aptType: c.aptType || '',
+    matchTypeId: match?.id || null,
+    types: match ? [match, ...types.filter((t) => t !== match)] : types,
+  };
+}
+
+// 기본 도면 → 계약 도면으로 복사 (아이콘은 같은 이름 품목에 연결)
+export function copyTypePlans(db, user, c, apt, typeId, { planIds, icons = true } = {}) {
+  const t = findType(apt, typeId);
+  const pick = new Set((Array.isArray(planIds) ? planIds : []).map(Number));
+  const src = (t.plans || []).filter((p) => !pick.size || pick.has(p.id));
+  if (!src.length) throw new ApiError('불러올 기본 도면이 없습니다.');
+  c.drawings = c.drawings || [];
+  if (c.drawings.length + src.length > DRAWINGS_MAX) throw new ApiError(`도면은 계약 1건당 ${DRAWINGS_MAX}장까지입니다. (지금 ${c.drawings.length}장)`);
+  const names = (c.lineItems || []).map((l) => l.name);
+  const used = new Set(c.drawings.map((d) => d.name));
+  db.paymentReceipts = db.paymentReceipts || [];
+  const out = [];
+  src.forEach((p) => {
+    const img = planImageOf(db, apt, p.imageId);
+    if (!img) throw new ApiError(`[${p.name}] 도면 그림을 찾을 수 없습니다.`, 'NOT_FOUND');
+    const row = { id: nextId(db, 'paymentReceipts'), companyId: c.companyId, contractId: c.id, paymentId: null, kind: DRAWING_KIND, image: img.image, createdAt: nowIso() };
+    db.paymentReceipts.push(row);
+    let name = p.name;
+    for (let k = 2; used.has(name); k++) name = `${p.name} ${k}`;
+    used.add(name);
+    const nd = {
+      id: nextLocalId(c.drawings),
+      name: name.slice(0, 30),
+      imageId: row.id,
+      w: p.w || null,
+      h: p.h || null,
+      icons: icons
+        ? (p.icons || []).map(({ lineName, ...ic }) => {
+            const k = lineName ? names.indexOf(lineName) : -1;
+            return { ...ic, line: k >= 0 ? k : null };
+          })
+        : [],
+      shapes: (p.shapes || []).map((s) => ({ ...s })),
+      fromTypePlan: `${apt.name} ${t.name}`,
+      updatedAt: nowIso(),
+      byName: user.name || '',
+    };
+    c.drawings.push(nd);
+    out.push(nd);
+  });
+  c.updatedAt = nowIso();
+  return out;
+}
+
+// 계약 도면 → 그 아파트·타입의 기본 도면으로 저장 (아파트·타입이 없으면 새로 만듦)
+export function saveAsTypePlan(db, user, c, drawingId, { typeName, icons = true } = {}) {
+  const d = (c.drawings || []).find((x) => x.id === Number(drawingId));
+  if (!d) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
+  const tName = String(typeName ?? c.aptType ?? '').trim().replace(/\s*타입$/, '').slice(0, 20);
+  if (!String(c.aptName || '').trim()) throw new ApiError('계약에 아파트(현장) 이름이 없습니다. 계약 정보에서 먼저 적어 주세요.');
+  if (!tName) throw new ApiError('타입을 적어 주세요. (예: 84A)');
+  const img = imageOf(db, c, d.imageId);
+  if (!img) throw new ApiError('도면 그림을 찾을 수 없습니다.', 'NOT_FOUND');
+  let apt = aptOfContract(db, c);
+  if (!apt) {
+    apt = { id: nextId(db, 'apartments'), companyId: c.companyId, sido: '', sigungu: '', name: String(c.aptName).trim(), createdAt: nowIso() };
+    db.apartments.push(apt);
+  }
+  apt.types = apt.types || [];
+  let t = apt.types.find((x) => typeKey(x.name) === typeKey(tName));
+  if (!t) {
+    if (apt.types.length >= APT_TYPES_MAX) throw new ApiError(`타입은 아파트 하나에 ${APT_TYPES_MAX}개까지입니다.`);
+    t = { id: nextLocalId(apt.types), name: tName, area: String(c.area || '').trim().slice(0, 30), plans: [] };
+    apt.types.push(t);
+  }
+  const names = (c.lineItems || []).map((l) => l.name);
+  const p = pushPlan(db, user, apt, t, {
+    name: d.name,
+    image: img.image,
+    w: d.w,
+    h: d.h,
+    icons: icons ? (d.icons || []).map(({ line, ...ic }) => ({ ...ic, lineName: Number.isInteger(line) ? names[line] || '' : '' })) : [],
+    shapes: d.shapes || [],
+  });
+  return { apartmentId: apt.id, aptName: apt.name, typeId: t.id, typeName: t.name, plan: planMeta(p) };
+}

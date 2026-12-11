@@ -132,6 +132,8 @@ const READ_ONLY = new Set([
   'materials.count',
   'settlements.list',
   'contracts.drawingSources',
+  'contracts.typePlans',
+  'apartments.planImages',
   'settlements.photos',
   'engineerApp.linePhotos',
   'engineerApp.lineWork',
@@ -213,6 +215,11 @@ const LIGHT_TABLES = {
   'callLogs.remove': ['callLogs'],
   'apartments.list': ['apartments'],
   'apartments.importMany': ['apartments'],
+  'apartments.saveTypes': ['apartments'], // 타입별 기본 도면: 아파트 표 + 그 아파트 도면 그림만
+  'apartments.addPlan': ['apartments'],
+  'apartments.renamePlan': ['apartments'],
+  'apartments.removePlan': ['apartments'],
+  'apartments.planImages': ['apartments'],
   'scheduleSettings.get': [],
   'fairs.list': [], // 박람회 일정: 업체 표만 (계약은 읽지 않음)
   'fairs.save': [],
@@ -237,6 +244,7 @@ const LIGHT_TABLES = {
 const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
+const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'apartments.renamePlan', 'apartments.removePlan', 'apartments.planImages', 'apartments.remove']);
 const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'products.remove']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
@@ -463,6 +471,9 @@ async function handleRpcOnce(req, attempt) {
       if (name === 'contracts.get' || name === 'contracts.signBundle') scope.signatureFor = args[0]; // 계약서 보기일 때만 서명 이미지 로드
       if (RECEIPT_CALLS.has(name)) scope.receiptsFor = args[0]; // 이 계약의 영수증 사진만 로드
       if (name === 'contracts.copyDrawings') scope.receiptsFor = [args[0], args[1]]; // 도면 불러오기: 이 계약 + 가져올 계약의 도면 그림
+      if (APT_PLAN_CALLS.has(name)) scope.receiptsFor = [-Math.abs(Number(args[0]) || 0)]; // 아파트 타입 기본 도면 그림 (contractId = -아파트번호)
+      if (name === 'contracts.copyTypePlans') scope.receiptsFor = [args[0], -Math.abs(Number(args[1]) || 0)]; // 이 계약 + 그 아파트 기본 도면
+      if (name === 'contracts.saveAsTypePlan') scope.receiptsFor = args[0];
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
       if (name === 'auditLogs.list') scope.auditLogs = true; // 수정 로그 화면
       if (name === 'auditLogs.undo') scope.auditLogId = Number(args[0]) || -1; // 되돌리기: 그 기록 하나 (+ 이미 되돌렸는지)

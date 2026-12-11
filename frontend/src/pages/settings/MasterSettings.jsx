@@ -12,6 +12,7 @@ import { REGIONS, SIDO_LIST } from '../../utils/regions.js';
 import EngineerForm from './EngineerForm.jsx';
 import { resetAptCache } from '../../components/AptSearchInput.jsx';
 import { compressImage } from '../../utils/image.js';
+import { AptTypesModal, aptTypeSummary } from '../../components/AptTypePlans.jsx';
 
 const PAGE_SIZE = 20;
 
@@ -576,7 +577,23 @@ function AptNameInput(form, setField, rows) {
 }
 
 export function ApartmentSettings({ path = '' }) {
+  const { handleError } = useAuth();
+  const [typesOf, setTypesOf] = useState(null); // 타입·기본 도면 창 (기능 aptTypePlans)
+  const reloadRef = React.useRef(null);
+  const withTypes = currentHasFeature('aptTypePlans');
   return (
+    <>
+    {typesOf && (
+      <AptTypesModal
+        apt={typesOf}
+        onError={handleError}
+        onClose={() => {
+          setTypesOf(null);
+          resetAptCache();
+          reloadRef.current?.();
+        }}
+      />
+    )}
     <MasterPage
       title="아파트 관리"
       formTitle="아파트"
@@ -585,9 +602,12 @@ export function ApartmentSettings({ path = '' }) {
       notices={[
         '계약 등록 시 사용되는 아파트 기초코드입니다. 계약서 작성·계약 검색의 현장 칸에 글자 일부만 쳐도 여기 등록된 아파트가 추천됩니다.',
         '[계약에서 불러오기]를 누르면 지금까지 계약에 적힌 현장 이름 중 아직 없는 것을 한 번에 등록합니다. (지역은 나중에 수정)',
+        ...(withTypes ? ['[🏢 타입 · 기본 도면]: 아파트마다 타입(84A 등)과 평면도를 등록하면, 같은 아파트·타입 계약의 시공 도면에서 바로 불러옵니다.'] : []),
       ]}
       onChanged={resetAptCache}
-      extraActions={(reload) => (
+      extraActions={(reload) => {
+        reloadRef.current = reload; // 타입 창을 닫으면 목록 새로 읽기
+        return (
         <button
           type="button"
           className="btn-add-customer outline"
@@ -603,7 +623,8 @@ export function ApartmentSettings({ path = '' }) {
         >
           계약에서 불러오기
         </button>
-      )}
+        );
+      }}
       api={apartments}
       searchKeys={['name', 'sido', 'sigungu']}
       filters={[{ key: 'sido', placeholder: '시/도', options: SIDO_LIST }]}
@@ -611,12 +632,34 @@ export function ApartmentSettings({ path = '' }) {
       columns={[
         { key: 'region', label: '지역', className: 'text-left', render: (r) => [r.sido, r.sigungu].filter(Boolean).join(' / ') || '-' },
         { key: 'name', label: '아파트', className: 'text-left' },
+        ...(withTypes
+          ? [
+              {
+                key: 'types',
+                label: '타입 · 기본 도면',
+                className: 'text-left',
+                render: (r) => (
+                  <button
+                    type="button"
+                    className="btn-link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setTypesOf(r);
+                    }}
+                  >
+                    🏢 {aptTypeSummary(r)}
+                  </button>
+                ),
+              },
+            ]
+          : []),
       ]}
       fields={[
         { key: 'region', label: '지역코드', type: 'custom', render: RegionSelect },
         { key: 'name', label: '아파트명', type: 'custom', render: AptNameInput },
       ]}
     />
+    </>
   );
 }
 

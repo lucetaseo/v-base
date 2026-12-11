@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import PhotoPickButton from '../components/CameraButton.jsx';
-import { contracts as contractApi, materials as materialsApi } from '../api/index.js';
+import { apartments, contracts as contractApi, materials as materialsApi } from '../api/index.js';
 import { ContractMaterials } from '../components/MaterialRequests.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { BRANDS, currentHasFeature, currentWorkCategories } from '../constants.js';
@@ -333,6 +333,14 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                 sources: (q) => contractApi.drawingSources(selected.id, { q }),
                 copy: (fromId, opts) => contractApi.copyDrawings(selected.id, fromId, opts),
                 preview: (fromId) => contractApi.drawings(fromId),
+              }
+            : {}),
+          ...(currentHasFeature('aptTypePlans')
+            ? {
+                typePlans: () => contractApi.typePlans(selected.id),
+                typeImages: (aptId, typeId) => apartments.planImages(aptId, typeId),
+                copyType: (aptId, typeId, opts) => contractApi.copyTypePlans(selected.id, aptId, typeId, opts),
+                saveAsType: (drawingId, opts) => contractApi.saveAsTypePlan(selected.id, drawingId, opts),
               }
             : {}),
         }}
