@@ -35,6 +35,7 @@ import AuditLogPage from './pages/settings/AuditLogPage.jsx';
 import PhotoArchivePage from './pages/settings/PhotoArchivePage.jsx';
 import CompanyFilesPage from './pages/settings/CompanyFilesPage.jsx';
 import BackupPage from './pages/settings/BackupPage.jsx';
+import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.jsx';
 import { EngineerSettings, TeamSettings, ProductSettings, ApartmentSettings, ScheduleSettings } from './pages/settings/MasterSettings.jsx';
 
 // 메뉴 정의. 새 메뉴는 여기에 추가하고 주소(path)와 필요한 권한(perm)만 지정하면 됩니다.
@@ -90,6 +91,7 @@ const MENUS = [
       { key: 'files', label: '회사 자료 백업', path: '/settings/files', feature: 'companyFiles', visible: (u) => u.role === ROLES.ADMIN || u.role === ROLES.MANAGER },
       { key: 'photoArchive', label: '시공 사진 정리', path: '/settings/photos', feature: 'photoArchive', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'backup', label: '전체 자료 내려받기', path: '/settings/backup', feature: 'dataExport', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'quickLinks', label: '바로가기 링크', path: '/settings/links', perm: 'settings.manage', feature: 'quickLinks' },
       { key: 'logs', label: '수정로그', path: '/settings/logs', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'me', label: '내 정보', path: '/me' },
     ],
@@ -112,6 +114,7 @@ const SETTING_PAGES = {
   files: CompanyFilesPage,
   photoArchive: PhotoArchivePage,
   backup: BackupPage,
+  quickLinks: QuickLinksPage,
   logs: AuditLogPage,
   me: SettingsPage,
 };
@@ -354,6 +357,7 @@ function MainLayout({ route }) {
               🎪 박람회 일정 등록
             </button>
           )}
+          {hasFeature(company, 'quickLinks') && <QuickLinksMenu links={company?.quickLinks} />}
         </div>
         <div className="welcome">
           {API_MODE === 'demo' && (

@@ -93,6 +93,8 @@ export const FEATURES = [
   { key: 'customerScheduleText', label: '고객 페이지 시공일은 조명 시공일만 글자로 (달력·목공·도배 등 다른 날짜 숨김)', on: false },
   { key: 'taxRequest', label: '고객 현금영수증·세금계산서 요청 (고객 페이지에서 요청 · 사업자등록증 사진 → 계약 목록 표시 · 발급 완료 · 엑셀)', on: false },
   { key: 'scheduleBoard', label: '일정 달력 개선 (팀별 색 · 그날 담당별로 골라 보기 · 일정 메모 · 세대 정보 펼치기)', on: false },
+  { key: 'quickLinks', label: '바로가기 링크 (상단 [🔗 바로가기] — 사내 도구·매뉴얼·공유 폴더 주소, 기사모바일에도 고를 수 있음)', on: false },
+  { key: 'contractCopy', label: '계약 복사 (계약 상세 [📄 계약 복사] — 시공 품목·금액·메모까지 같은 내용으로 새 계약 작성)', on: false },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },

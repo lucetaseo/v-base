@@ -11,7 +11,7 @@ import { fileStore } from './runtime.js';
 
 export const CONTRACT_FILE_MAX_MB = 50;
 const FILE_MAX = CONTRACT_FILE_MAX_MB * 1024 * 1024;
-const FILES_PER_CONTRACT = 20;
+const FILES_PER_CONTRACT = 50; // 세대 파일 (아르떼 요청으로 20 → 50)
 const PENDING_HOURS = 6; // 올리다 멈춘 자리는 이 시간 뒤 정리
 
 const readyFiles = (c) => (c.contractFiles || []).filter((f) => f.ready);

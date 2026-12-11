@@ -60,7 +60,8 @@ export default function ContractPage({ route }) {
     if (!can('contract.create')) return <NoPermission />;
     const from = query.get('from');
     const category = query.get('category') || '';
-    return <ContractEditor key={`new-${from || ''}-${category}`} contractId={null} prefillFrom={from} prefillCategory={category} engineers={engineers} onClose={closeEditor} />;
+    const copy = currentHasFeature('contractCopy') ? query.get('copy') : null; // 계약 복사
+    return <ContractEditor key={`new-${from || ''}-${category}-${copy || ''}`} contractId={null} prefillFrom={from} prefillCategory={category} prefillCopy={copy} engineers={engineers} onClose={closeEditor} />;
   }
   const edit = match('/contracts/:id/edit', path);
   if (edit) {
@@ -78,6 +79,7 @@ export default function ContractPage({ route }) {
         onBack={() => goBack('/contracts')}
         onEdit={(c) => navigateForward(`/contracts/${c.id}/edit`)}
         onNewWork={(c, category) => navigateForward(`/contracts/new?from=${c.id}${category ? `&category=${encodeURIComponent(category)}` : ''}`)}
+        onCopy={(c) => navigateForward(`/contracts/new?copy=${c.id}`)}
         onOpenGroup={(id) => navigateForward(`/contracts/${id}`)}
         engineers={engineers}
       />

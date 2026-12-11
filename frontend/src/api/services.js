@@ -194,6 +194,10 @@ export const auth = {
     const { db, user } = await session();
     const company = db.companies.find((c) => c.id === user.companyId) || null;
     const { files: _files, ...co } = company || {}; // eslint-disable-line no-unused-vars -- 회사 자료 목록은 그 화면에서만 받음
+    // 바로가기 링크 (기능 quickLinks): 기능이 꺼져 있으면 빼고, 기사는 '기사에게도' 링크만
+    if (company && (!hasFeature(company, 'quickLinks') || user.role === ROLES.ENGINEER)) {
+      co.quickLinks = hasFeature(company, 'quickLinks') ? (company.quickLinks || []).filter((l) => l.forEngineer) : [];
+    }
     return { user: publicUser(user), company: company && clone(co) };
   },
 
@@ -322,6 +326,22 @@ export const companies = {
         };
       }),
     };
+  },
+
+  // 회사 바로가기 링크 (기능 quickLinks): 상단 [🔗 바로가기]에 — 사내 도구(이슈 체커·매뉴얼·공유 폴더 등)
+  //   [{ title, url, forEngineer }] 최대 30개, http(s) 주소만 / forEngineer: 기사모바일에도 보임
+  async saveQuickLinks(list) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'quickLinks');
+    const c = db.companies.find((x) => x.id === user.companyId);
+    if (!c) throw new ApiError('업체를 찾을 수 없습니다.', 'NOT_FOUND');
+    const rows = (Array.isArray(list) ? list : []).map((l) => ({ title: String(l?.title || '').trim().slice(0, 30), url: String(l?.url || '').trim().slice(0, 500), forEngineer: !!l?.forEngineer }));
+    if (rows.some((l) => l.url && !/^https?:\/\/\S+$/i.test(l.url))) throw new ApiError('주소는 http:// 또는 https:// 로 시작해야 합니다.');
+    const clean = rows.filter((l) => l.url).map((l) => ({ ...l, title: l.title || l.url.replace(/^https?:\/\//i, '').slice(0, 30) }));
+    if (clean.length > 30) throw new ApiError('바로가기는 30개까지 넣을 수 있습니다.');
+    c.quickLinks = clean;
+    saveDb(db);
+    return clean;
   },
 
   // 브랜드 계약조건 저장. terms = 묶음 목록 ('[구분]' 첫 줄 + 항목들 / 구분 없는 묶음 = 중요 조항). 빈 목록이면 기본 조건으로

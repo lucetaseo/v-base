@@ -46,7 +46,7 @@ const scheduleLine = (s) => (s?.date ? `${s.date}(${timeLabel(s) || '무관'})` 
 //   onOpenGroup(contractId)   다른 현장 계약으로 이동 (계약자 탭)
 //   initialTab                처음 열 탭 (상담홈의 [상담내역] → '상담내역')
 //   focus                     'progress' 면 진행상황(기사 시공 기록)으로 바로 스크롤 (시공 기록 [자세히 보기])
-export default function ContractDetail({ contractId, initialTab, focus, onBack, onEdit, onNewWork, onOpenGroup, engineers = [] }) {
+export default function ContractDetail({ contractId, initialTab, focus, onBack, onEdit, onNewWork, onCopy, onOpenGroup, engineers = [] }) {
   const { company, can, handleError } = useAuth();
   // 다른 사람 계약('본인 계약만' 실장): 보기만 — 서버가 readOnly 로 알려 줌
   const canDo = (perm, c = selected) => can(perm) && !c?.readOnly;
@@ -589,6 +589,11 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
               + {cat}
             </button>
           ))}
+          {onCopy && currentHasFeature('contractCopy') && (
+            <button type="button" className="btn-outline-action" onClick={() => onCopy(selected)} title={`No.${selected.no} ${selected.category} 계약을 품목·금액·메모까지 같은 내용으로 새로 작성 (입금·일정·서명·사진은 빼고)`}>
+              📄 계약 복사
+            </button>
+          )}
         </div>
       )}
     </>

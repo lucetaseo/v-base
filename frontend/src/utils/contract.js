@@ -138,6 +138,23 @@ export const groupPrefill = (c) => ({
   customerNote: c.customerNote || '', // 같은 현장 추가 시공에도 고객 안내 그대로
 });
 
+// 계약 복사 (기능 contractCopy): 같은 계약자·현장 + 시공 구분·품목·금액·메모까지 — 입금·일정·서명·사진·도면은 빼고 새로
+export const copyPrefill = (c) => ({
+  ...groupPrefill(c),
+  category: c.category,
+  workType: c.workType,
+  items: c.items || '',
+  lineItems: (c.lineItems || []).map(({ productId, kind, name, detail, qty, unitPrice, places, warranty, zone }) => ({ productId, ...(kind ? { kind } : {}), name, detail: detail || '', qty, unitPrice, ...(places ? { places } : {}), ...(warranty ? { warranty } : {}), ...(zone ? { zone } : {}) })),
+  totalAmount: c.totalAmount ?? '',
+  discount: c.discount || '',
+  voucher: c.voucher || '',
+  discountReason: c.discountReason || '',
+  engineerNote: c.engineerNote || '',
+  memo: c.memo || '',
+  ...(c.links ? { links: c.links.map((l) => ({ ...l })) } : {}),
+  ...(c.asCoverage !== undefined ? { asCoverage: c.asCoverage, reviewPayback: c.reviewPayback } : {}),
+});
+
 // 여러 시공의 금액 합계 (계약 상세의 금액 요약)
 export function sumAmounts(contracts) {
   const keys = ['total', 'discount', 'voucher', 'actual', 'canceled', 'paid', 'refund', 'balance'];

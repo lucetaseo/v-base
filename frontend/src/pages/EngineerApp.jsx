@@ -18,6 +18,7 @@ import InstallCard from '../components/InstallCard.jsx';
 import MapLink from '../components/MapLink.jsx';
 import { ContractMaterials, MaterialCard } from '../components/MaterialRequests.jsx';
 import { LineWork, MySettle } from '../components/EngineerSettle.jsx';
+import { QuickLinksMenu } from './settings/QuickLinksPage.jsx';
 
 // 기사모바일: 기사 계정으로 로그인하면 이 화면만 보입니다 (휴대폰 화면 기준).
 export default function EngineerApp({ route }) {
@@ -53,6 +54,7 @@ export default function EngineerApp({ route }) {
         <div>
           <strong>{company?.name} 기사모바일</strong>
           <div className="sub-text light">{user.name} 기사님</div>
+          {currentHasFeature('quickLinks') && <QuickLinksMenu links={company?.quickLinks} className="eng" />}
           {API_MODE === 'demo' && (
             <div className="demo-badge engineer" title="서버 연결 전: 이 기기 브라우저에만 저장되어 PC·다른 휴대폰과 공유되지 않습니다">
               데모 모드 · 이 기기에만 저장
