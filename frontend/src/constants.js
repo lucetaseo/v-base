@@ -52,6 +52,7 @@ export const currentCategories = () => companyCategories(currentCompany);
 // 운영자(super)가 업체/계정관리 > [수정/연장] 에서 업체마다 켜고 끕니다.
 // 새 기능을 만들면 여기에 한 줄 추가하고, 화면은 currentHasFeature(key), 서버는 requireFeature(db, user, key) 로 막습니다.
 // on: 업체에 따로 정하지 않았을 때의 기본값 (기존 기능은 true, 시험 중인 새 기능은 false 로 두면 켠 업체만 보임)
+// parent: 세부 기능 — 큰 기능(parent)이 켜져 있을 때만 의미, 기본은 켜짐(on: true)이라 큰 기능만 켜면 예전처럼 전부 동작
 export const FEATURES = [
   { key: 'fair', label: '박람회 일정', on: true },
   { key: 'as', label: 'AS관리', on: true },
@@ -92,10 +93,23 @@ export const FEATURES = [
   { key: 'customerLinkOnly', label: '고객 페이지는 받은 링크로만 (이름·휴대폰번호 로그인 막기 — 계약마다 다른 난수 링크)', on: false },
   { key: 'customerScheduleText', label: '고객 페이지 시공일은 조명 시공일만 글자로 (달력·목공·도배 등 다른 날짜 숨김)', on: false },
   { key: 'taxRequest', label: '고객 현금영수증·세금계산서 요청 (고객 페이지에서 요청 · 사업자등록증 사진 → 계약 목록 표시 · 발급 완료 · 엑셀)', on: false },
+  { key: 'taxReqCash', parent: 'taxRequest', label: '현금영수증 요청 받기', on: true },
+  { key: 'taxReqInvoice', parent: 'taxRequest', label: '세금계산서 요청 받기', on: true },
+  { key: 'taxReqCert', parent: 'taxRequest', label: '사업자등록증 사진 올리기 (세금계산서)', on: true },
+  { key: 'taxReqExcel', parent: 'taxRequest', label: '요청 목록 엑셀 내려받기', on: true },
   { key: 'scheduleBoard', label: '일정 달력 개선 (팀별 색 · 그날 담당별로 골라 보기 · 일정 메모 · 세대 정보 펼치기)', on: false },
+  { key: 'scheduleTeamColor', parent: 'scheduleBoard', label: '팀별 색 (달력·상세일정, 팀관리에서 색 지정)', on: true },
+  { key: 'scheduleWhoFilter', parent: 'scheduleBoard', label: '그날 담당별로 골라 보기', on: true },
+  { key: 'scheduleMemo', parent: 'scheduleBoard', label: '일정 메모 (집마다 특이사항 · 달력에 📝 표시)', on: true },
+  { key: 'scheduleUnitInfo', parent: 'scheduleBoard', label: '세대 정보 펼치기 (상세일정에서 이름 누르면)', on: true },
   { key: 'quickLinks', label: '바로가기 링크 (상단 [🔗 바로가기] — 사내 도구·매뉴얼·공유 폴더 주소, 기사모바일에도 고를 수 있음)', on: false },
   { key: 'contractCopy', label: '계약 복사 (계약 상세 [📄 계약 복사] — 시공 품목·금액·메모까지 같은 내용으로 새 계약 작성)', on: false },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
+  { key: 'drawingLinePalette', parent: 'drawingTools', label: '계약 품목 버튼 (견적 품목만 바로 놓기 · 놓은 수/계약 수)', on: true },
+  { key: 'drawingQuoteCheck', parent: 'drawingTools', label: '견적서 ↔ 도면 수량 확인', on: true },
+  { key: 'drawingCopy', parent: 'drawingTools', label: '같은 아파트 다른 계약 도면 불러오기', on: true },
+  { key: 'drawingSpec', parent: 'drawingTools', label: '★ 스펙 도면 표시 (불러오기 목록 맨 위)', on: true },
+  { key: 'drawingIconColors', parent: 'drawingTools', label: '상품별 도면 아이콘 · 색 (세트 = 빨강 등)', on: true },
   { key: 'aptTypePlans', label: '아파트 타입별 기본 도면 (아파트관리에서 타입·평면도 등록 → 같은 아파트·타입 계약 도면에서 바로 불러오기 · 계약 도면을 기본 도면으로 저장)', on: false },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
@@ -103,6 +117,7 @@ export const FEATURES = [
 ];
 export function hasFeature(company, key) {
   const f = FEATURES.find((x) => x.key === key);
+  if (f?.parent && !hasFeature(company, f.parent)) return false; // 세부 기능: 큰 기능이 꺼져 있으면 함께 꺼짐
   const v = company?.features?.[key];
   return typeof v === 'boolean' ? v : f ? f.on : true;
 }

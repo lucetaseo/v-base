@@ -3274,7 +3274,7 @@ test('도면 도우미 (drawingTools): 상품 아이콘·색 → 고객 도면 �
   });
   const img = 'data:image/png;base64,' + Buffer.from('spec-plan').toString('base64');
   try {
-    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingTools: true, drawingCopy: false } }); // 세부 기능(같은 아파트 불러오기)만 끔
     const d = (await admin.ok('contracts', 'saveDrawing', a.id, { name: '거실', image: img, w: 1000, h: 700, icons: [] })).drawing;
     await admin.ok('contracts', 'saveDrawing', a.id, {
       drawingId: d.id,
@@ -3286,6 +3286,8 @@ test('도면 도우미 (drawingTools): 상품 아이콘·색 → 고객 도면 �
       shapes: [{ id: 's', kind: 'rect', x: 1, y: 1, x2: 20, y2: 20, color: '#2563eb' }],
     });
     assert.equal((await admin('contracts', 'drawingSources', b.id, {})).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    assert.equal((await admin('contracts', 'drawingSources', b.id, {})).status, 403, '큰 기능 꺼지면 막힘');
     await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingTools: true } });
     const src = await admin.ok('contracts', 'drawingSources', b.id, {});
     const row = src.find((x) => x.contractId === a.id);
@@ -3388,6 +3390,51 @@ test('아파트 타입 기본 도면 (aptTypePlans): 타입 등록 → 평면도
     await admin.ok('apartments', 'removePlan', apt.id, t84.id, p.id);
     assert.equal((await admin.ok('apartments', 'planImages', apt.id, t84.id)).length, 0);
     assert.equal((await admin.ok('contracts', 'drawings', c.id)).length, 1, '불러온 계약 도면은 그대로');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('세부 기능 스위치 (parent): 큰 기능이 꺼지면 세부도 꺼짐, 큰 기능만 켜면 세부 모두 켜짐, 세부만 끄기 — 도면 도우미·일정 달력·영수증 요청', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const apt = { ...base, aptName: '세부기능 아파트' };
+  const a = await admin.ok('contracts', 'create', { ...apt, customerName: '세부고객1', customerPhone: '010-6464-1111', schedules: [{ date: '2026-11-05', ampm: '오전' }] });
+  const b = await admin.ok('contracts', 'create', { ...apt, customerName: '세부고객2', customerPhone: '010-6464-2222' });
+  const img = 'data:image/png;base64,' + Buffer.from('sub-plan').toString('base64');
+  try {
+    // 세부 기능만 켜 두어도 큰 기능이 꺼져 있으면 막힘
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingCopy: true, scheduleMemo: true } });
+    assert.equal((await admin('contracts', 'drawingSources', b.id, {})).status, 403);
+    assert.equal((await admin('contracts', 'setScheduleMemo', a.id, '메모')).status, 403);
+    // 큰 기능만 켜면 세부 모두 동작 (예전과 같음)
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingTools: true, scheduleBoard: true, taxRequest: true } });
+    const d = (await admin.ok('contracts', 'saveDrawing', a.id, { name: '거실', image: img, w: 10, h: 10, icons: [] })).drawing;
+    await admin.ok('contracts', 'saveDrawing', a.id, { drawingId: d.id, spec: true });
+    assert.ok((await admin.ok('contracts', 'drawingSources', b.id, {})).some((x) => x.contractId === a.id));
+    await admin.ok('contracts', 'setScheduleMemo', a.id, '메모');
+    // 세부만 끄기: 같은 아파트 불러오기 · ★스펙 · 일정 메모 · 세금계산서 요청 · 사업자등록증 사진
+    await sup.ok('companies', 'update', good.id, {
+      features: { drawings: true, drawingTools: true, drawingCopy: false, drawingSpec: false, scheduleBoard: true, scheduleMemo: false, taxRequest: true, taxReqInvoice: false, taxReqCert: false },
+    });
+    assert.equal((await admin('contracts', 'drawingSources', b.id, {})).status, 403);
+    assert.equal((await admin('contracts', 'copyDrawings', b.id, a.id, {})).status, 403);
+    assert.equal((await admin('contracts', 'saveDrawing', a.id, { drawingId: d.id, spec: false })).status, 403);
+    await admin.ok('contracts', 'saveDrawing', a.id, { drawingId: d.id, icons: [] }); // 스펙 말고 그리기는 그대로
+    assert.equal((await admin('contracts', 'setScheduleMemo', a.id, '메모2')).status, 403);
+    const cust = client();
+    await cust.ok('customerApp', 'login', 'thegood', '세부고객1', '01064641111');
+    const tax = (await cust.ok('customerApp', 'me')).contracts.find((x) => x.id === a.id).tax;
+    assert.deepEqual(tax.kinds, ['현금영수증']);
+    assert.equal(tax.cert, false);
+    assert.equal((await cust('customerApp', 'requestTax', a.id, { kind: '세금계산서', number: '1234567890', name: '상호', email: 'a@b.co' })).status, 403);
+    await cust.ok('customerApp', 'requestTax', a.id, { kind: '현금영수증', number: '01064641111' });
+    // 세금계산서만 켜고 사진 끄기 → 사진 없이도 요청됨
+    await sup.ok('companies', 'update', good.id, { features: { taxRequest: true, taxReqCash: false, taxReqCert: false } });
+    await cust.ok('customerApp', 'requestTax', a.id, { kind: '세금계산서', number: '1234567890', name: '상호', email: 'a@b.co' });
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
   }

@@ -11,7 +11,9 @@ import {
 import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, POSITIONS, companyCategories, hasFeature } from '../constants.js';
 
 // 업체 기능 스위치 → { key: true/false } (화면 체크박스용)
-const featureMap = (company) => Object.fromEntries(FEATURES.map((f) => [f.key, hasFeature(company, f.key)]));
+// 세부 기능은 저장된 값(없으면 기본) 그대로 — 큰 기능이 꺼져 있어도 고른 상태를 기억 (hasFeature 는 큰 기능이 꺼지면 false)
+const featureMap = (company) =>
+  Object.fromEntries(FEATURES.map((f) => [f.key, f.parent ? (typeof company?.features?.[f.key] === 'boolean' ? company.features[f.key] : f.on) : hasFeature(company, f.key)]));
 import { addDays, today } from '../utils/date.js';
 import { formatPhone } from '../utils/format.js';
 import { backdrop } from '../utils/backdrop.js';
@@ -211,11 +213,14 @@ function SuperAdminView() {
                     {c.name}
                     <div className="sub-text">브랜드: {c.brands.join(', ')}</div>
                     <div className="sub-text">시공 구분: {companyCategories(c).join(' · ')}</div>
-                    {FEATURES.some((f) => !f.on && hasFeature(c, f.key)) && (
-                      <div className="sub-text">켠 업체 전용·새 기능: {FEATURES.filter((f) => !f.on && hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
+                    {FEATURES.some((f) => !f.on && !f.parent && hasFeature(c, f.key)) && (
+                      <div className="sub-text">켠 업체 전용·새 기능: {FEATURES.filter((f) => !f.on && !f.parent && hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
                     )}
-                    {FEATURES.some((f) => f.on && !hasFeature(c, f.key)) && (
-                      <div className="sub-text">끈 기본 기능: {FEATURES.filter((f) => f.on && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
+                    {FEATURES.some((f) => f.parent && hasFeature(c, f.parent) && !hasFeature(c, f.key)) && (
+                      <div className="sub-text">끈 세부 기능: {FEATURES.filter((f) => f.parent && hasFeature(c, f.parent) && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
+                    )}
+                    {FEATURES.some((f) => f.on && !f.parent && !hasFeature(c, f.key)) && (
+                      <div className="sub-text">끈 기본 기능: {FEATURES.filter((f) => f.on && !f.parent && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
                     )}
                     {c.code ? (
                       <div className="company-url">
@@ -703,19 +708,23 @@ function CategoryEditor({ value, onChange }) {
 function FeatureSwitches({ value, onChange }) {
   const [q, setQ] = useState('');
   const groups = [
-    { title: '업체 전용 · 새 기능 (기본 꺼짐 — 필요한 업체만 켬)', list: FEATURES.filter((f) => !f.on) },
-    { title: '기본 기능 (기본 켜짐)', list: FEATURES.filter((f) => f.on) },
+    { title: '업체 전용 · 새 기능 (기본 꺼짐 — 필요한 업체만 켬)', list: FEATURES.filter((f) => !f.on && !f.parent) },
+    { title: '기본 기능 (기본 켜짐)', list: FEATURES.filter((f) => f.on && !f.parent) },
   ];
-  const setAll = (list, on) => onChange({ ...value, ...Object.fromEntries(list.map((f) => [f.key, on])) });
+  const kids = (f) => FEATURES.filter((x) => x.parent === f.key); // 세부 기능 (큰 기능이 켜져 있을 때만 동작)
+  // 묶음 켜기·끄기: 큰 기능과 그 세부 기능까지 함께
+  const setAll = (list, on) => onChange({ ...value, ...Object.fromEntries(list.flatMap((f) => [f, ...kids(f)]).map((f) => [f.key, on])) });
   const word = q.trim();
-  const shown = (f) => !word || f.label.includes(word) || f.key.toLowerCase().includes(word.toLowerCase());
-  const onCount = FEATURES.filter((f) => value[f.key]).length;
+  const hit = (f) => f.label.includes(word) || f.key.toLowerCase().includes(word.toLowerCase());
+  const shown = (f) => !word || hit(f) || kids(f).some(hit);
+  const top = FEATURES.filter((f) => !f.parent);
+  const onCount = top.filter((f) => value[f.key]).length;
   return (
     <div className="feature-panel">
       <div className="inline-fields">
         <input className="input-text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="기능 찾기 (예: 도면, 정산)" />
         <span className="sub-text">
-          켜짐 {onCount} / {FEATURES.length}
+          켜짐 {onCount} / {top.length}
         </span>
         <button type="button" className="btn-link" onClick={() => setAll(FEATURES, true)}>전체 켜기</button>
         <button type="button" className="btn-link" onClick={() => setAll(FEATURES, false)}>전체 끄기</button>
@@ -726,7 +735,7 @@ function FeatureSwitches({ value, onChange }) {
       {groups.map((g) => {
         const list = g.list.filter(shown);
         if (!list.length) return null;
-        const n = g.list.filter((f) => value[f.key]).length;
+        const n = g.list.filter((f) => value[f.key]).length; // 큰 기능 수
         return (
           <div key={g.title} className="feature-group">
             <div className="feature-group-head">
@@ -738,12 +747,30 @@ function FeatureSwitches({ value, onChange }) {
               <button type="button" className="btn-link" onClick={() => setAll(g.list, false)}>모두 끄기</button>
             </div>
             <div className="feature-switches">
-              {list.map((f) => (
-                <label key={f.key} className={`perm-check ${value[f.key] ? 'on' : ''}`}>
-                  <input type="checkbox" checked={!!value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.checked })} />
-                  {f.label}
-                </label>
-              ))}
+              {list.map((f) =>
+                kids(f).length ? (
+                  <div key={f.key} className="feature-parent">
+                    <label className={`perm-check ${value[f.key] ? 'on' : ''}`}>
+                      <input type="checkbox" checked={!!value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.checked })} />
+                      <b>{f.label}</b>
+                    </label>
+                    <div className={`feature-kids ${value[f.key] ? '' : 'off'}`}>
+                      {kids(f).map((k) => (
+                        <label key={k.key} className={`perm-check ${value[f.key] && value[k.key] ? 'on' : ''}`}>
+                          <input type="checkbox" checked={!!value[k.key]} disabled={!value[f.key]} onChange={(e) => onChange({ ...value, [k.key]: e.target.checked })} />
+                          {k.label}
+                        </label>
+                      ))}
+                      {!value[f.key] && <span className="sub-text">위 큰 기능을 켜면 세부 기능을 고를 수 있습니다</span>}
+                    </div>
+                  </div>
+                ) : (
+                  <label key={f.key} className={`perm-check ${value[f.key] ? 'on' : ''}`}>
+                    <input type="checkbox" checked={!!value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.checked })} />
+                    {f.label}
+                  </label>
+                ),
+              )}
             </div>
           </div>
         );

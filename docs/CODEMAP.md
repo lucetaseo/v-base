@@ -35,7 +35,7 @@
 | `paintContract` | 신화탄성 계약서 양식 | api/contracts.js | ContractEditor.jsx, components/ContractDocument.jsx |
 | `stepPhotos` | 시공 사진(회차별) | api/stepPhotos.js, contracts.js `addStepPhotos` | ContractDetail.jsx `stepPhotoSection`, EngineerApp.jsx |
 | `drawings` · `drawingConfirm` · `drawingsInContract` · `customerDrawings` | 시공 도면·확정·계약서에 도면·고객 보기 | api/drawings.js, contracts.js `saveDrawing`·`confirmDrawing` | components/DrawingEditor.jsx, ContractDetail.jsx `drawingSection`, components/ContractViewModal.jsx, CustomerApp.jsx |
-| `drawingTools` | 도면 도우미(품목 버튼·견적 확인·같은 아파트 불러오기·★스펙·아이콘 색) | api/drawings.js `lineLooks`·`drawingSources`·`copyDrawings` | DrawingEditor.jsx `helper`·`QuoteCheck`·`SourcePicker`, MasterSettings.jsx(상품 아이콘·색) |
+| `drawingTools` (세부: `drawingLinePalette`·`drawingQuoteCheck`·`drawingCopy`·`drawingSpec`·`drawingIconColors`) | 도면 도우미(품목 버튼·견적 확인·같은 아파트 불러오기·★스펙·아이콘 색) — 세부 스위치는 DrawingEditor 의 `palOn`·`quoteOn`·`specOn`·`colorOn` | api/drawings.js `lineLooks`·`drawingSources`·`copyDrawings` | DrawingEditor.jsx `helper`·`QuoteCheck`·`SourcePicker`, MasterSettings.jsx(상품 아이콘·색) |
 | `aptTypePlans` | 아파트 타입 기본 도면 | api/drawings.js `saveAptTypes`·`typePlansFor`·`copyTypePlans`·`saveAsTypePlan`, services.js `apartments.*Plan*` | components/AptTypePlans.jsx, MasterSettings.jsx `ApartmentSettings`, DrawingEditor.jsx, AptSearchInput.jsx `useAptTypes` |
 | `statement` | 거래명세서 | api/contracts.js | components/StatementModal.jsx |
 | `contractScan` | 계약서 스캔(AI) | contracts.js `scanPaper`, server/ocr.js | components/ContractScan.jsx |
@@ -46,20 +46,20 @@
 | `householdLinks` | 세대 참고 링크(30개) | contracts.js `cleanLinks` | ContractEditor.jsx |
 | `customerHelp` · `customerScheduleText` | 고객 페이지 달력·상담 버튼 · 조명 시공일만 | contracts.js `customerApp` | CustomerApp.jsx |
 | `customerLinkExpiry` · `customerLinkOnly` | 고객 링크 30일 · 링크로만 | contracts.js `customerLink`·`linkLogin`, services.js `auth` | ContractDetail.jsx |
-| `taxRequest` | 현금영수증·세금계산서 요청 | api/taxRequests.js | components/TaxRequestModal.jsx, ContractPage.jsx, CustomerApp.jsx |
+| `taxRequest` (세부: `taxReqCash`·`taxReqInvoice`·`taxReqCert`·`taxReqExcel`) | 현금영수증·세금계산서 요청 (고객 화면 `tax.kinds`·`tax.cert`) | api/taxRequests.js | components/TaxRequestModal.jsx, ContractPage.jsx, CustomerApp.jsx |
 | `photoArchive` | 시공 사진 정리 | api/photoArchive.js | pages/settings/PhotoArchivePage.jsx |
 | `callLog` | 상담내역 | services.js `callLogs` | App.jsx |
-| `scheduleBoard` | 일정 달력 개선(팀 색·필터·메모) | contracts.js `setScheduleMemo` | ScheduleManagement.jsx, MasterSettings.jsx(팀 색) |
+| `scheduleBoard` (세부: `scheduleTeamColor`·`scheduleWhoFilter`·`scheduleMemo`·`scheduleUnitInfo`) | 일정 달력 개선(팀 색·필터·메모·세대 정보) — 화면 변수 `teamColorOn`·`whoOn`·`memoOn`·`unitOn` | contracts.js `setScheduleMemo` | ScheduleManagement.jsx, MasterSettings.jsx(팀 색) |
 | `scheduleLock` | 시공일·기사배정 권한 | contracts.js | ContractEditor.jsx |
 | `quickLinks` | 바로가기 링크 | services.js `companies.saveQuickLinks`, `auth.me` | pages/settings/QuickLinksPage.jsx, App.jsx, EngineerApp.jsx |
 | `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
 | `engineerSettle` | 기사 정산 | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx, EngineerApp.jsx `/m/settle` |
 | `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
 
-스위치 목록 원본: `constants.js` 의 `FEATURES` / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
+스위치 목록 원본: `constants.js` 의 `FEATURES` (세부 기능은 `parent: '큰 기능'` — `hasFeature` 가 큰 기능이 꺼지면 false, 세부 기본은 켜짐) / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
 
 ## 3. 새 기능 체크리스트 (고칠 곳이 정해져 있음)
-1. `constants.js` `FEATURES` 에 한 줄 (`on: false` = 업체 전용)
+1. `constants.js` `FEATURES` 에 한 줄 (`on: false` = 업체 전용). 큰 기능 안의 작은 기능이면 `parent: '<큰 기능 키>', on: true` 로 세부 스위치 (운영자 화면에 큰 기능 아래 들여 보임)
 2. 업무 로직 `api/<영역>.js` — 함수 첫 줄에 `authorize('<권한>')` + `requireFeature(db, user, '<키>')`, 끝에 `saveDb(db)`
 3. 새 권한이면 `auth/permissions.js` `PERMISSIONS` 에 한 줄
 4. `server/handler.js`

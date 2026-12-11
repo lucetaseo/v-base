@@ -142,7 +142,7 @@ export const isHexColor = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ''));
 // 계약 품목 줄마다 도면 아이콘 모양 (상품관리 설정) — 기능이 꺼져 있으면 빈 값
 export function lineLooks(db, c) {
   const company = db.companies.find((x) => x.id === c.companyId);
-  const on = hasFeature(company, 'drawingTools');
+  const on = hasFeature(company, 'drawingIconColors'); // 도면 도우미 세부 기능 (drawingTools 가 꺼지면 함께 꺼짐)
   return (c.lineItems || []).map((l) => {
     if (!on) return {};
     const p = l.productId ? db.products.find((x) => x.id === l.productId && x.companyId === c.companyId) : null;

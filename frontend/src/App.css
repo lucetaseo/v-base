@@ -5616,6 +5616,9 @@ button.paper-add { font: inherit; }
 .feature-group { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
 .feature-group-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .feature-switches .perm-check.on { color: #1a5fd0; }
+.feature-parent { grid-column: 1 / -1; border-left: 3px solid #bfdbfe; padding: 4px 0 4px 8px; }
+.feature-kids { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 14px; margin: 4px 0 0 22px; }
+.feature-kids.off { opacity: 0.5; }
 
 /* 아파트 타입 기본 도면 */
 .apt-types-modal { max-width: 760px; }

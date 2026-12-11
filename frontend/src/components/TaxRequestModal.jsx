@@ -3,6 +3,7 @@ import { contracts as contractApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { backdrop } from '../utils/backdrop.js';
 import { downloadExcel } from '../utils/excel.js';
+import { currentHasFeature } from '../constants.js';
 import { formatPhone, won } from '../utils/format.js';
 import PhotoViewer from './PhotoViewer.jsx';
 
@@ -97,7 +98,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
               {label}
             </button>
           ))}
-          {can('excel.export') && (
+          {can('excel.export') && currentHasFeature('taxReqExcel') && (
             <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={excel} disabled={!rows?.length}>
               엑셀 받기
             </button>
