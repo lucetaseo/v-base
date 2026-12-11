@@ -6,6 +6,7 @@ import SearchFilter, { EMPTY_FILTER } from '../components/SearchFilter.jsx';
 import ContractTable from '../components/ContractTable.jsx';
 import ContractEditor from './ContractEditor.jsx';
 import ContractDetail from './ContractDetail.jsx';
+import TaxRequestModal from '../components/TaxRequestModal.jsx';
 import ContractViewModal from '../components/ContractViewModal.jsx';
 import KakaoModal from '../components/KakaoModal.jsx';
 import AsModal, { sendAs } from '../components/AsModal.jsx';
@@ -138,6 +139,8 @@ function ContractList({ mode = 'main', engineers }) {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [staff, setStaff] = useState([]);
   const [viewId, setViewId] = useState(null);
+  const [taxOpen, setTaxOpen] = useState(false); // 고객 현금영수증·세금계산서 요청 (기능 taxRequest)
+  const taxWaiting = useMemo(() => rows.filter((r) => r.taxReq && !r.taxReq.endsWith('완료')).length, [rows]);
   const [kakaoTarget, setKakaoTarget] = useState(null);
   const [asOpen, setAsOpen] = useState(false); // AS 접수 창 (선택 AS관리로)
   const [asFilter, setAsFilter] = useState('all'); // AS관리: 전체 / 처리중 / 완료
@@ -332,6 +335,11 @@ function ContractList({ mode = 'main', engineers }) {
                 📄 엑셀다운로드
               </button>
             )}
+            {!trash && currentHasFeature('taxRequest') && (
+              <button type="button" className="btn-dark-lg sm tax-req-btn" onClick={() => setTaxOpen(true)} title="고객이 요청한 현금영수증·세금계산서">
+                🧾 영수증·계산서 요청{taxWaiting > 0 && <b> {taxWaiting}</b>}
+              </button>
+            )}
           </>
         }
       />
@@ -427,6 +435,7 @@ function ContractList({ mode = 'main', engineers }) {
         </>
       )}
 
+      {taxOpen && <TaxRequestModal onClose={() => setTaxOpen(false)} onOpenContract={(id) => navigateForward(`/contracts/${id}`)} onChanged={load} />}
       {viewId && <ContractViewModal contractId={viewId} onClose={() => setViewId(null)} onChanged={load} />}
       {kakaoTarget && <KakaoModal contract={kakaoTarget} onClose={() => setKakaoTarget(null)} />}
       {asOpen && (

@@ -225,7 +225,7 @@ export const companies = {
   async publicInfo(code) {
     const db = await loadDb();
     const c = db.companies.find((x) => x.code && x.code === String(code || '').toLowerCase());
-    return c ? { code: c.code, name: c.name, periodStart: c.periodStart || '', periodEnd: c.periodEnd || '' } : null;
+    return c ? { code: c.code, name: c.name, periodStart: c.periodStart || '', periodEnd: c.periodEnd || '', linkOnly: hasFeature(c, 'customerLinkOnly') } : null;
   },
 
   async list() {

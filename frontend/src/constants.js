@@ -88,6 +88,10 @@ export const FEATURES = [
   { key: 'customerHelp', label: '고객 페이지 시공 달력 · 카카오톡/전화 상담 버튼', on: true },
   { key: 'photoArchive', label: '시공 사진 정리 (기간별로 ZIP 내려받은 뒤 서버에서 지우기 — 관리자)', on: true },
   { key: 'callLog', label: '상담내역 메뉴 (전화번호별 통화 메모 · 번호 검색)', on: true },
+  { key: 'customerLinkExpiry', label: '고객 링크 한 달 사용 (보낸 지 30일 지나면 열리지 않음 — 알림톡·[링크 복사] 때 새 링크로 바뀜)', on: false },
+  { key: 'customerLinkOnly', label: '고객 페이지는 받은 링크로만 (이름·휴대폰번호 로그인 막기 — 계약마다 다른 난수 링크)', on: false },
+  { key: 'customerScheduleText', label: '고객 페이지 시공일은 조명 시공일만 글자로 (달력·목공·도배 등 다른 날짜 숨김)', on: false },
+  { key: 'taxRequest', label: '고객 현금영수증·세금계산서 요청 (고객 페이지에서 요청 · 사업자등록증 사진 → 계약 목록 표시 · 발급 완료 · 엑셀)', on: false },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];
 export function hasFeature(company, key) {
