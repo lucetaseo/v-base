@@ -1,0 +1,92 @@
+# 코드 지도 (CODEMAP) — 모든 코드를 읽지 말고 여기서 찾아 들어가기
+
+> Claude Code 작업 순서: **① 이 파일 → ② 기능 키로 grep → ③ 나온 함수·줄 근처만 Read(offset/limit)**.
+> 큰 파일(아래 표)은 통째로 읽지 않습니다. 새 기능·파일을 만들면 이 지도도 같은 PR 에서 고칩니다.
+
+## 1. 찾는 법 (grep 요령)
+| 찾는 것 | 명령 (예) |
+| --- | --- |
+| 기능 스위치를 쓰는 곳 전부 | `grep -rn "'drawingTools'" frontend/src server` |
+| 서비스 함수 정의 | `grep -n "async copyDrawings(" frontend/src/api/*.js` |
+| 서버 등록(읽기 전용·범위) | `grep -n "contracts.copyDrawings" server/handler.js` |
+| 화면에서 부르는 곳 | `grep -rn "\.copyDrawings(" frontend/src/pages frontend/src/components` |
+| 그 기능 서버 시험 | `grep -n "test('도면 도우미" tests/server.test.js` (시험 제목 앞머리 = 기능 이름) |
+| 화면 글자로 찾기 | `grep -rn "같은 아파트 도면 불러오기" frontend/src` |
+
+큰 파일 (줄 수 — 함수 이름으로 찾아서 부분만 읽기)
+`tests/server.test.js` 3400 · `api/contracts.js` 2500 · `pages/ContractEditor.jsx` 1400 · `pages/ContractDetail.jsx` 1100 · `api/services.js` 1100 · `components/DrawingEditor.jsx` 1100 · `pages/EngineerApp.jsx` 1050 · `components/ScheduleManagement.jsx` 870 · `api/schedule.js` 770 · `pages/AccountManagement.jsx` 750 · `server/handler.js` 640
+
+## 2. 기능 스위치 → 파일 (경로는 `frontend/src/` 기준, `server/` 는 그대로)
+| 키 | 하는 일 | 업무 로직 | 화면 |
+| --- | --- | --- | --- |
+| `fair` | 박람회 일정 | api/schedule.js `fairs` | components/ScheduleManagement.jsx, App.jsx |
+| `as` · `asEngineer` · `asReport` | AS 관리·담당 기사·기사 보고 | api/contracts.js `setAs`, api/schedule.js | pages/ContractPage.jsx, ContractDetail.jsx, components/AsModal.jsx, pages/EngineerApp.jsx |
+| `workRecord` | 기사 시공 기록 | api/schedule.js | pages/EngineerApp.jsx |
+| `alimtalk` | 알림톡 | api/contracts.js `notifications`, server/bizgo.js | pages/settings/AlimtalkSettings.jsx, ContractDetail.jsx |
+| `manager` · `customer` | 상담실장 /t · 고객 /c | api/services.js `auth`, api/sessionSlots.js | pages/ConsultHome.jsx, CustomerApp.jsx |
+| `auditUndo` | 수정로그 되돌리기 | api/services.js `auditLogs`, api/audit.js | pages/settings/AuditLogPage.jsx |
+| `fastLoad` · `parallelSave` · `photoStorage` | 서버 성능·사진 저장소 | server/handler.js, server/pg.js, server/photoStore.js | — |
+| `autoRetry` | 바쁠 때 다시 시도 | api/remote.js | — |
+| `lineAmounts` | 품목 금액 따로 | — | ContractDetail.jsx |
+| `installOthers` | 다른 앱 설치 | — | components/InstallCard.jsx |
+| `addressMap` | 주소 검색·지도 | — | components/MapLink.jsx, ContractEditor.jsx |
+| `companyFiles` | 회사 자료 백업 | api/files.js | pages/settings/CompanyFilesPage.jsx |
+| `purchases` · `stocks` | 매입·매출 · 재고 | api/services.js `purchases`·`stocks` | pages/PurchasePage.jsx, StockPage.jsx, StatsPage.jsx |
+| `paintContract` | 신화탄성 계약서 양식 | api/contracts.js | ContractEditor.jsx, components/ContractDocument.jsx |
+| `stepPhotos` | 시공 사진(회차별) | api/stepPhotos.js, contracts.js `addStepPhotos` | ContractDetail.jsx `stepPhotoSection`, EngineerApp.jsx |
+| `drawings` · `drawingConfirm` · `drawingsInContract` · `customerDrawings` | 시공 도면·확정·계약서에 도면·고객 보기 | api/drawings.js, contracts.js `saveDrawing`·`confirmDrawing` | components/DrawingEditor.jsx, ContractDetail.jsx `drawingSection`, components/ContractViewModal.jsx, CustomerApp.jsx |
+| `drawingTools` | 도면 도우미(품목 버튼·견적 확인·같은 아파트 불러오기·★스펙·아이콘 색) | api/drawings.js `lineLooks`·`drawingSources`·`copyDrawings` | DrawingEditor.jsx `helper`·`QuoteCheck`·`SourcePicker`, MasterSettings.jsx(상품 아이콘·색) |
+| `aptTypePlans` | 아파트 타입 기본 도면 | api/drawings.js `saveAptTypes`·`typePlansFor`·`copyTypePlans`·`saveAsTypePlan`, services.js `apartments.*Plan*` | components/AptTypePlans.jsx, MasterSettings.jsx `ApartmentSettings`, DrawingEditor.jsx, AptSearchInput.jsx `useAptTypes` |
+| `statement` | 거래명세서 | api/contracts.js | components/StatementModal.jsx |
+| `contractScan` | 계약서 스캔(AI) | contracts.js `scanPaper`, server/ocr.js | components/ContractScan.jsx |
+| `dataExport` | 전체 자료 내려받기 | api/backup.js | pages/settings/BackupPage.jsx |
+| `recentList` | 목록 최근 1년 | contracts.js `list` | ConsultHome.jsx |
+| `customerDocs` | 고객 공개 문서 | api/customerDocs.js | components/CustomerDocsPanel.jsx |
+| `contractReview` | 계약 검수 | contracts.js | ContractDetail.jsx `basicInfo` |
+| `householdLinks` | 세대 참고 링크(30개) | contracts.js `cleanLinks` | ContractEditor.jsx |
+| `customerHelp` · `customerScheduleText` | 고객 페이지 달력·상담 버튼 · 조명 시공일만 | contracts.js `customerApp` | CustomerApp.jsx |
+| `customerLinkExpiry` · `customerLinkOnly` | 고객 링크 30일 · 링크로만 | contracts.js `customerLink`·`linkLogin`, services.js `auth` | ContractDetail.jsx |
+| `taxRequest` | 현금영수증·세금계산서 요청 | api/taxRequests.js | components/TaxRequestModal.jsx, ContractPage.jsx, CustomerApp.jsx |
+| `photoArchive` | 시공 사진 정리 | api/photoArchive.js | pages/settings/PhotoArchivePage.jsx |
+| `callLog` | 상담내역 | services.js `callLogs` | App.jsx |
+| `scheduleBoard` | 일정 달력 개선(팀 색·필터·메모) | contracts.js `setScheduleMemo` | ScheduleManagement.jsx, MasterSettings.jsx(팀 색) |
+| `scheduleLock` | 시공일·기사배정 권한 | contracts.js | ContractEditor.jsx |
+| `quickLinks` | 바로가기 링크 | services.js `companies.saveQuickLinks`, `auth.me` | pages/settings/QuickLinksPage.jsx, App.jsx, EngineerApp.jsx |
+| `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
+| `engineerSettle` | 기사 정산 | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx, EngineerApp.jsx `/m/settle` |
+| `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
+
+스위치 목록 원본: `constants.js` 의 `FEATURES` / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
+
+## 3. 새 기능 체크리스트 (고칠 곳이 정해져 있음)
+1. `constants.js` `FEATURES` 에 한 줄 (`on: false` = 업체 전용)
+2. 업무 로직 `api/<영역>.js` — 함수 첫 줄에 `authorize('<권한>')` + `requireFeature(db, user, '<키>')`, 끝에 `saveDb(db)`
+3. 새 권한이면 `auth/permissions.js` `PERMISSIONS` 에 한 줄
+4. `server/handler.js`
+   - 새 서비스(새 묶음 이름)면 `SERVICES` + `api/remote.js` `SERVICE_NAMES` (기존 묶음에 함수만 늘리면 둘 다 필요 없음)
+   - 읽기만 하면 `READ_ONLY`
+   - 업체 표·일부 표만 필요하면 `LIGHT_TABLES` (`[]` = 업체 표만)
+   - 사진·그림을 읽거나 지우면 `RECEIPT_CALLS`(첫 인자 = 계약 번호) 또는 `scope.receiptsFor` 줄 추가
+   - 계약 하나만 다루면 `FOCUS_CALLS`
+5. 화면: `currentHasFeature('<키>')` 로 숨김. 메뉴는 `App.jsx` 의 메뉴 목록(`/stats/…`·`/settings/…` 줄)에 `feature: '<키>'`
+6. 계약에 새 칸: `contracts.js` `normalizeContractInput` · 목록에서 빼려면 `views.js` `LIST_DROP` · 수정로그 제외는 `audit.js` `SKIP` · 모양이 바뀌면 `seed.js` `migrate()`·`SCHEMA_VERSION`
+7. 시험: `tests/server.test.js` 끝쪽에 `test('<기능 이름> (<키>): …')` — 꺼짐 403 → 켜고 동작 → `finally` 에서 `features: {}` 로 되돌림
+8. 이 지도 2번 표·`CLAUDE.md` 파일 지도·`docs/ARTE.md` 에 한 줄
+
+## 4. 자주 고치는 자리
+- **계약 상세 화면** `pages/ContractDetail.jsx`: 탭(`tab === '시공관리'`·`'계약정보'`·`'계약자'`·`'상담내역'`)과 칸 변수 `basicInfo`·`drawingSection`·`materialSection`·`stepPhotoSection`·`workInfo`·`amountSection`·`progressSection` — 변수 이름으로 grep
+  - 시공 도면은 **계약정보 탭** 아래 (미리보기 스크립트에서 탭을 먼저 눌러야 보임)
+- **계약 등록·수정** `pages/ContractEditor.jsx`: `initialForm`, 칸은 `name="필드"` 로 grep
+- **설정 메뉴** `App.jsx` `/settings/…` 목록 · **기초코드 표**(기사·팀·상품·아파트) `pages/settings/MasterSettings.jsx` 의 `MasterPage` (`columns`·`fields`·`extraActions`)
+- **기사모바일 탭** `pages/EngineerApp.jsx` `TAB_OF` (`/m/off`·`/m/materials`·`/m/settle`)
+- **사진·그림 저장**: 모두 `paymentReceipts` 표에 `kind` 로 구분 — `stepPhoto`·`drawing`·`productPhoto`(contractId 0)·`aptPlan`(contractId = -아파트번호)·`contractPaper`·`asPhoto`. 서버는 `scope.receiptsFor` 의 계약 번호 것만 읽음
+- **운영자 화면** `pages/AccountManagement.jsx` (업체 수정 창·`FeatureSwitches`)
+- **CSS**: `App.css` 한 파일 — 클래스 이름으로 grep 후 그 근처에 추가
+
+## 5. 확인 방법
+- 시험: `pg_ctlcluster 16 main start` 후 `TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/uffice_test npm test` (시험 계정: 운영자 `super`/`super-test-1234`, 업체 `admin`/`admin1234`, 기사 `gong`/`gong1234`)
+- 빌드: `cd frontend && npx vite build`
+- 미리보기(데모, 브라우저 저장): `cd frontend && setsid npx vite preview --port 4173` → `http://localhost:4173/thegood`
+  - 데모 계정: `admin`/`admin1234`, 운영자 `super`/`super1234`
+  - 데모에서 기능 켜기: localStorage `uffice.db.v1` 의 `companies[].features` 를 고친 뒤 새로고침
+  - Playwright: `/opt/node22/lib/node_modules/playwright/index.mjs`, 누를 칸은 화면 안으로 스크롤 먼저

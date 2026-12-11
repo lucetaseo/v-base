@@ -4,6 +4,8 @@
 - 변경 후에는 **커밋·푸시·PR 까지 자동으로** 진행합니다 (사용자 승인됨). PR 은 CI 통과 후 `main` 에 합칩니다.
 - 비밀값(DB 주소·비밀번호·SESSION_SECRET)은 코드·커밋·채팅에 넣지 않습니다. `.env`(git 제외) 또는 Vercel 환경변수에만.
 
+- **코드 찾기: 먼저 `docs/CODEMAP.md`(기능 스위치 → 파일 표·새 기능 체크리스트·자주 고치는 자리) → 기능 키·함수 이름으로 grep → 그 근처만 읽기.** 큰 파일(`contracts.js`·`ContractEditor.jsx`·`ContractDetail.jsx`·`DrawingEditor.jsx`·`tests/server.test.js` 등)은 통째로 읽지 않습니다. 새 기능을 만들면 CODEMAP 도 같은 PR 에서 고칩니다.
+
 ## 구조
 - 업무 로직: `frontend/src/api/` — 브라우저(데모)와 서버가 **같은 코드**를 실행. 권한 검사는 반드시 여기서.
   - 저장/세션/암호화는 `runtime.js` 를 통해서만 사용 (브라우저 전용 API 직접 사용 금지)
