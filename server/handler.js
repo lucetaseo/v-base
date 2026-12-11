@@ -113,6 +113,7 @@ const READ_ONLY = new Set([
   'customers.list',
   'customers.findByPhone',
   'contracts.list',
+  'contracts.listWithHidden',
   'contracts.listCached',
   'contracts.get',
   'contracts.group',
@@ -222,7 +223,7 @@ const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'con
 const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'products.remove']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
-const SLIM_CALLS = new Set(['contracts.list', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary']);
+const SLIM_CALLS = new Set(['contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary']);
 
 // 계약 하나(또는 고른 몇 건)를 보거나 고치는 요청: 그 계약만 전체로 읽고 나머지 계약은 긴 글·변경이력 없이 (트래픽·속도)
 //   다른 계약까지 고치게 되면 자동으로 전체를 다시 읽어 처음부터 처리 (touchedSlim) — 결과는 예전과 같음

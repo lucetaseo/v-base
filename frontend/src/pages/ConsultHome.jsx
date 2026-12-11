@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navigateForward } from '../router.js';
-import { ESIGN_STATUS } from '../constants.js';
+import { ESIGN_STATUS, currentHasFeature } from '../constants.js';
 import { cachedContractRows, fetchContractRows } from './ContractPage.jsx';
+import { EMPTY_FILTER } from '../components/SearchFilter.jsx';
 
 // 상담홈 — /업체주소/t (상담실장)로 로그인했을 때 첫 화면. 태블릿에서 손가락으로 쓰기 좋게
 //   [+ 계약 등록] · 고객 찾기(이름·전화·아파트) · 계약 카드 → 누르면 계약 상세, [상담내역]은 상담내역 탭으로 바로
@@ -17,9 +18,11 @@ export default function ConsultHome() {
   const [mine, setMine] = useState(true);
   const [waitingOnly, setWaitingOnly] = useState(false);
 
+  // 최근 1년만 받기(기능 recentList): 1년 지난 고객은 [1년 지난 계약까지 찾기]로
+  const [allYears, setAllYears] = useState(false);
   useEffect(() => {
-    fetchContractRows(user.id).then(setRows).catch(handleError);
-  }, [user.id, handleError]);
+    fetchContractRows(user.id, allYears ? { ...EMPTY_FILTER, allYears: true } : EMPTY_FILTER).then(setRows).catch(handleError);
+  }, [user.id, handleError, allYears]);
 
   const myCount = useMemo(() => (rows || []).filter((c) => c.ownerId === user.id).length, [rows, user.id]);
   const list = useMemo(() => {
@@ -55,6 +58,11 @@ export default function ConsultHome() {
       </div>
 
       <input className="consult-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="고객 찾기 — 이름 · 전화번호 · 아파트" />
+      {currentHasFeature('recentList') && !allYears && (
+        <button type="button" className="btn-link consult-all" onClick={() => setAllYears(true)}>
+          찾는 고객이 없으면 → 1년 지난 계약까지 찾기
+        </button>
+      )}
 
       <div className="consult-filters">
         <button type="button" className={mine ? 'on' : ''} onClick={() => setMine(true)}>

@@ -2858,3 +2858,48 @@ test('고객 문서 내려받기 (customerDocs): 사무실이 고른 문서만 �
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('최근 1년만 받기 (recentList): 1년 지난 끝난 계약은 목록에서 숨김(번호는 그대로), 진행 중·검색·기간·전체 보기는 보임, 기능 끄면 전체', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const mk = (name, extra) => admin.ok('contracts', 'create', { ...base, customerName: name, customerPhone: '010-7070-' + String(Math.floor(Math.random() * 9000) + 1000), contractDate: '2023-03-01', ...extra });
+  const oldDone = await mk('옛완료고객', { status: '시공완료', completedDate: '2023-03-10' });
+  const oldOpen = await mk('옛진행고객', {});
+  const fresh = await mk('새고객', { contractDate: new Date().toISOString().slice(0, 10) });
+  // 마지막 수정일을 2년 전으로 (실제로 오래된 계약처럼)
+  const pgc = new pg.Client({ connectionString: url });
+  await pgc.connect();
+  try {
+    await pgc.query(`UPDATE contracts SET data = data || '{"updatedAt":"2023-03-10T00:00:00.000Z","createdAt":"2023-03-01T00:00:00.000Z"}'::jsonb WHERE id = ANY($1)`, [[oldDone.id, oldOpen.id]]);
+  } finally {
+    await pgc.end();
+  }
+  const ids = (rows) => rows.map((x) => x.id);
+  const r = await admin.ok('contracts', 'listCached', {}, '');
+  assert.ok(!ids(r.rows).includes(oldDone.id), '1년 지난 끝난 계약은 숨김');
+  assert.ok(ids(r.rows).includes(oldOpen.id), '진행 중인 계약은 오래돼도 보임');
+  assert.ok(ids(r.rows).includes(fresh.id));
+  assert.ok(r.hiddenOld >= 1);
+  assert.equal(r.recentOnly, true);
+  // 이름 검색 · 기간 · 전체 보기는 전체에서
+  assert.ok(ids((await admin.ok('contracts', 'listCached', { customerName: '옛완료' }, '')).rows).includes(oldDone.id), '이름 검색은 전체');
+  assert.ok(ids((await admin.ok('contracts', 'listCached', { startDate: '2023-01-01', endDate: '2023-12-31' }, '')).rows).includes(oldDone.id), '기간 지정은 전체');
+  const all = await admin.ok('contracts', 'listCached', { allYears: true }, '');
+  assert.ok(ids(all.rows).includes(oldDone.id));
+  assert.equal(all.hiddenOld, 0);
+  // 번호는 전체 기준 그대로
+  const noAll = all.rows.find((x) => x.id === fresh.id).no;
+  assert.equal(r.rows.find((x) => x.id === fresh.id).no, noAll, '숨겨도 번호는 그대로');
+  // 기능을 끄면 전체
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  await sup.ok('companies', 'update', good.id, { features: { recentList: false } });
+  try {
+    const off = await admin.ok('contracts', 'listCached', {}, '');
+    assert.ok(ids(off.rows).includes(oldDone.id));
+    assert.equal(off.hiddenOld, 0);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
