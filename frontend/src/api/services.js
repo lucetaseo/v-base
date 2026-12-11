@@ -574,6 +574,7 @@ const teamTable = masterTable('teams', {
     name: required(d.name, '팀 이름을 입력해 주세요.'),
     kind: d.kind === '시공팀' ? '시공팀' : '부서', // 시공팀은 계약서 '팀배정'에 사용
     description: d.description || '',
+    color: /^#[0-9a-f]{6}$/i.test(String(d.color || '')) ? String(d.color).toLowerCase() : '', // 일정 달력 팀 색 (기능 scheduleBoard, 비우면 자동)
   }),
   beforeRemove: (db, row) => {
     const used = db.contracts.some((c) => c.schedules.some((s) => s.assignType === 'team' && s.teamId === row.id));

@@ -8,7 +8,7 @@ import {
   teams as teamApi,
 } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { ASSIGN_TYPES, currentCategories, currentHasFeature, DEFAULT_SCHEDULE_SETTINGS, OFF_LABEL, WORK_STATUS } from '../constants.js';
+import { ASSIGN_TYPES, currentCategories, currentHasFeature, DEFAULT_SCHEDULE_SETTINGS, OFF_LABEL, TEAM_COLORS, teamColor, WORK_STATUS } from '../constants.js';
 import { calcAmounts, offBlocks, slotOf, teamOffStatus, timeFieldsOf, timeLabel, timeOptions, timeValueOf } from '../utils/contract.js';
 import { WEEKDAYS, formatKoreanDate, toDateKey, today } from '../utils/date.js';
 import { formatAddress, won } from '../utils/format.js';
@@ -72,6 +72,16 @@ export default function ScheduleManagement() {
   const [notifyItem, setNotifyItem] = useState(null);
   const [viewId, setViewId] = useState(null);
   const [offTarget, setOffTarget] = useState(null); // { date, engineerId }
+  // 일정 달력 개선 (기능 scheduleBoard): 팀 색 · 그날 담당별로 골라 보기 · 세대 정보 펼치기 · 일정 메모
+  const board = currentHasFeature('scheduleBoard');
+  const [who, setWho] = useState(''); // 상세일정에서 고른 담당 (빈 값 = 전체)
+  const [openRow, setOpenRow] = useState(''); // 세대 정보를 펼친 줄
+  const [memoEdit, setMemoEdit] = useState(null); // { contractId, text }
+  useEffect(() => {
+    setWho('');
+    setOpenRow('');
+    setMemoEdit(null);
+  }, [selectedDate]);
 
   const monthStart = toDateKey(new Date(year, month - 1, 1));
   const monthEnd = toDateKey(new Date(year, month, 0));
@@ -147,9 +157,22 @@ export default function ScheduleManagement() {
   const fairPeople = (f) => [...(f.engineers || []).map((e) => e.name), ...f.staff.map((s) => s.name)]; // 기사 (예전 박람회는 실장도)
   const fairsOn = (dateKey) => (showFair ? fairList : []).filter((f) => f.date <= dateKey && (f.endDate || f.date) >= dateKey);
 
-  // 날짜 칸에 "줄)공두환 : 2건" 형태로 담당별 건수 표시
+  // 담당(기사·팀)별 색: 팀 배정은 그 팀 색, 기사는 소속팀 색 (팀이 없으면 기사 번호 순 색), 미배정은 회색
+  const teamById = useMemo(() => Object.fromEntries(crewTeams.map((t) => [t.id, t])), [crewTeams]);
+  const engById = useMemo(() => Object.fromEntries(engineers.map((e) => [e.id, e])), [engineers]);
+  const whoKey = (it) => (!it.assigneeName ? 'none' : it.assignType === 'team' ? `t${it.teamId}` : `e${it.engineerId}`);
+  const colorOf = (it) => {
+    if (!it.assigneeName) return '#9ca3af';
+    if (it.assignType === 'team') return teamColor(teamById[it.teamId] || { id: it.teamId });
+    const en = engById[it.engineerId];
+    if (en?.teamId && teamById[en.teamId]) return teamColor(teamById[en.teamId]);
+    return TEAM_COLORS[(Number(it.engineerId) || 0) % TEAM_COLORS.length];
+  };
+
+  // 날짜 칸에 "줄)공두환 : 2건" 형태로 담당별 건수 표시 → [이름, 건수, 색]
   const cellSummary = (list) => {
     const counts = {};
+    const colors = {};
     list.forEach((it) => {
       const key = it.assigneeName
         ? it.assignType === 'team'
@@ -157,8 +180,11 @@ export default function ScheduleManagement() {
           : withShort(it.contract.category, it.assigneeName)
         : '미배정';
       counts[key] = (counts[key] || 0) + 1;
+      colors[key] = colorOf(it);
     });
-    return Object.entries(counts).sort((a, b) => (a[0] === '미배정' ? -1 : b[0] === '미배정' ? 1 : a[0].localeCompare(b[0])));
+    return Object.entries(counts)
+      .sort((a, b) => (a[0] === '미배정' ? -1 : b[0] === '미배정' ? 1 : a[0].localeCompare(b[0])))
+      .map(([k, n]) => [k, n, colors[k]]);
   };
 
   const cells = [];
@@ -167,7 +193,28 @@ export default function ScheduleManagement() {
   for (let i = 0; i < firstDow; i++) cells.push(null);
   for (let d = 1; d <= days; d++) cells.push(toDateKey(new Date(year, month - 1, d)));
 
-  const details = selectedDate && showWork ? byDate[selectedDate] || [] : [];
+  const dayAll = selectedDate && showWork ? byDate[selectedDate] || [] : [];
+  // 그날 담당별 건수 (기능 scheduleBoard — 이름을 누르면 그 담당 것만)
+  const dayWho = useMemo(() => {
+    const m = new Map();
+    dayAll.forEach((it) => {
+      const k = whoKey(it);
+      const cur = m.get(k) || { key: k, name: it.assigneeName || '미배정', color: colorOf(it), n: 0 };
+      cur.n += 1;
+      m.set(k, cur);
+    });
+    return [...m.values()].sort((a, b) => (a.key === 'none' ? -1 : b.key === 'none' ? 1 : a.name.localeCompare(b.name)));
+  }, [dayAll, teamById, engById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const details = board && who ? dayAll.filter((it) => whoKey(it) === who) : dayAll;
+  const saveMemo = async () => {
+    try {
+      await contractApi.setScheduleMemo(memoEdit.contractId, memoEdit.text);
+      setMemoEdit(null);
+      load();
+    } catch (e) {
+      handleError(e);
+    }
+  };
   const dayOffs = selectedDate && showOff ? offsByDate[selectedDate] || [] : [];
 
   // ---------- 일정 수정 ----------
@@ -270,6 +317,7 @@ export default function ScheduleManagement() {
           모바일웹: it.mobileStatus || '입력 전',
           ...(showAmount ? { 잔액: it.contract.amountHidden ? '' : calcAmounts(it.contract).balance } : {}),
           메모: it.memo,
+          ...(board ? { '일정 메모': it.contract.scheduleMemo || '' } : {}),
         })),
         ...dayOffs.map((o) => ({ 날짜: o.date, 시간: OFF_LABEL[o.period], 구분: '휴무', 담당: o.engineerName, 메모: o.reason })),
       ],
@@ -383,11 +431,20 @@ export default function ScheduleManagement() {
                     )}
                     <div className="schedule-tag-list">
                       {/* 예전 프로그램처럼 그날 기사별 건수를 모두 표시 (기사 배정 안 된 일정은 '미정') */}
-                      {summary.map(([k, n]) => (
-                        <div key={k} className={`schedule-badge ${k === '미배정' ? 'unassigned' : ''}`}>
+                      {summary.map(([k, n, color]) => (
+                        <div
+                          key={k}
+                          className={`schedule-badge ${k === '미배정' ? 'unassigned' : ''} ${board ? 'colored' : ''}`}
+                          style={board && k !== '미배정' ? { borderLeftColor: color, background: `${color}1a` } : undefined}
+                        >
                           {k === '미배정' ? '미정' : k} : {n}건
                         </div>
                       ))}
+                      {board && list.some((it) => it.contract.scheduleMemo) && (
+                        <div className="schedule-memo-mark" title={list.filter((it) => it.contract.scheduleMemo).map((it) => `${it.contract.customerName}: ${it.contract.scheduleMemo}`).join('\n')}>
+                          📝 메모 {list.filter((it) => it.contract.scheduleMemo).length}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -459,6 +516,25 @@ export default function ScheduleManagement() {
               </div>
             )}
 
+            {board && dayWho.length > 1 && (
+              <div className="day-who-bar">
+                <button type="button" className={`who-chip ${!who ? 'on' : ''}`} onClick={() => setWho('')}>
+                  전체 {dayAll.length}
+                </button>
+                {dayWho.map((w) => (
+                  <button
+                    key={w.key}
+                    type="button"
+                    className={`who-chip ${who === w.key ? 'on' : ''}`}
+                    style={{ '--who': w.color }}
+                    onClick={() => setWho(who === w.key ? '' : w.key)}
+                  >
+                    <span className="team-dot" style={{ background: w.color }} />
+                    {w.name} {w.n}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="detail-table-wrapper">
               <table className="schedule-detail-table">
                 <thead>
@@ -483,8 +559,9 @@ export default function ScheduleManagement() {
                     </tr>
                   ) : (
                     details.map((row) => (
-                      <tr key={`${row.contract.id}-${row.stepIndex}`}>
-                        <td>{row.contract.category}</td>
+                      <React.Fragment key={`${row.contract.id}-${row.stepIndex}`}>
+                      <tr className={openRow === rowKey(row) ? 'row-open' : ''}>
+                        <td style={board ? { boxShadow: `inset 4px 0 0 ${colorOf(row)}` } : undefined}>{row.contract.category}</td>
                         <td>
                           {canEdit ? (
                             <select
@@ -518,12 +595,19 @@ export default function ScheduleManagement() {
                         </td>
                         <td>{timeLabel(row) || '-'}</td>
                         <td>
-                          {row.contract.customerName}
+                          {board ? (
+                            <button type="button" className="btn-link sched-open" title="세대 정보 펼치기" onClick={() => setOpenRow(openRow === rowKey(row) ? '' : rowKey(row))}>
+                              {openRow === rowKey(row) ? '▾' : '▸'} {row.contract.customerName}
+                            </button>
+                          ) : (
+                            row.contract.customerName
+                          )}
                           <div className="sub-text">{row.contract.customerPhone}</div>
                         </td>
                         <td className="text-left">
                           {formatAddress(row.contract)}
                           {row.memo && <div className="sub-text">메모: {row.memo}</div>}
+                          {board && row.contract.scheduleMemo && <div className="sched-memo-line">📝 {row.contract.scheduleMemo}</div>}
                         </td>
                         <td>
                           {row.mobileStatus || <span className="sub-text">입력 전</span>}
@@ -557,6 +641,23 @@ export default function ScheduleManagement() {
                           </div>
                         </td>
                       </tr>
+                      {board && openRow === rowKey(row) && (
+                        <tr className="sched-expand">
+                          <td colSpan={showAmount ? 9 : 8}>
+                            <HouseholdInfo
+                              row={row}
+                              canMemo={canEdit && !row.contract.readOnly}
+                              memoEdit={memoEdit?.contractId === row.contract.id ? memoEdit : null}
+                              onMemoStart={() => setMemoEdit({ contractId: row.contract.id, text: row.contract.scheduleMemo || '' })}
+                              onMemoChange={(text) => setMemoEdit({ contractId: row.contract.id, text })}
+                              onMemoSave={saveMemo}
+                              onMemoCancel={() => setMemoEdit(null)}
+                              onOpen={() => navigateForward(`/contracts/${row.contract.id}`)}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                     ))
                   )}
                 </tbody>
@@ -675,6 +776,93 @@ export default function ScheduleManagement() {
       )}
       {viewId && <ContractViewModal contractId={viewId} onClose={() => setViewId(null)} onChanged={load} />}
       {fairEdit && <FairModal fair={fairEdit.fair || null} initialDate={fairEdit.date} onSaved={load} onClose={() => setFairEdit(null)} />}
+    </div>
+  );
+}
+
+// 상세일정 › 세대 정보 펼치기 (기능 scheduleBoard): 그 집 정보 한눈에 + 일정 메모 바로 고치기
+function HouseholdInfo({ row, canMemo, memoEdit, onMemoStart, onMemoChange, onMemoSave, onMemoCancel, onOpen }) {
+  const c = row.contract;
+  const steps = (c.schedules || []).map((s, i) => ({ s, i })).filter(({ s }) => s.date);
+  return (
+    <div className="household-info">
+      <div className="hh-grid">
+        <div>
+          <b>현장</b> {formatAddress(c)}
+          {c.aptType && ` · ${c.aptType}`}
+          {c.area && ` · ${c.area}평`}
+        </div>
+        <div>
+          <b>연락처</b> {c.customerPhone}
+          {c.customerPhone2 && ` / ${c.customerPhone2}`}
+        </div>
+        {c.moveInDate && (
+          <div>
+            <b>입주예정</b> {c.moveInDate}
+          </div>
+        )}
+        <div>
+          <b>일정</b>{' '}
+          {steps.map(({ s, i }) => (
+            <span key={i} className={`hh-step ${i === row.stepIndex ? 'now' : ''}`}>
+              {i + 1}차 {s.date.slice(5)} {s.assigneeName || '미배정'}
+            </span>
+          ))}
+        </div>
+        {(c.lineItems || []).length > 0 && (
+          <div className="hh-wide">
+            <b>시공 내용</b> {c.lineItems.map((l) => `${l.name}${l.qty > 1 ? ` x${l.qty}` : ''}`).join(', ')}
+          </div>
+        )}
+        {c.engineerNote && (
+          <div className="hh-wide">
+            <b>기사전달</b> <span className="pre-wrap">{c.engineerNote}</span>
+          </div>
+        )}
+        {c.customerNote && (
+          <div className="hh-wide">
+            <b>고객 참고</b> <span className="pre-wrap">{c.customerNote}</span>
+          </div>
+        )}
+        {(c.links || []).length > 0 && (
+          <div className="hh-wide">
+            <b>링크</b>{' '}
+            {c.links.map((l, i) => (
+              <a key={i} className="household-link" href={l.url} target="_blank" rel="noreferrer noopener">
+                🔗 {l.title}
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="hh-memo">
+        <b>📝 일정 메모</b>
+        {memoEdit ? (
+          <>
+            <textarea className="input-text" rows={2} maxLength={500} autoFocus value={memoEdit.text} placeholder="미시공·자재·출입 등 이 집 특이사항" onChange={(e) => onMemoChange(e.target.value)} />
+            <span className="hh-memo-btns">
+              <button type="button" className="btn-dark-sm" onClick={onMemoSave}>
+                저장
+              </button>
+              <button type="button" className="btn-link" onClick={onMemoCancel}>
+                취소
+              </button>
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="pre-wrap">{c.scheduleMemo || <span className="sub-text">없음</span>}</span>
+            {canMemo && (
+              <button type="button" className="btn-link" onClick={onMemoStart}>
+                {c.scheduleMemo ? '고치기' : '메모 쓰기'}
+              </button>
+            )}
+          </>
+        )}
+        <button type="button" className="btn-link hh-open" onClick={onOpen}>
+          계약 상세 →
+        </button>
+      </div>
     </div>
   );
 }
