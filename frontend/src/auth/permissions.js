@@ -44,6 +44,7 @@ export const PERMISSIONS = [
   { key: 'fair.manage', group: '일정관리', label: '박람회 일정 등록·확인 (전체 박람회 보기)', short: '박람회' },
   { key: 'purchase.manage', group: '기타', label: '매입·매출 등록/조회 (통계정보 > 매입·매출관리, 통계의 매입·차액)', short: '매입·매출' },
   { key: 'stock.manage', group: '기타', label: '재고 등록/입고·사용·실사 (통계정보 > 재고체크)', short: '재고' },
+  { key: 'settle.manage', group: '기타', label: '기사 정산 (통계정보 > 기사정산 — 도급가 합계 보기·정산 완료 처리)', short: '기사정산' },
   { key: 'material.manage', group: '기타', label: '자재 요청 처리 (상단 [자재요청] — 상태 바꾸기·답글, 자재 배송 담당)', short: '자재처리' },
   { key: 'calllog.manage', group: '상담내역', label: '상담내역(통화 메모) 작성·조회 (상단 [상담내역] 메뉴)', short: '상담내역' },
   { key: 'excel.export', group: '기타', label: '엑셀 다운로드', short: '엑셀' },

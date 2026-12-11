@@ -49,6 +49,7 @@ export { companyFiles } from './files.js';
 export { photoArchive } from './photoArchive.js';
 export { backup } from './backup.js';
 export { materials } from './materials.js';
+export { settlements } from './settlements.js';
 export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from './schedule.js';
 
 // ============================================================
@@ -615,6 +616,7 @@ const productTable = masterTable('products', {
     detail: d.detail || '',
     freeDetail: d.freeDetail || '', // 무료시공내역
     price: Math.max(0, Number(d.price) || 0),
+    contractPrice: Math.max(0, Math.round(Number(d.contractPrice) || 0)), // 도급가: 기사에게 주는 금액 (기사 정산, 기능 engineerSettle)
     warranty: String(d.warranty || '').trim().slice(0, 30), // 품질보증 A/S 기간 (신화탄성 양식 계약서, 비우면 '')
     spec: String(d.spec || '').trim().slice(0, 500), // 제품 사양 (고객 도면에서 아이콘을 누르면 보임)
     visible: d.visible !== false,

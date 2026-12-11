@@ -21,6 +21,7 @@
 - `customerDocs.js` 고객 공개 문서(계약별 고를 문서·올린 파일, 고객 내려받기 `customerApp.documents`)
 - `taxRequests.js` 고객 현금영수증·세금계산서 요청(계약 `taxRequest`, 사무실 목록 `components/TaxRequestModal.jsx`) / 고객 링크 30일·링크로만은 `contracts.js` 의 `customerLink`·`linkLogin`
 - `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx`
+- `settlements.js` 기사 정산 `settlements`(권한 `settle.manage`) + 기사 `engineerApp.lineWork`·`addLinePhotos`·`mySettlements` — 상품 도급가 `contractPrice`, 계약 `lineDone`·`settles`, 품목 사진은 시공 사진 표에 `lineKey` / 화면 `pages/SettlePage.jsx`(통계정보 > 기사정산)·`components/EngineerSettle.jsx`
 - `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)
 - `files.js` 회사 자료 백업 `companyFiles`(파일은 Supabase Storage, 목록은 업체 정보 `files`)
 - `audit.js` 수정로그 문구·되돌리기 자료 / `numbering.js` 계약번호(계약일 순) / `seed.js` 데모 자료·`migrate()` / `sessionSlots.js` 탭별 로그인 칸
@@ -33,7 +34,7 @@
 
 화면 `frontend/src/`
 - `App.jsx` 메뉴·주소 연결 / `pages/ContractPage.jsx` 계약 목록 / `ContractDetail.jsx` 계약 상세 / `ContractEditor.jsx` 계약 등록·수정
-- `pages/StatsPage.jsx` 통계(매출·매입·차액) / `PurchasePage.jsx` 매입관리 / `StockPage.jsx` 재고체크 (통계정보 하위, 기능 `purchases`·`stocks`)
+- `pages/StatsPage.jsx` 통계(매출·매입·차액) / `PurchasePage.jsx` 매입관리 / `StockPage.jsx` 재고체크 / `SettlePage.jsx` 기사정산 (통계정보 하위, 기능 `purchases`·`stocks`·`engineerSettle`)
 - `pages/EngineerApp.jsx` 기사모바일 / `ConsultHome.jsx` 상담실장 / `CustomerApp.jsx` 고객확인 / `SignPage.jsx` 서명 / `AccountManagement.jsx` 운영자 업체·계정
 - `pages/settings/` 설정 화면들(가져오기·회사 자료 백업·알림톡·계약조건·수정로그·기사/팀/상품/아파트) / `components/ScheduleManagement.jsx` 일정 달력
 - `components/DrawingEditor.jsx` 시공 도면 편집(확정 포함) / `CustomerDocsPanel.jsx` 고객 공개 문서 / `utils/drawingImage.js` 도면 → 그림 파일 / `ContractScan.jsx` 계약서 스캔 / `StatementModal.jsx` 거래명세서

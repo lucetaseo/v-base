@@ -38,12 +38,14 @@ export function listStepPhotos(db, c, stepIndex = null) {
       item: r.item || '', // 품목 (예: 거실 다운라이트)
       space: r.space || '', // 공간 (예: 거실)
       memo: r.memo || '', // 특이사항 (추가 작업·파손·현장 변경·미시공 사유 등)
+      ...(r.lineKey ? { lineKey: r.lineKey } : {}), // 품목 완료 사진 (기사 정산)
     }));
 }
 
 // 사진 추가 → 그 회차의 사진 장수
 //   photos: data URL 들, 또는 { image, takenAt, item, space, memo } 들
-export function addStepPhotos(db, user, c, stepIndex, photos) {
+//   lineKey: 기사 정산(기능 engineerSettle)의 품목 완료 사진이면 그 품목 줄 이름표 (settlements.js)
+export function addStepPhotos(db, user, c, stepIndex, photos, { lineKey = '' } = {}) {
   const i = stepIndexOf(c, stepIndex);
   const list = (Array.isArray(photos) ? photos : []).filter(Boolean).map((p) => (typeof p === 'string' ? { image: p } : p));
   if (!list.length) return c.schedules[i].photoCount || 0;
@@ -66,6 +68,7 @@ export function addStepPhotos(db, user, c, stepIndex, photos) {
       image: p.image,
       ...noteOf(p),
       ...(isIso(p.takenAt) ? { takenAt: p.takenAt } : {}),
+      ...(lineKey ? { lineKey } : {}),
       byName: user.name || '',
       byEngineerId: user.engineerId || null,
       createdAt: nowIso(),
@@ -74,6 +77,15 @@ export function addStepPhotos(db, user, c, stepIndex, photos) {
   c.schedules[i].photoCount = now + list.length;
   c.updatedAt = nowIso();
   return c.schedules[i].photoCount;
+}
+
+// 품목 줄 이름표: 이름 + 같은 이름 몇 번째 (줄 순서가 바뀌어도 같은 품목은 같은 이름표) — 기사 정산
+export function lineKeysOf(c) {
+  const seen = {};
+  return (c.lineItems || []).map((l) => {
+    const n = (seen[l.name] = (seen[l.name] || 0) + 1);
+    return `${l.name}#${n}`;
+  });
 }
 
 const isIso = (v) => /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || ''));
@@ -93,7 +105,17 @@ export function removeStepPhoto(db, user, c, photoId, { onlyMine = false } = {})
   const row = (db.paymentReceipts || []).find((r) => r.id === Number(photoId) && r.contractId === c.id && r.kind === STEP_KIND);
   if (!row) throw new ApiError('사진을 찾을 수 없습니다.', 'NOT_FOUND');
   if (onlyMine && row.byEngineerId !== user.engineerId) throw new ApiError('본인이 올린 사진만 지울 수 있습니다.', 'FORBIDDEN');
+  const done = row.lineKey && c.lineDone?.[row.lineKey];
+  if (done && c.settles?.[done.engineerId]) throw new ApiError('정산이 끝난 품목의 완료 사진은 지울 수 없습니다. (먼저 정산 완료를 취소해 주세요)');
   db.paymentReceipts = db.paymentReceipts.filter((r) => r !== row);
+  if (done) {
+    // 품목 완료 사진: 그 줄의 장수를 다시 셈 (0장이면 완료 취소 → 정산 대기에서 빠짐)
+    const left = db.paymentReceipts.filter((r) => r.contractId === c.id && r.lineKey === row.lineKey).length;
+    c.lineDone = { ...c.lineDone };
+    if (left) c.lineDone[row.lineKey] = { ...done, count: left };
+    else delete c.lineDone[row.lineKey];
+    if (!Object.keys(c.lineDone).length) delete c.lineDone;
+  }
   const i = Number(row.stepIndex);
   if (c.schedules?.[i]) c.schedules[i].photoCount = rowsOf(db, c, i).length;
   c.updatedAt = nowIso();

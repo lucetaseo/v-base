@@ -96,6 +96,7 @@ const SERVICES = {
   photoArchive: services.photoArchive,
   backup: services.backup,
   materials: services.materials,
+  settlements: services.settlements,
 };
 const BLOCKED = new Set(['auth.resetDemoData']);
 
@@ -129,6 +130,11 @@ const READ_ONLY = new Set([
   'contracts.taxRequests',
   'materials.list',
   'materials.count',
+  'settlements.list',
+  'settlements.photos',
+  'engineerApp.linePhotos',
+  'engineerApp.lineWork',
+  'engineerApp.mySettlements',
   'engineerApp.materialRequests',
   'contracts.taxPhoto',
   'products.photo',
@@ -226,7 +232,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'contracts.taxPhoto']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'products.remove']);
@@ -249,6 +255,8 @@ const FOCUS_CALLS = new Set([
   'contracts.updateSchedule',
   'contracts.setScheduleMemo',
   'contracts.setTaxDone',
+  'settlements.confirm',
+  'settlements.cancel',
   'contracts.setAs',
   'contracts.moveToTrash',
   'contracts.restore',

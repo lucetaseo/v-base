@@ -426,13 +426,14 @@ export function ProductSettings({ path = '' }) {
         { key: 'category', placeholder: '시공 구분', options: WORK_CATEGORIES },
         { key: 'kind', placeholder: '상품 종류', options: PRODUCT_KINDS },
       ]}
-      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', warranty: '', spec: '', visible: true }}
+      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', contractPrice: '', warranty: '', spec: '', visible: true }}
       columns={[
         { key: 'name', label: '상품명', className: 'text-left' },
         { key: 'kind', label: '상품 종류' },
         { key: 'category', label: '시공 구분' },
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
+        ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
         ...(productInfo ? [{ key: 'hasPhoto', label: '제품 사진', render: (r) => (r.hasPhoto ? '있음' : '-') }] : []),
         { key: 'visible', label: '활성화', render: (r) => (r.visible === false ? <span className="text-red">비활성</span> : '활성') },
@@ -444,6 +445,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', type: 'textarea', rows: 10 },
         { key: 'freeDetail', label: '무료시공내역', type: 'textarea', rows: 10 },
         { key: 'price', label: '금액', type: 'money', help: '계약 등록 [시공선택]에서 이 상품을 고르면 이 금액이 단가로 들어갑니다.' },
+        ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', type: 'money', help: '기사에게 주는 금액 (1개당). 기사가 이 품목 완료 사진을 올리면 도급가 × 수량이 그 기사 정산에 들어갑니다.' }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', help: 'A/S 기간 (예: 10년). 탄성·페인트 계약서의 품질보증 칸에 들어갑니다.' }] : []),
         ...(productInfo
           ? [

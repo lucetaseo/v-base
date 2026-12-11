@@ -7354,3 +7354,201 @@ a.import-no:hover {
   justify-content: flex-end;
   gap: 6px;
 }
+
+/* ===== 기사 정산 (기능 engineerSettle) ===== */
+.settle-period {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0 12px;
+}
+.settle-period strong {
+  font-size: 15px;
+  min-width: 170px;
+  text-align: center;
+}
+.settle-sum {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.settle-sum-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 150px;
+  padding: 8px 12px;
+  border: 1px solid #d6dbe3;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+}
+.settle-sum-card.active {
+  border-color: #2b6cb0;
+  background: #ebf4ff;
+}
+.settle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settle-row {
+  border: 1px solid #d6dbe3;
+  border-left: 4px solid #a0aec0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #fff;
+}
+.settle-row.wait {
+  border-left-color: #dd6b20;
+}
+.settle-row.done {
+  border-left-color: #38a169;
+}
+.settle-row.as-button {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.settle-row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.settle-amt {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: 15px;
+}
+.settle-chip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  background: #edf2f7;
+  color: #4a5568;
+}
+.settle-chip.wait {
+  background: #feebc8;
+  color: #9c4221;
+}
+.settle-chip.done {
+  background: #c6f6d5;
+  color: #22543d;
+}
+.settle-lines {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.settle-row-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.settle-warn {
+  color: #c05621;
+  font-size: 12px;
+}
+.settle-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.settle-adj {
+  width: 150px;
+}
+.settle-memo {
+  width: 120px;
+}
+.line-work-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+.line-work-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid #edf2f7;
+}
+.line-work-list li.mine .line-work-name {
+  color: #22543d;
+}
+.line-work-list li.other .line-work-name {
+  color: #718096;
+}
+.line-work-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.btn-line-photo {
+  background: #2b6cb0;
+  color: #fff;
+  border-color: #2b6cb0;
+  white-space: nowrap;
+}
+.line-work-sum {
+  padding: 8px;
+  background: #f7fafc;
+  border-radius: 6px;
+  font-size: 14px;
+}
+.line-photo-modal {
+  background: #fff;
+  border-radius: 10px;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 85vh;
+  overflow: auto;
+  padding: 12px;
+}
+.line-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px;
+}
+.line-photo-cell img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+.my-settle-cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.my-settle-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 4px;
+  border-radius: 8px;
+  background: #edf2f7;
+  font-size: 12px;
+}
+.my-settle-card b {
+  font-size: 15px;
+}
+.my-settle-card.wait {
+  background: #feebc8;
+}
+.my-settle-card.done {
+  background: #c6f6d5;
+}
