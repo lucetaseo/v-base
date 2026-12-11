@@ -131,6 +131,7 @@ const READ_ONLY = new Set([
   'materials.list',
   'materials.count',
   'settlements.list',
+  'contracts.drawingSources',
   'settlements.photos',
   'engineerApp.linePhotos',
   'engineerApp.lineWork',
@@ -460,6 +461,7 @@ async function handleRpcOnce(req, attempt) {
       if (LIGHT_TABLES[name]) scope.tables = LIGHT_TABLES[name];
       if (name === 'contracts.get' || name === 'contracts.signBundle') scope.signatureFor = args[0]; // 계약서 보기일 때만 서명 이미지 로드
       if (RECEIPT_CALLS.has(name)) scope.receiptsFor = args[0]; // 이 계약의 영수증 사진만 로드
+      if (name === 'contracts.copyDrawings') scope.receiptsFor = [args[0], args[1]]; // 도면 불러오기: 이 계약 + 가져올 계약의 도면 그림
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
       if (name === 'auditLogs.list') scope.auditLogs = true; // 수정 로그 화면
       if (name === 'auditLogs.undo') scope.auditLogId = Number(args[0]) || -1; // 되돌리기: 그 기록 하나 (+ 이미 되돌렸는지)

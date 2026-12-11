@@ -17,7 +17,7 @@
 - `contracts.js` 계약 전체(등록·수정·입금·사진·AS·서명·알림톡 `notifications`·가져오기 `imports`·고객확인 `customerApp`) — 큰 파일이라 함수 이름으로 grep
 - `services.js` 로그인 `auth`·업체 `companies`·직원 `users`·기사 `engineers`·팀·상품·아파트·수정로그 `auditLogs`(되돌리기)·상담내역 `callLogs`·매입 `purchases`·재고 `stocks`
 - `schedule.js` 일정·휴무·박람회 `fairs`·기사모바일 `engineerApp` / `core.js` 세션·권한·`requireFeature` / `views.js` 화면용 계약 모양·변경이력
-- `drawings.js` 시공 도면(층별 도면·조명 아이콘, 고객 보기 `customerApp.drawings`) / 도면 파일 읽기 `utils/planFile.js`(그림·PDF·PPT)
+- `drawings.js` 시공 도면(층별 도면·조명 아이콘, 고객 보기 `customerApp.drawings`, 도면 도우미 `drawingTools`: 상품 `drawingIcon`·`drawingColor`·★스펙·같은 아파트 도면 불러오기 `contracts.drawingSources`·`copyDrawings`) / 도면 파일 읽기 `utils/planFile.js`(그림·PDF·PPT)
 - `customerDocs.js` 고객 공개 문서(계약별 고를 문서·올린 파일, 고객 내려받기 `customerApp.documents`)
 - `taxRequests.js` 고객 현금영수증·세금계산서 요청(계약 `taxRequest`, 사무실 목록 `components/TaxRequestModal.jsx`) / 고객 링크 30일·링크로만은 `contracts.js` 의 `customerLink`·`linkLogin`
 - `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx`

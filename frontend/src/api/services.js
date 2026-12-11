@@ -27,6 +27,7 @@ import { CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENT
 import { today } from '../utils/date.js';
 import { AUDIT_KEEP_DAYS, UNDO_KEEP, auditText, skipAudit, undoComparable } from './audit.js';
 import { addHistory } from './views.js';
+import { ICON_TYPES, isHexColor } from './drawings.js';
 import {
   ApiError,
   authorize,
@@ -616,7 +617,9 @@ const productTable = masterTable('products', {
     detail: d.detail || '',
     freeDetail: d.freeDetail || '', // 무료시공내역
     price: Math.max(0, Number(d.price) || 0),
-    contractPrice: Math.max(0, Math.round(Number(d.contractPrice) || 0)), // 도급가: 기사에게 주는 금액 (기사 정산, 기능 engineerSettle)
+    contractPrice: Math.max(0, Math.round(Number(d.contractPrice) || 0)),
+    drawingIcon: ICON_TYPES.includes(d.drawingIcon) ? d.drawingIcon : '', // 도면 아이콘 종류 (기능 drawingTools, 비우면 직접 고름)
+    drawingColor: isHexColor(d.drawingColor) ? String(d.drawingColor).toLowerCase() : '', // 도면 아이콘 색 (예: 세트 상품은 빨강) // 도급가: 기사에게 주는 금액 (기사 정산, 기능 engineerSettle)
     warranty: String(d.warranty || '').trim().slice(0, 30), // 품질보증 A/S 기간 (신화탄성 양식 계약서, 비우면 '')
     spec: String(d.spec || '').trim().slice(0, 500), // 제품 사양 (고객 도면에서 아이콘을 누르면 보임)
     visible: d.visible !== false,

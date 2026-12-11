@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
+import { DrawingIcon, ICONS, guessIcon } from '../../components/DrawingEditor.jsx';
 import { currentHasFeature, currentWorkCategories, DEFAULT_SCHEDULE_SETTINGS, PRODUCT_KINDS, teamColor } from '../../constants.js';
 import { formatPhone, won } from '../../utils/format.js';
 import Pagination from '../../components/Pagination.jsx';
@@ -426,13 +427,16 @@ export function ProductSettings({ path = '' }) {
         { key: 'category', placeholder: '시공 구분', options: WORK_CATEGORIES },
         { key: 'kind', placeholder: '상품 종류', options: PRODUCT_KINDS },
       ]}
-      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', contractPrice: '', warranty: '', spec: '', visible: true }}
+      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', contractPrice: '', drawingIcon: '', drawingColor: '', warranty: '', spec: '', visible: true }}
       columns={[
         { key: 'name', label: '상품명', className: 'text-left' },
         { key: 'kind', label: '상품 종류' },
         { key: 'category', label: '시공 구분' },
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
+        ...(currentHasFeature('drawingTools')
+          ? [{ key: 'drawingIcon', label: '도면 아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
+          : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
         ...(productInfo ? [{ key: 'hasPhoto', label: '제품 사진', render: (r) => (r.hasPhoto ? '있음' : '-') }] : []),
@@ -445,6 +449,37 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', type: 'textarea', rows: 10 },
         { key: 'freeDetail', label: '무료시공내역', type: 'textarea', rows: 10 },
         { key: 'price', label: '금액', type: 'money', help: '계약 등록 [시공선택]에서 이 상품을 고르면 이 금액이 단가로 들어갑니다.' },
+        ...(currentHasFeature('drawingTools')
+          ? [
+              {
+                key: 'drawingIcon',
+                label: '도면 아이콘',
+                type: 'select',
+                options: [{ value: '', label: '자동 (상품명으로 짐작)' }, ...Object.entries(ICONS).map(([value, v]) => ({ value, label: v.label }))],
+                help: '시공 도면에서 이 상품을 [계약 품목] 버튼으로 놓을 때 쓰는 아이콘입니다.',
+              },
+              {
+                key: 'drawingColor',
+                label: '도면 아이콘 색',
+                type: 'custom',
+                render: (form, setField) => (
+                  <span className="team-color-field">
+                    <input type="color" value={form.drawingColor || ICONS[form.drawingIcon || guessIcon(form.name)]?.color || '#94a3b8'} onChange={(e) => setField('drawingColor', e.target.value)} />
+                    {['#ef4444', '#2563eb', '#16a34a', '#9333ea'].map((c) => (
+                      <button key={c} type="button" className="team-color-swatch" style={{ background: c }} onClick={() => setField('drawingColor', c)} title={c === '#ef4444' ? '빨강 (예: 세트 상품)' : '색'} />
+                    ))}
+                    {form.drawingColor ? (
+                      <button type="button" className="btn-link" onClick={() => setField('drawingColor', '')}>
+                        기본 색으로
+                      </button>
+                    ) : (
+                      <span className="sub-text">기본 색 (아이콘 종류 색)</span>
+                    )}
+                  </span>
+                ),
+              },
+            ]
+          : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', type: 'money', help: '기사에게 주는 금액 (1개당). 기사가 이 품목 완료 사진을 올리면 도급가 × 수량이 그 기사 정산에 들어갑니다.' }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', help: 'A/S 기간 (예: 10년). 탄성·페인트 계약서의 품질보증 칸에 들어갑니다.' }] : []),
         ...(productInfo
