@@ -16,22 +16,33 @@ import WorkRecord from '../components/WorkRecord.jsx';
 import LineItems from '../components/LineItems.jsx';
 import InstallCard from '../components/InstallCard.jsx';
 import MapLink from '../components/MapLink.jsx';
+import { ContractMaterials, MaterialCard } from '../components/MaterialRequests.jsx';
 
 // 기사모바일: 기사 계정으로 로그인하면 이 화면만 보입니다 (휴대폰 화면 기준).
 export default function EngineerApp({ route }) {
   const { user, company, logout } = useAuth();
   usePageTitle(`기사모바일 · ${company?.name || ''} VerityBase`, `${company?.name || ''} 기사`.trim());
-  const tab = route?.path === '/m/off' ? 'off' : 'schedule';
+  const tab = route?.path === '/m/off' ? 'off' : route?.path === '/m/materials' ? 'materials' : 'schedule';
+  const materialOn = currentHasFeature('materialRequest');
+  // 자재 요청 빨간 숫자: 사무실이 답했는데 아직 안 본 것
+  const [matNew, setMatNew] = useState(0);
+  useEffect(() => {
+    if (!materialOn) return;
+    engineerApp
+      .materialRequests()
+      .then((l) => setMatNew(l.filter((r) => r.engNew).length))
+      .catch(() => {});
+  }, [materialOn, route?.path]);
   const detail = route && match('/m/contract/:id', route.path);
   // 기사 계정은 /engineer 주소만 사용
   useEffect(() => {
     // 기사모바일 주소는 /{업체}/m — 예전 주소(/engineer...)로 오면 같은 화면의 새 주소로
-    if (route && route.path !== '/m' && route.path !== '/m/off' && !detail) {
+    if (route && route.path !== '/m' && route.path !== '/m/off' && route.path !== '/m/materials' && !detail) {
       const old = route.path.startsWith('/engineer') ? `/m${route.path.slice('/engineer'.length)}${window.location.search}` : '/m';
       navigate(old, { replace: true });
     }
   }, [route?.path]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setTab = (t) => navigate(t === 'off' ? '/m/off' : '/m');
+  const setTab = (t) => navigate(t === 'off' ? '/m/off' : t === 'materials' ? '/m/materials' : '/m');
 
   return (
     <div className="engineer-app">
@@ -60,8 +71,21 @@ export default function EngineerApp({ route }) {
       <nav className="engineer-tabs">
         <button type="button" className={tab === 'schedule' ? 'active' : ''} onClick={() => setTab('schedule')}>내 일정</button>
         <button type="button" className={tab === 'off' ? 'active' : ''} onClick={() => setTab('off')}>휴무 설정</button>
+        {materialOn && (
+          <button type="button" className={tab === 'materials' ? 'active' : ''} onClick={() => setTab('materials')}>
+            자재 요청{matNew > 0 && <b className="nav-badge">{matNew}</b>}
+          </button>
+        )}
       </nav>
-      {detail ? <ContractView id={Number(detail.id)} step={Number(route.query.get('step'))} /> : tab === 'schedule' ? <MySchedules /> : <MyOffs />}
+      {detail ? (
+        <ContractView id={Number(detail.id)} step={Number(route.query.get('step'))} />
+      ) : tab === 'schedule' ? (
+        <MySchedules />
+      ) : tab === 'materials' && materialOn ? (
+        <MyMaterials onSeen={setMatNew} />
+      ) : (
+        <MyOffs />
+      )}
     </div>
   );
 }
@@ -691,6 +715,20 @@ function ContractView({ id, step }) {
             />
           ))}
 
+      {currentHasFeature('materialRequest') && (
+        <ContractMaterials
+          key={`mat${c.id}`}
+          api={{
+            list: () => engineerApp.materialRequests({ contractId: c.id }),
+            create: (input) => engineerApp.requestMaterial(c.id, input),
+            update: (r, patch) => engineerApp.replyMaterial(c.id, r.id, patch.reply),
+          }}
+          schedules={c.schedules}
+          side="engineer"
+          onError={handleError}
+        />
+      )}
+
       <h3 className="form-section-title">&gt; 시공정보 — No.{c.no ?? '-'} {c.category}</h3>
       <table className="info-grid">
         <tbody>
@@ -959,6 +997,49 @@ function EngineerPaper({ contract }) {
         </span>
       ))}
       {view != null && <PhotoViewer images={photos.map((r) => r.image)} start={view} title={`${contract.customerName} 실물 계약서`} onClose={() => setView(null)} />}
+    </div>
+  );
+}
+
+// 내 자재 요청 (기능 materialRequest): 내가 남긴 것 + 내 현장에 사무실이 남긴 것 — 새 답글은 빨간 표시
+function MyMaterials({ onSeen }) {
+  const { handleError } = useAuth();
+  const [rows, setRows] = useState(null);
+  const load = useCallback(() => {
+    engineerApp
+      .materialRequests()
+      .then((l) => {
+        setRows(l);
+        onSeen(l.filter((r) => r.engNew).length);
+      })
+      .catch((e) => {
+        handleError(e);
+        setRows([]);
+      });
+  }, [handleError, onSeen]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  useRefreshOnReturn(load);
+  if (!rows) return <div className="engineer-body"><p className="page-loading">불러오는 중...</p></div>;
+  return (
+    <div className="engineer-body">
+      <p className="sub-text">새 요청은 내 일정 › 계약을 열고 [+ 자재 요청]으로 남겨 주세요. 자재 담당이 준비·발송하면 여기 바로 보입니다.</p>
+      {!rows.length && <p className="no-data">자재 요청이 없습니다.</p>}
+      <div className="mat-list">
+        {rows.map((r) => (
+          <MaterialCard
+            key={`${r.contractId}-${r.id}`}
+            r={r}
+            side="engineer"
+            onUpdate={async (patch) => {
+              await engineerApp.replyMaterial(r.contractId, r.id, patch.reply);
+              load();
+            }}
+            onOpenContract={() => navigateForward(`/m/contract/${r.contractId}`)}
+          />
+        ))}
+      </div>
     </div>
   );
 }

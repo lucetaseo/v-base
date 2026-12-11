@@ -3,7 +3,7 @@ import { linkProps, match, navigate, useRoute } from './router.js';
 import './App.css';
 
 import { useAuth } from './auth/AuthContext.jsx';
-import { API_MODE, contracts as contractsApi } from './api/index.js';
+import { API_MODE, contracts as contractsApi, materials as materialsApi } from './api/index.js';
 import { ROLES, ROLE_LABELS } from './auth/permissions.js';
 import { formatKoreanDate, today } from './utils/date.js';
 import { usePageTitle } from './utils/title.js';
@@ -24,6 +24,7 @@ import StatsPage from './pages/StatsPage.jsx';
 import PurchasePage from './pages/PurchasePage.jsx';
 import StockPage from './pages/StockPage.jsx';
 import CallLogPage from './pages/CallLogPage.jsx';
+import MaterialPage from './pages/MaterialPage.jsx';
 import AccountManagement from './pages/AccountManagement.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ImportPage from './pages/settings/ImportPage.jsx';
@@ -52,6 +53,7 @@ const MENUS = [
   { key: 'customer', label: '계약자관리', icon: '👤', perm: 'customer.view', path: '/customers' },
   { key: 'schedule', label: '일정관리', icon: '📅', perm: 'schedule.view', path: '/schedule' },
   { key: 'calls', label: '상담내역', icon: '📞', perm: 'calllog.manage', path: '/calls', feature: 'callLog' },
+  { key: 'materials', label: '자재요청', icon: '📦', anyPerm: ['material.manage', 'contract.view'], path: '/materials', feature: 'materialRequest' },
   { key: 'progress', label: '진행상황', icon: '📑', perm: 'stats.view', path: '/progress' },
   {
     key: 'stats',
@@ -224,9 +226,20 @@ function MainLayout({ route }) {
   const { user, company, logout, can } = useAuth();
   const { path } = route;
 
+  // 자재요청 메뉴 빨간 숫자 (기능 materialRequest): 처리할 요청 수 — 화면을 옮길 때마다 다시 셈
+  const [materialCount, setMaterialCount] = useState(0);
+  const materialOn = user.role !== ROLES.SUPER && hasFeature(company, 'materialRequest') && (can('material.manage') || can('contract.view'));
+  useEffect(() => {
+    if (!materialOn) return;
+    materialsApi
+      .count()
+      .then((r) => setMaterialCount(r.count))
+      .catch(() => {});
+  }, [materialOn, path]);
   const allowed = (item) => {
     if (item.feature && !hasFeature(company, item.feature)) return false; // 업체 기능 스위치
     if (item.visible) return item.visible(user);
+    if (item.anyPerm) return item.anyPerm.some((k) => can(k));
     return !item.perm || can(item.perm);
   };
   const consult = user.role !== ROLES.SUPER && loginEntry() === 'manager' && hasFeature(company, 'manager'); // 상담실장 주소(/t)로 들어옴
@@ -307,7 +320,10 @@ function MainLayout({ route }) {
             >
               <a className="nav-link" {...linkProps(m.path, go)}>
                 <div className="nav-icon">{m.icon}</div>
-                <span className="nav-label">{m.label}</span>
+                <span className="nav-label">
+                  {m.label}
+                  {m.key === 'materials' && materialCount > 0 && <b className="nav-badge">{materialCount}</b>}
+                </span>
               </a>
               {openDropdown === m.key && (
                 <div className="dropdown-menu">
@@ -373,6 +389,7 @@ function MainLayout({ route }) {
         {current?.key === 'customer' && <CustomerManagement route={route} />}
         {current?.key === 'schedule' && <ScheduleManagement />}
         {current?.key === 'calls' && <CallLogPage />}
+        {current?.key === 'materials' && <MaterialPage onCount={setMaterialCount} />}
         {current?.key === 'progress' && <ProgressStatus />}
         {current?.key === 'stats' && <StatsSubPage path={path} subs={current.subs} />}
         {current?.key === 'accounts' && <AccountManagement />}

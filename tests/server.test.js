@@ -3103,3 +3103,59 @@ test('일정 달력 개선 (scheduleBoard): 팀 색 저장, 일정 메모 저장
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('자재 요청 (materialRequest): 기사 요청 → 자재 담당(권한)이 상태·답글 → 기사 화면 새 답글, 사무실 요청, 배정 안 된 기사 불가, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '자재고객', customerPhone: '010-6464-1111', schedules: [{ date: '2026-12-20', time: '09:00', assignType: 'engineer', engineerId: gongId }] });
+  const other = await admin.ok('contracts', 'create', { ...base, customerName: '남의현장', customerPhone: '010-6464-2222' });
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  await admin.ok('users', 'create', { loginId: 'matstaff', password: 'mat12345', name: '자재담당', permissions: ['material.manage'] });
+  const staff = client();
+  await staff.ok('auth', 'login', 'matstaff', 'mat12345');
+  try {
+    assert.equal((await eng('engineerApp', 'requestMaterial', c.id, { items: '실링팬' })).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true } });
+    assert.equal((await eng('engineerApp', 'requestMaterial', c.id, { items: '' })).status, 400, '자재 내용 필요');
+    assert.equal((await eng('engineerApp', 'requestMaterial', other.id, { items: '실링팬' })).status, 403, '내 현장만');
+    const r = await eng.ok('engineerApp', 'requestMaterial', c.id, { items: '실링팬 코타 화이트 1개', needDate: '2026-12-19', note: '고객 지정 색' });
+    assert.equal(r.status, '요청');
+    assert.equal(r.workDate, '2026-12-20');
+    // 자재 담당: 목록·숫자 → 준비 중 + 답글
+    assert.ok((await staff.ok('materials', 'count')).count >= 1);
+    const open = await staff.ok('materials', 'list', { state: 'open' });
+    assert.ok(open.some((x) => x.contractId === c.id && x.items.startsWith('실링팬')));
+    const up = await staff.ok('materials', 'update', c.id, r.id, { status: '준비 중', reply: '19일 오전 발송' });
+    assert.equal(up.status, '준비 중');
+    assert.equal(up.engNew, true);
+    // 계약 조회만 있는 실장은 답글만, 상태는 못 바꿈
+    await admin.ok('users', 'create', { loginId: 'matview', password: 'mat12345', name: '보기실장', permissions: ['contract.view'] });
+    const viewer = client();
+    await viewer.ok('auth', 'login', 'matview', 'mat12345');
+    assert.equal((await viewer('materials', 'update', c.id, r.id, { status: '발송 완료' })).status, 403);
+    await viewer.ok('materials', 'update', c.id, r.id, { reply: '확인 부탁' });
+    // 기사: 새 답글 보임 → 답글 달면 사무실 쪽 새 표시
+    let mine = await eng.ok('engineerApp', 'materialRequests', {});
+    const m = mine.find((x) => x.contractId === c.id);
+    assert.equal(m.engNew, true);
+    assert.deepEqual(m.replies.filter((x) => !x.system).map((x) => x.text), ['19일 오전 발송', '확인 부탁']);
+    const seen = await eng.ok('engineerApp', 'replyMaterial', c.id, r.id, '감사합니다');
+    assert.equal(seen.engNew, false);
+    assert.equal(seen.officeNew, true);
+    await staff.ok('materials', 'update', c.id, r.id, { status: '발송 완료' });
+    assert.ok(!(await staff.ok('materials', 'list', { state: 'open' })).some((x) => x.contractId === c.id));
+    assert.ok((await staff.ok('materials', 'list', { state: 'done' })).some((x) => x.contractId === c.id));
+    // 사무실이 남긴 요청도 기사 화면에
+    await admin.ok('materials', 'create', c.id, { items: '식탁등 2개' });
+    mine = await eng.ok('engineerApp', 'materialRequests', { contractId: c.id });
+    assert.equal(mine.length, 2);
+    assert.equal((await eng('materials', 'list', {})).status, 403, '기사는 사무실 목록 불가');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

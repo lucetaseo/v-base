@@ -7180,3 +7180,177 @@ a.import-no:hover {
 .hh-open {
   margin-left: auto;
 }
+
+/* 자재 요청 (기능 materialRequest) */
+.nav-badge {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: middle;
+}
+.mat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mat-contract .form-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mat-add {
+  margin-left: auto;
+}
+.mat-contract .mat-card {
+  margin-bottom: 8px;
+}
+.mat-card {
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mat-card.unread {
+  border-color: #fca5a5;
+  box-shadow: 0 0 0 2px #fee2e2;
+}
+.mat-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mat-site {
+  font-weight: 600;
+  text-align: left;
+}
+.mat-when {
+  margin-left: auto;
+}
+.mat-items {
+  font-size: 15px;
+  font-weight: 600;
+}
+.mat-status {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.mat-status.req {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.mat-status.prep {
+  background: #fef3c7;
+  color: #92400e;
+}
+.mat-status.done {
+  background: #dcfce7;
+  color: #166534;
+}
+.mat-status.no {
+  background: #e5e7eb;
+  color: #374151;
+}
+.mat-new {
+  font-size: 11px;
+  color: #fff;
+  background: #dc2626;
+  border-radius: 8px;
+  padding: 0 6px;
+}
+.mat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #f8fafc;
+  border-radius: 6px;
+}
+.mat-bubble {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+.mat-bubble.me {
+  align-self: flex-end;
+  background: #eff6ff;
+  border-color: #bfdbfe;
+}
+.mat-sys {
+  align-self: center;
+  font-size: 11px;
+  color: #6b7280;
+}
+.mat-reply {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.mat-reply .input-text {
+  flex: 1;
+  min-width: 0;
+}
+.mat-status-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mat-st-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.mat-st-btn.prep {
+  border-color: #f59e0b;
+  color: #92400e;
+}
+.mat-st-btn.done {
+  border-color: #16a34a;
+  color: #166534;
+}
+.mat-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  margin-bottom: 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+.mat-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.mat-need {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.mat-form-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

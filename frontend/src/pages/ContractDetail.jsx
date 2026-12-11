@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import PhotoPickButton from '../components/CameraButton.jsx';
-import { contracts as contractApi } from '../api/index.js';
+import { contracts as contractApi, materials as materialsApi } from '../api/index.js';
+import { ContractMaterials } from '../components/MaterialRequests.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { BRANDS, currentHasFeature, currentWorkCategories } from '../constants.js';
 
@@ -335,6 +336,16 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
         onError={handleError}
       />
     </>
+  );
+
+  // 자재 요청 (기능 materialRequest): 이 계약의 요청 · 사무실도 요청 · 처리 권한이면 상태 바꾸기
+  const materialApi = selected && {
+    list: () => materialsApi.list({ state: '', contractId: selected.id }),
+    create: (input) => materialsApi.create(selected.id, input),
+    update: (r, patch) => materialsApi.update(selected.id, r.id, patch),
+  };
+  const materialSection = selected && currentHasFeature('materialRequest') && !selected.deletedAt && (
+    <ContractMaterials key={selected.id} api={materialApi} schedules={selected.schedules || []} side="office" canStatus={can('material.manage')} onError={handleError} />
   );
 
   const stepPhotoSection = selected && currentHasFeature('stepPhotos') && (
@@ -837,6 +848,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
           {workList}
           {workInfo}
           {stepPhotoSection}
+          {materialSection}
           {progressSection}
         </>
       )}
