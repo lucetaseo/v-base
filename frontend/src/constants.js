@@ -96,6 +96,7 @@ export const FEATURES = [
   { key: 'quickLinks', label: '바로가기 링크 (상단 [🔗 바로가기] — 사내 도구·매뉴얼·공유 폴더 주소, 기사모바일에도 고를 수 있음)', on: false },
   { key: 'contractCopy', label: '계약 복사 (계약 상세 [📄 계약 복사] — 시공 품목·금액·메모까지 같은 내용으로 새 계약 작성)', on: false },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
+  { key: 'aptTypePlans', label: '아파트 타입별 기본 도면 (아파트관리에서 타입·평면도 등록 → 같은 아파트·타입 계약 도면에서 바로 불러오기 · 계약 도면을 기본 도면으로 저장)', on: false },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },

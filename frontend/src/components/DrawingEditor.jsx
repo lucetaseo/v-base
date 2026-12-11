@@ -105,7 +105,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       })
     : rawLines;
   const [showAllIcons, setShowAllIcons] = useState(!helper || !rawLines.length);
-  const [picker, setPicker] = useState(false); // 같은 아파트 도면 불러오기 창
+  const [picker, setPicker] = useState(false); // 같은 아파트 도면 불러오기 창 (true | 'type' = 타입 기본 도면 먼저)
+  const [typeInfo, setTypeInfo] = useState(null); // 아파트 타입 기본 도면 (기능 aptTypePlans — api.typePlans)
   const [activeId, setActiveId] = useState(null);
   const [icons, setIcons] = useState([]); // 고치는 중인 아이콘 (저장 전)
   const [shapes, setShapes] = useState([]); // 고치는 중인 도형·선·글자 (저장 전)
@@ -137,9 +138,20 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       onError?.(e);
     }
   };
+  const loadTypes = async () => {
+    if (!api.typePlans || deferred) return;
+    try {
+      setTypeInfo(await api.typePlans());
+    } catch (e) {
+      onError?.(e);
+    }
+  };
   useEffect(() => {
     load();
+    loadTypes();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const matchType = typeInfo?.types.find((t) => t.id === typeInfo.matchTypeId) || null;
+  const typePlanCount = (typeInfo?.types || []).reduce((n, t) => n + t.plans.length, 0);
 
   // 고치는 중인 도면을 두고 넘어갈 때: 보관(deferred)이면 보관함에 넣고, 아니면 버릴지 물어봄
   const flush = async () => {
@@ -456,6 +468,28 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (Number.isInteger(ic.line)) placed[ic.line] = (placed[ic.line] || 0) + 1;
   });
   const unlinked = allIcons.filter((ic) => !Number.isInteger(ic.line)).length;
+  // 이 도면 → 아파트 타입 기본 도면으로 저장 (아이콘·도형까지, 아이콘 제품은 품목 이름으로)
+  const saveAsType = async () => {
+    if (dirty) return window.alert('저장하지 않은 변경이 있습니다. 먼저 [💾 도면 저장]을 눌러 주세요.');
+    const apt = typeInfo?.aptName || '';
+    const typeName = window.prompt(
+      `[${active.name}] 도면을 ${apt || '이 아파트'}의 타입 기본 도면으로 저장합니다.\n같은 아파트·타입 계약에서 바로 불러올 수 있습니다.\n\n타입 (예: 84A)`,
+      typeInfo?.aptType || '',
+    );
+    if (typeName === null) return;
+    const withIcons = (active.icons || []).length ? window.confirm('아이콘도 함께 저장할까요?\n[확인] 아이콘·도형 모두 / [취소] 그림·도형만') : false;
+    try {
+      setBusy('기본 도면 저장 중...');
+      const r = await api.saveAsType(active.id, { typeName, icons: withIcons });
+      window.alert(`${r.aptName} ${r.typeName}타입 기본 도면으로 저장했습니다. (설정 > 아파트 관리에서 고치거나 지울 수 있습니다)`);
+      await loadTypes();
+    } catch (e) {
+      onError?.(e);
+    } finally {
+      setBusy('');
+    }
+  };
+
   const toggleSpec = async () => {
     try {
       await api.save({ drawingId: active.id, spec: !active.spec, ...(dirty ? { icons, shapes } : {}) });
@@ -488,11 +522,24 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
             📂 같은 아파트 도면 불러오기
           </button>
         )}
+        {canEdit && !deferred && typePlanCount > 0 && (
+          <button type="button" className={`dwg-add ${matchType?.plans.length ? 'dwg-type-on' : ''}`} onClick={async () => (await confirmLeave()) && setPicker('type')}>
+            🏢 {matchType?.plans.length ? `${matchType.name}타입 기본 도면 (${matchType.plans.length}장)` : '타입 기본 도면'}
+          </button>
+        )}
         {busy && <span className="sub-text">⏳ {busy}</span>}
       </div>
 
       {chooser && <PageChooser chooser={chooser} setChooser={setChooser} onDone={chooseDone} />}
 
+      {!active && canEdit && matchType?.plans.length > 0 && (
+        <div className="dwg-type-banner">
+          🏢 <b>{typeInfo.aptName} {matchType.name}타입</b> 기본 도면 {matchType.plans.length}장이 있습니다.{' '}
+          <button type="button" className="btn-dark-sm" onClick={() => setPicker('type')}>
+            불러오기
+          </button>
+        </div>
+      )}
       {!active ? (
         <p className="sub-text">{canEdit ? '등록된 도면이 없습니다. [+ 도면 추가]로 도면 파일(그림 jpg·png, PDF, PPT)을 올려 주세요. PPT 는 슬라이드에 붙인 도면 그림을 꺼내 오고, 도형으로 그린 도면은 PDF 로 저장해서 올리면 그대로 보입니다.' : '등록된 도면이 없습니다.'}</p>
       ) : (
@@ -598,6 +645,11 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                 {helper && !deferred && (
                   <button type="button" className={`btn-link ${active.spec ? 'dwg-spec-on' : ''}`} onClick={toggleSpec} title="★ 스펙 도면은 같은 아파트 다른 계약에서 [도면 불러오기] 할 때 맨 위에 나옵니다">
                     {active.spec ? '★ 스펙 도면' : '☆ 스펙 도면으로'}
+                  </button>
+                )}
+                {api.saveAsType && !deferred && (
+                  <button type="button" className="btn-link" onClick={saveAsType} title="같은 아파트·타입 계약에서 이 도면을 바로 불러올 수 있게 저장">
+                    🏢 기본 도면으로 저장
                   </button>
                 )}
                 <button type="button" className="btn-link" onClick={rename}>이름 바꾸기</button>
@@ -728,6 +780,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {picker && (
         <SourcePicker
           api={api}
+          typeInfo={typeInfo}
+          typeFirst={picker === 'type'}
           onError={onError}
           onClose={() => setPicker(false)}
           onCopied={(l) => {
@@ -781,15 +835,16 @@ function QuoteCheck({ lines, placed, unlinked }) {
 }
 
 // 같은 아파트(·타입) 다른 계약의 도면 불러오기 — ★스펙 도면·같은 타입이 위에
-function SourcePicker({ api, onError, onClose, onCopied }) {
+function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) {
   const [q, setQ] = useState('');
-  const [rows, setRows] = useState(null);
+  const [rows, setRows] = useState(api.sources ? null : []);
   const [from, setFrom] = useState(null); // 고른 계약
   const [picked, setPicked] = useState(new Set());
   const [withIcons, setWithIcons] = useState(true);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const find = async (text) => {
+    if (!api.sources) return;
     try {
       setRows(null);
       setRows(await api.sources(text));
@@ -798,8 +853,24 @@ function SourcePicker({ api, onError, onClose, onCopied }) {
       setRows([]);
     }
   };
+  // 아파트 타입 기본 도면: 같은 타입이 있으면 처음부터 골라 둠
+  const types = (typeInfo?.types || []).filter((t) => t.plans.length);
+  const typeRow = (t) => ({ typeId: t.id, name: t.name, area: t.area, drawings: t.plans.map((p) => ({ id: p.id, name: p.name, icons: p.icons, spec: false })) });
+  const chooseType = async (t) => {
+    const r = typeRow(t);
+    setFrom(r);
+    setPicked(new Set(r.drawings.map((d) => d.id)));
+    setPreview(null);
+    try {
+      setPreview(await api.typeImages(typeInfo.apartmentId, t.id));
+    } catch (e) {
+      onError?.(e);
+    }
+  };
   useEffect(() => {
     find('');
+    const first = types.find((t) => t.id === typeInfo?.matchTypeId) || (typeFirst ? types[0] : null);
+    if (first) chooseType(first);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const choose = async (r) => {
     setFrom(r);
@@ -816,7 +887,8 @@ function SourcePicker({ api, onError, onClose, onCopied }) {
   const copy = async () => {
     setBusy(true);
     try {
-      onCopied(await api.copy(from.contractId, { drawingIds: [...picked], icons: withIcons }));
+      const opts = { drawingIds: [...picked], icons: withIcons };
+      onCopied(from.typeId ? await api.copyType(typeInfo.apartmentId, from.typeId, { planIds: opts.drawingIds, icons: withIcons }) : await api.copy(from.contractId, opts));
     } catch (e) {
       onError?.(e);
     } finally {
@@ -833,6 +905,25 @@ function SourcePicker({ api, onError, onClose, onCopied }) {
             &times;
           </button>
         </div>
+        {types.length > 0 && (
+          <>
+            <div className="bold-text">🏢 {typeInfo.aptName} 타입 기본 도면</div>
+            <ul className="dwg-source-list">
+              {types.map((t) => (
+                <li key={`t${t.id}`} className={from?.typeId === t.id ? 'on' : ''}>
+                  <button type="button" onClick={() => chooseType(t)}>
+                    <b>{t.name}타입</b> {t.id === typeInfo.matchTypeId && <span className="dwg-same-type">(이 계약 타입)</span>}{' '}
+                    <span className="sub-text">
+                      {t.area && `${t.area} · `}도면 {t.plans.length}장
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {api.sources && <div className="bold-text">📂 같은 아파트 다른 계약 도면</div>}
+        {api.sources && (
         <form
           className="inline-fields"
           onSubmit={(e) => {
@@ -843,7 +934,8 @@ function SourcePicker({ api, onError, onClose, onCopied }) {
           <input className="input-text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="다른 아파트 이름으로 찾기 (비우면 이 계약과 같은 아파트)" />
           <button type="submit" className="btn-dark-sm">찾기</button>
         </form>
-        {!rows ? (
+        )}
+        {!api.sources ? null : !rows ? (
           <p className="sub-text">찾는 중...</p>
         ) : !rows.length ? (
           <p className="no-data">도면이 있는 같은 아파트 계약이 없습니다. 아파트 이름으로 찾아 보세요.</p>

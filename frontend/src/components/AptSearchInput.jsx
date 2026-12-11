@@ -174,3 +174,26 @@ export default function AptSearchInput({ value, onChange, onPick, className = 'i
 export const resetAptCache = () => {
   cache = null;
 };
+
+// 아파트관리에 등록한 그 아파트의 타입 이름들 (기능 aptTypePlans — 계약 등록 타입 칸 추천)
+export function useAptTypes(aptName, on = true) {
+  const [types, setTypes] = useState([]);
+  useEffect(() => {
+    if (!on || !norm(aptName)) return setTypes([]);
+    let alive = true;
+    loadList()
+      .then((rows) => {
+        if (!alive) return;
+        const same = rows.filter((a) => norm(a.name) === norm(aptName));
+        setTypes([...new Set(same.flatMap((a) => (a.types || []).map((t) => (t.area ? `${t.name}|${t.area}` : t.name))))]);
+      })
+      .catch(() => alive && setTypes([]));
+    return () => {
+      alive = false;
+    };
+  }, [aptName, on]);
+  return types.map((x) => {
+    const [name, area = ''] = x.split('|');
+    return { name, area };
+  });
+}

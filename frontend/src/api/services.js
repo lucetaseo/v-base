@@ -27,7 +27,7 @@ import { CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENT
 import { today } from '../utils/date.js';
 import { AUDIT_KEEP_DAYS, UNDO_KEEP, auditText, skipAudit, undoComparable } from './audit.js';
 import { addHistory } from './views.js';
-import { ICON_TYPES, isHexColor } from './drawings.js';
+import { ICON_TYPES, isHexColor, addAptPlan, aptPlanImages, removeAptPlan, renameAptPlan, saveAptTypes, APT_PLAN_KIND, aptPlanCid } from './drawings.js';
 import {
   ApiError,
   authorize,
@@ -670,7 +670,17 @@ export const products = {
   },
 };
 
+const findApt = (db, user, id) => {
+  const a = db.apartments.find((x) => x.id === Number(id) && x.companyId === user.companyId);
+  if (!a) throw new ApiError('아파트를 찾을 수 없습니다.', 'NOT_FOUND');
+  return a;
+};
+
 const apartmentsBase = masterTable('apartments', {
+  // 아파트를 지우면 타입별 기본 도면 그림도 지움
+  beforeRemove: (db, row) => {
+    if ((row.types || []).length) db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.kind === APT_PLAN_KIND && r.contractId === aptPlanCid(row.id)));
+  },
   normalize: (d, db, user) => {
     const row = { sido: String(d.sido || '').trim(), sigungu: String(d.sigungu || '').trim(), name: required(d.name, '아파트명을 입력해 주세요.') };
     const dup = db.apartments.find(
@@ -683,6 +693,42 @@ const apartmentsBase = masterTable('apartments', {
 
 export const apartments = {
   ...apartmentsBase,
+  // 아파트 타입·타입별 기본 도면 (기능 aptTypePlans) — 타입 목록 저장 (빠진 타입의 도면은 지움)
+  async saveTypes(id, types = []) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'aptTypePlans');
+    const apt = findApt(db, user, id);
+    const out = saveAptTypes(db, apt, types);
+    saveDb(db);
+    return out;
+  },
+  async addPlan(id, typeId, data = {}) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'aptTypePlans');
+    const p = addAptPlan(db, user, findApt(db, user, id), typeId, data);
+    saveDb(db);
+    return p;
+  },
+  async renamePlan(id, typeId, planId, name) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'aptTypePlans');
+    const p = renameAptPlan(findApt(db, user, id), typeId, planId, name);
+    saveDb(db);
+    return p;
+  },
+  async removePlan(id, typeId, planId) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'aptTypePlans');
+    removeAptPlan(db, findApt(db, user, id), typeId, planId);
+    saveDb(db);
+    return { ok: true };
+  },
+  // 기본 도면 그림 (미리보기) — 계약을 볼 수 있는 직원이면
+  async planImages(id, typeId, planIds) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'aptTypePlans');
+    return aptPlanImages(db, findApt(db, user, id), typeId, planIds);
+  },
   // 계약에 적힌 현장 이름 중 아파트관리에 없는 것을 한 번에 등록 (지역은 나중에 지정)
   async fromContracts() {
     const { db, user } = await authorize('settings.manage');

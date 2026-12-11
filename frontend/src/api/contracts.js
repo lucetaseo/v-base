@@ -7,7 +7,7 @@ import { loadDb, saveDb, nextId, publicBaseUrl, clientInfo, getSession, setSessi
 import { ApiError, authorize, authorizeAny, clone, companyOf, findContract, findReadableContract, ownsContract, readableContracts, requireFeature, isLoginIdTaken, nowIso, validatePassword, visibleContracts } from './core.js';
 import { addHistory, assigneeOf, contractListView, contractView, hideAmounts } from './views.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
-import { confirmDrawing, copyDrawings, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveDrawing } from './drawings.js';
+import { confirmDrawing, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
@@ -1019,6 +1019,38 @@ export const contracts = {
     addHistory(c, user, '도면 불러오기', [{ label: '도면', from: '', to: `${added.map((d) => d.name).join(', ')} (${from.customerName} 계약에서)` }]);
     saveDb(db);
     return listDrawings(db, c);
+  },
+
+  // 아파트 타입 기본 도면 (기능 aptTypePlans): 이 계약 아파트의 타입별 기본 도면 목록 → 불러오기 / 이 도면을 기본 도면으로 저장
+  async typePlans(id) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'aptTypePlans');
+    return typePlansFor(db, findReadableContract(db, user, id));
+  },
+
+  async copyTypePlans(id, apartmentId, typeId, opts = {}) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'aptTypePlans');
+    const c = findContract(db, user, id);
+    const apt = db.apartments.find((a) => a.id === Number(apartmentId) && a.companyId === user.companyId);
+    if (!apt) throw new ApiError('아파트를 찾을 수 없습니다.', 'NOT_FOUND');
+    const added = copyTypePlans(db, user, c, apt, typeId, opts);
+    const t = (apt.types || []).find((x) => x.id === Number(typeId));
+    addHistory(c, user, '도면 불러오기', [{ label: '도면', from: '', to: `${added.map((d) => d.name).join(', ')} (${apt.name} ${t?.name || ''}타입 기본 도면에서)` }]);
+    saveDb(db);
+    return listDrawings(db, c);
+  },
+
+  async saveAsTypePlan(id, drawingId, opts = {}) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'aptTypePlans');
+    const c = findContract(db, user, id);
+    const r = saveAsTypePlan(db, user, c, drawingId, opts);
+    saveDb(db);
+    return r;
   },
 
   async confirmDrawing(id, drawingId, on = true) {

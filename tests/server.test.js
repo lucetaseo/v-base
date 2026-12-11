@@ -3320,6 +3320,79 @@ test('도면 도우미 (drawingTools): 상품 아이콘·색 → 고객 도면 �
   }
 });
 
+test('아파트 타입 기본 도면 (aptTypePlans): 타입 등록 → 평면도 올리기 → 같은 아파트·타입 계약에서 목록·불러오기, 계약 도면을 기본 도면으로 저장(아이콘 품목 이름), 타입 지우면 도면도, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const apt = await admin.ok('apartments', 'save', { sido: '', sigungu: '', name: '타입도면 아파트' });
+  const img = 'data:image/png;base64,' + Buffer.from('type-plan').toString('base64');
+  const c = await admin.ok('contracts', 'create', {
+    ...base,
+    aptName: '타입도면  아파트',
+    aptType: '84a타입',
+    customerName: '타입고객',
+    customerPhone: '010-7272-1111',
+    lineItems: [{ name: '다운라이트', qty: 2, unitPrice: 30000 }],
+  });
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    assert.equal((await admin('apartments', 'saveTypes', apt.id, [{ name: '84A' }])).status, 403, '기능 꺼지면 막힘');
+    assert.equal((await admin('contracts', 'typePlans', c.id)).status, 403);
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, aptTypePlans: true } });
+    let types = await admin.ok('apartments', 'saveTypes', apt.id, [{ name: '84A 타입', area: '34평' }, { name: '59B' }, { name: '84a' }, { name: ' ' }]);
+    assert.deepEqual(types.map((t) => [t.name, t.area]), [['84A', '34평'], ['59B', '']], '타입 이름 정리 · 겹침 · 빈 칸 빼기');
+    const t84 = types[0];
+    const p = await admin.ok('apartments', 'addPlan', apt.id, t84.id, { name: '84A 평면도', image: img, w: 1200, h: 800 });
+    assert.equal(p.name, '84A 평면도');
+    assert.equal((await admin('apartments', 'addPlan', apt.id, t84.id, { image: 'data:text/plain;base64,AAAA' })).status, 400);
+    const imgs = await admin.ok('apartments', 'planImages', apt.id, t84.id);
+    assert.equal(imgs[0].image, img);
+    // 계약 쪽: 아파트 이름(띄어쓰기 무시)·타입('타입' 글자·대소문자 무시)이 맞는 타입이 맨 위
+    const info = await admin.ok('contracts', 'typePlans', c.id);
+    assert.equal(info.apartmentId, apt.id);
+    assert.equal(info.matchTypeId, t84.id);
+    assert.deepEqual(info.types.map((t) => [t.name, t.plans.length]), [['84A', 1], ['59B', 0]]);
+    const list = await admin.ok('contracts', 'copyTypePlans', c.id, apt.id, t84.id, {});
+    assert.equal(list.length, 1);
+    assert.equal(list[0].image, img);
+    assert.equal(list[0].w, 1200);
+    // 계약 도면(아이콘 포함) → 59B 기본 도면으로 저장: 아이콘은 품목 이름으로 남아 다른 계약에서 이어짐
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: list[0].id, icons: [{ id: 'a', type: 'downlight', x: 5, y: 5, line: 0 }, { id: 'b', type: 'spot', x: 9, y: 9, line: null }] });
+    const saved = await admin.ok('contracts', 'saveAsTypePlan', c.id, list[0].id, { typeName: '59B', icons: true });
+    assert.equal(saved.typeName, '59B');
+    assert.equal(saved.plan.icons, 2);
+    const c2 = await admin.ok('contracts', 'create', {
+      ...base,
+      aptName: '타입도면 아파트',
+      aptType: '59B',
+      customerName: '타입고객2',
+      customerPhone: '010-7272-2222',
+      lineItems: [{ name: '간접조명', qty: 1, unitPrice: 1 }, { name: '다운라이트', qty: 2, unitPrice: 30000 }],
+    });
+    const info2 = await admin.ok('contracts', 'typePlans', c2.id);
+    assert.equal(info2.types[0].name, '59B');
+    const l2 = await admin.ok('contracts', 'copyTypePlans', c2.id, apt.id, info2.matchTypeId, { icons: true });
+    assert.deepEqual(l2[0].icons.map((ic) => [ic.type, ic.line]), [['downlight', 1], ['spot', null]], '같은 이름 품목 줄로 이어짐');
+    // 아파트관리에 없는 현장에서 저장하면 아파트·타입이 새로 생김
+    const c3 = await admin.ok('contracts', 'create', { ...base, aptName: '새로생긴 아파트', aptType: '', customerName: '타입고객3', customerPhone: '010-7272-3333' });
+    const d3 = (await admin.ok('contracts', 'saveDrawing', c3.id, { name: '거실', image: img, w: 10, h: 10, icons: [] })).drawing;
+    assert.equal((await admin('contracts', 'saveAsTypePlan', c3.id, d3.id, {})).status, 400, '타입이 없으면 물어봄');
+    const s3 = await admin.ok('contracts', 'saveAsTypePlan', c3.id, d3.id, { typeName: '101' });
+    assert.equal(s3.aptName, '새로생긴 아파트');
+    assert.ok((await admin.ok('apartments', 'list')).some((a) => a.id === s3.apartmentId && a.types[0].name === '101'));
+    // 타입 지우기 → 그 타입 도면 그림도 지움 / 다른 업체 아파트는 못 건드림
+    types = await admin.ok('apartments', 'saveTypes', apt.id, [{ id: t84.id, name: '84A', area: '34평' }]);
+    assert.deepEqual(types.map((t) => [t.name, t.plans.length]), [['84A', 1]]);
+    await admin.ok('apartments', 'removePlan', apt.id, t84.id, p.id);
+    assert.equal((await admin.ok('apartments', 'planImages', apt.id, t84.id)).length, 0);
+    assert.equal((await admin.ok('contracts', 'drawings', c.id)).length, 1, '불러온 계약 도면은 그대로');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('바로가기 링크 (quickLinks): 설정 권한으로 저장·정리, 내 정보(me)에 실림, 기사는 기사용만, 기능 끄면 빈 목록 / 세대 링크 30개까지', async () => {
   const admin = client();
   await admin.ok('auth', 'login', 'admin', 'admin1234');

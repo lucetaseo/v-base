@@ -16,7 +16,7 @@ import ContractScan from '../components/ContractScan.jsx';
 import DrawingEditor from '../components/DrawingEditor.jsx';
 import { createDrawingDraft } from '../utils/drawingDraft.js';
 import EngineerPicker from '../components/EngineerPicker.jsx';
-import AptSearchInput from '../components/AptSearchInput.jsx';
+import AptSearchInput, { useAptTypes } from '../components/AptSearchInput.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
 import { ROLES } from '../auth/permissions.js';
 import {
@@ -147,6 +147,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
 
   const [contract, setContract] = useState(null);
   const [form, setForm] = useState(() => (isEdit || prefillFrom || prefillCopy ? null : initialForm(null, company, user)));
+  const aptTypes = useAptTypes(form?.aptName, currentHasFeature('aptTypePlans')); // 아파트관리에 등록한 타입 추천
   const [saving, setSaving] = useState(false);
   const [productList, setProductList] = useState([]);
   const [allProducts, setAllProducts] = useState(false);
@@ -557,7 +558,14 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
                   <input className="input-text" name="ho" value={form.ho} onChange={onField} style={{ width: 70 }} /> 호
                 </span>
                 <span className="field-pair labeled">
-                  타입 <input className="input-text" name="aptType" value={form.aptType} onChange={onField} style={{ width: 80 }} />
+                  타입 <input className="input-text" name="aptType" value={form.aptType} onChange={onField} style={{ width: 80 }} list={aptTypes.length ? 'apt-type-list' : undefined} />
+                  {aptTypes.length > 0 && (
+                    <datalist id="apt-type-list">
+                      {aptTypes.map((t) => (
+                        <option key={t.name} value={t.name}>{t.area}</option>
+                      ))}
+                    </datalist>
+                  )}
                 </span>
                 <span className="field-pair labeled">
                   평 <input className="input-text" name="area" value={form.area} onChange={onField} style={{ width: 60 }} />
