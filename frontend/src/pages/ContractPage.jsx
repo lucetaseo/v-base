@@ -109,7 +109,7 @@ export async function fetchContractRows(userId, filter = EMPTY_FILTER) {
   const cached = listCache.get(key);
   const r = await contractApi.listCached({ ...filter, trash: false }, cached?.version || '');
   if (r.unchanged && cached) return cached.rows;
-  listCache.set(key, { version: r.version, rows: r.rows });
+  listCache.set(key, { version: r.version, rows: r.rows, hiddenOld: r.hiddenOld || 0 });
   if (listCache.size > 20) listCache.delete(listCache.keys().next().value);
   return r.rows;
 }
@@ -121,8 +121,12 @@ function ContractList({ mode = 'main', engineers }) {
   const showAmount = can('contract.amount');
   const showTotals = showAmount && can('sales.total'); // 회사 전체 매출 합계는 관리자가 허락한 계정만
 
-  const [filter, setFilter] = useState(loadSavedFilter);
+  const [savedFilter, setFilter] = useState(loadSavedFilter);
+  // 최근 1년만 받기(기능 recentList): [전체 보기]를 누르면 이 화면에서는 전체
+  const [allYears, setAllYears] = useState(false);
+  const filter = useMemo(() => (allYears ? { ...savedFilter, allYears: true } : savedFilter), [savedFilter, allYears]);
   const cacheKey = listKey(user.id, filter, mode);
+  const [hiddenOld, setHiddenOld] = useState(() => listCache.get(cacheKey)?.hiddenOld || 0);
   const [rows, setRows] = useState(() => listCache.get(cacheKey)?.rows || []);
   const [loading, setLoading] = useState(() => !listCache.has(cacheKey));
   // 쪽 번호는 기억해 두어, 상세에서 뒤로 왔을 때 같은 쪽을 보여줌
@@ -140,12 +144,15 @@ function ContractList({ mode = 'main', engineers }) {
 
   const load = useCallback(async () => {
     const cached = listCache.get(cacheKey);
-    if (cached) setRows(cached.rows); // 기억해 둔 목록을 먼저 보여주고
-    else setLoading(true);
+    if (cached) {
+      setRows(cached.rows); // 기억해 둔 목록을 먼저 보여주고
+      setHiddenOld(cached.hiddenOld || 0);
+    } else setLoading(true);
     try {
       const r = await contractApi.listCached({ ...filter, trash, as: asMode }, cached?.version || '');
       if (r.unchanged && cached) return; // 바뀐 게 없으면 그대로 (받는 데이터 거의 없음)
-      listCache.set(cacheKey, { version: r.version, rows: r.rows });
+      listCache.set(cacheKey, { version: r.version, rows: r.rows, hiddenOld: r.hiddenOld || 0 });
+      setHiddenOld(r.hiddenOld || 0);
       if (listCache.size > 20) listCache.delete(listCache.keys().next().value); // 오래된 검색조건부터 비움
       setRows(r.rows);
     } catch (e) {
@@ -309,7 +316,7 @@ function ContractList({ mode = 'main', engineers }) {
       </div>
 
       <SearchFilter
-        filter={filter}
+        filter={savedFilter}
         onSearch={handleSearch}
         staff={staff}
         engineers={engineers}
@@ -333,6 +340,17 @@ function ContractList({ mode = 'main', engineers }) {
         <div>
           <span className="summary-label">총 {summary.count}건</span>
           <span className="sub-text">(시공완료 {summary.completed}건 · 취소 {summary.canceled}건)</span>
+          {hiddenOld > 0 && (
+            <span className="recent-note">
+              · 최근 1년만 표시 — 1년 지난 끝난 계약 {hiddenOld}건 숨김{' '}
+              <button type="button" className="btn-link" onClick={() => setAllYears(true)}>전체 보기</button>
+            </span>
+          )}
+          {allYears && (
+            <span className="recent-note">
+              · 전체 기간 표시 <button type="button" className="btn-link" onClick={() => setAllYears(false)}>최근 1년만</button>
+            </span>
+          )}
         </div>
         {showTotals && (
           <>

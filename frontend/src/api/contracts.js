@@ -87,6 +87,26 @@ export function matchesFilter(c, f) {
   return true;
 }
 
+// 최근 1년만 받기 (기능 recentList): 계약 목록은 기본으로 최근 1년 — 계약이 쌓여도 목록 받는 양이 늘지 않게
+//   1년 지난 계약도 끝나지 않은 것(시공완료·취소가 아님)·최근에 고친 것·시공일이 1년 안인 것은 보임
+//   이름·연락처·현장 검색이나 기간을 넣으면 전체에서 찾음 / allYears: 화면의 [전체 보기]
+//   계약 번호는 그대로 (번호는 전체 계약의 계약일 순서로 계산)
+export const RECENT_DAYS = 365;
+const SEARCH_KEYS = ['startDate', 'endDate', 'aptName', 'dong', 'ho', 'customerName', 'phone'];
+function recentCutoff() {
+  const d = new Date(Date.now() - RECENT_DAYS * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+export function usesRecentOnly(company, f = {}) {
+  return hasFeature(company, 'recentList') && !f.allYears && !f.trash && !f.as && !SEARCH_KEYS.some((k) => String(f[k] || '').trim());
+}
+export function isRecentContract(c, cutoff = recentCutoff()) {
+  if (c.status !== '시공완료' && c.status !== '취소') return true; // 진행 중인 계약은 오래돼도 보임
+  if ((c.contractDate || '') >= cutoff) return true;
+  if ((c.updatedAt || c.createdAt || '').slice(0, 10) >= cutoff) return true;
+  return (c.schedules || []).some((s) => (s.date || '') >= cutoff);
+}
+
 // 정렬 (번호가 붙은 화면용 데이터 기준). 번호 = 계약일 순서
 const byNo = (a, b) => (a.no ?? 0) - (b.no ?? 0) || a.id - b.id;
 const SORTERS = {
@@ -548,13 +568,24 @@ export const contracts = {
   // filters: { trash, as(AS관리 목록), dateType, startDate, endDate, aptName, dong, ho, customerName, phone, brand, category,
   //            workType, receptionType, status, esignStatus, ownerId, engineerId, sort }
   async list(filters = {}) {
+    return (await contracts.listWithHidden(filters)).rows;
+  },
+
+  // 목록 + 최근 1년만 받기로 숨긴 수 (hiddenOld)
+  async listWithHidden(filters = {}) {
     const { db, user } = await authorize('contract.view');
-    return readableContracts(db, user)
+    const all = readableContracts(db, user)
       .filter((c) => (filters.trash ? !!c.deletedAt : !c.deletedAt))
       .filter((c) => filters.trash || (filters.as ? !!c.asAt : !c.asAt)) // AS관리로 넘긴 계약은 AS관리 목록에만
-      .filter((c) => matchesFilter(c, filters))
-      .map((c) => contractListView(c, user, db))
-      .sort(SORTERS[filters.sort] || SORTERS.no_desc);
+      .filter((c) => matchesFilter(c, filters));
+    const recentOnly = usesRecentOnly(companyOf(db, user), filters);
+    const cutoff = recentCutoff();
+    const kept = recentOnly ? all.filter((c) => isRecentContract(c, cutoff)) : all;
+    return {
+      rows: kept.map((c) => contractListView(c, user, db)).sort(SORTERS[filters.sort] || SORTERS.no_desc),
+      hiddenOld: all.length - kept.length,
+      recentOnly,
+    };
   },
 
   // 목록 + 변경 확인표(version). 화면이 가진 목록과 같으면 목록 없이 "그대로"만 보냄 → 다시 받는 수 MB 절약
@@ -587,10 +618,12 @@ export const contracts = {
       user.id,
       shortHash(JSON.stringify(user.permissions || []) + user.dataScope),
       shortHash(JSON.stringify(filters)),
+      today(), // 최근 1년 기준일이 바뀌면 다시 받음
     ].join('/');
     if (knownVersion && knownVersion === version) return { version, unchanged: true };
     if (db.contractSummary) throw new ApiError('계약 전체를 다시 읽어야 합니다.', 'NEED_FULL_LOAD'); // 서버가 전체를 읽고 다시 실행
-    return { version, rows: await contracts.list(filters) };
+    const r = await contracts.listWithHidden(filters);
+    return { version, rows: r.rows, hiddenOld: r.hiddenOld, recentOnly: r.recentOnly };
   },
 
 
