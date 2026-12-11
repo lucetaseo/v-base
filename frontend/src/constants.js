@@ -77,6 +77,7 @@ export const FEATURES = [
   { key: 'drawings', label: '시공 도면 (공간별 도면에 조명 아이콘 · 도형 · 글자, 제품 연결, 범례)', on: true },
   { key: 'statement', label: '거래명세서 (계약 상세 → 인쇄 / PDF 저장, 공급자는 업체 정보)', on: false },
   { key: 'contractScan', label: '계약서 스캔 (종이 계약서 사진 → AI 가 계약 등록 칸 채우기, 사람이 확인 후 저장 · 서버 키 필요)', on: false },
+  { key: 'dataExport', label: '전체 자료 내려받기 (설정 > 업체 관리자가 계약·고객 등 전체 자료를 엑셀 + 자료 파일로 백업)', on: true },
   { key: 'recentList', label: '계약 목록은 최근 1년만 받기 (진행 중·검색·기간 지정은 전체 — 계약이 쌓여도 목록이 무거워지지 않게)', on: true },
   { key: 'drawingConfirm', label: '도면 확정 후 고객 공개 (확정한 도면만 고객 화면·계약서에 — 고치면 다시 확정)', on: true },
   { key: 'customerDocs', label: '고객 문서 내려받기 (계약마다 계약서·확정 도면·거래명세서·파일 중 고른 것만 고객이 받음)', on: true },

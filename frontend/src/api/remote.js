@@ -87,6 +87,7 @@ export const SERVICE_NAMES = [
   'customerApp',
   'companyFiles',
   'photoArchive',
+  'backup',
   'callLogs',
   'purchases',
   'stocks',

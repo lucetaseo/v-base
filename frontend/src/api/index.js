@@ -41,4 +41,5 @@ export const {
   auditLogs,
   companyFiles,
   photoArchive,
+  backup,
 } = impl;

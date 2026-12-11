@@ -2903,3 +2903,47 @@ test('최근 1년만 받기 (recentList): 1년 지난 끝난 계약은 목록에
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('전체 자료 내려받기 (dataExport): 관리자만, 표마다 나눠 받기, 비밀번호·서명·링크 값은 빠짐, 다른 업체 자료 없음, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '백업고객', customerPhone: '010-8080-1111' });
+  await admin.ok('contracts', 'requestSign', c.id);
+  const info = await admin.ok('backup', 'info');
+  const ct = info.tables.find((t) => t.table === 'contracts');
+  assert.ok(ct.count >= 1);
+  assert.equal(ct.partSize, 200);
+  // 계약을 나눠서 모두 받기
+  let rows = [];
+  for (let off = 0; off < ct.count; off += ct.partSize) rows = rows.concat((await admin.ok('backup', 'part', 'contracts', off)).rows);
+  assert.equal(rows.length, ct.count);
+  const mine = rows.find((r) => r.id === c.id);
+  assert.ok(mine.no, '계약 번호 포함');
+  assert.equal(mine.customerName, '백업고객');
+  assert.equal(mine.esign.token, undefined, '서명 링크 값 빠짐');
+  assert.equal(mine.customerToken, undefined);
+  const users = (await admin.ok('backup', 'part', 'users', 0)).rows;
+  assert.ok(users.length >= 1);
+  assert.ok(users.every((u) => u.passwordHash === undefined), '비밀번호 빠짐');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const companies = await sup.ok('companies', 'list');
+  const good = companies.find((x) => x.code === 'thegood');
+  assert.ok(users.every((u) => u.companyId === good.id), '우리 업체 직원만');
+  assert.equal((await admin.ok('backup', 'part', 'company', 0)).rows[0].id, good.id);
+  assert.equal((await admin('backup', 'part', 'paymentReceipts', 0)).status, 400, '사진 표는 없음');
+  // 실장·기사는 불가
+  const mgr = client();
+  await mgr.ok('auth', 'login', 'manager', 'manager1234');
+  assert.equal((await mgr('backup', 'info')).status, 403);
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  assert.notEqual((await eng('backup', 'info')).status, 200);
+  // 운영자가 기능을 끄면 막힘
+  await sup.ok('companies', 'update', good.id, { features: { dataExport: false } });
+  try {
+    assert.equal((await admin('backup', 'info')).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
