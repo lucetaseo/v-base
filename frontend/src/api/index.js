@@ -42,4 +42,5 @@ export const {
   companyFiles,
   photoArchive,
   backup,
+  materials,
 } = impl;

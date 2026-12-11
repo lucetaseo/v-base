@@ -95,6 +95,7 @@ const SERVICES = {
   companyFiles: services.companyFiles,
   photoArchive: services.photoArchive,
   backup: services.backup,
+  materials: services.materials,
 };
 const BLOCKED = new Set(['auth.resetDemoData']);
 
@@ -126,6 +127,9 @@ const READ_ONLY = new Set([
   'contracts.stepPhotos',
   'contracts.drawings',
   'contracts.taxRequests',
+  'materials.list',
+  'materials.count',
+  'engineerApp.materialRequests',
   'contracts.taxPhoto',
   'products.photo',
   'contracts.customerDocs',
