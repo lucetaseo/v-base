@@ -3245,3 +3245,77 @@ test('기사 정산 (engineerSettle): 도급가 × 수량, 품목 완료 사진 
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('도면 도우미 (drawingTools): 상품 아이콘·색 → 고객 도면 줄, ★스펙 도면, 같은 아파트 도면 목록·불러오기(아이콘 제품 연결 이름으로 이어짐), 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const fan = await admin.ok('products', 'save', { name: '도우미 실링팬', category: '줄눈', price: 250000, drawingIcon: 'ceilingfan', drawingColor: '#EF4444' });
+  assert.equal(fan.drawingColor, '#ef4444');
+  assert.equal((await admin.ok('products', 'save', { name: '이상한값', category: '줄눈', drawingIcon: 'rocket', drawingColor: 'red' })).drawingIcon, '');
+  const apt = { ...base, aptName: '도우미 아파트', aptType: '84A' };
+  const a = await admin.ok('contracts', 'create', {
+    ...apt,
+    customerName: '스펙고객',
+    customerPhone: '010-8181-1111',
+    contractDate: '2026-10-01',
+    lineItems: [
+      { name: '다운라이트', qty: 4, unitPrice: 30000 },
+      { productId: fan.id, name: '도우미 실링팬', qty: 1, unitPrice: 250000 },
+    ],
+  });
+  const b = await admin.ok('contracts', 'create', {
+    ...apt,
+    customerName: '새고객',
+    customerPhone: '010-8181-2222',
+    lineItems: [{ productId: fan.id, name: '도우미 실링팬', qty: 1, unitPrice: 250000 }],
+  });
+  const img = 'data:image/png;base64,' + Buffer.from('spec-plan').toString('base64');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    const d = (await admin.ok('contracts', 'saveDrawing', a.id, { name: '거실', image: img, w: 1000, h: 700, icons: [] })).drawing;
+    await admin.ok('contracts', 'saveDrawing', a.id, {
+      drawingId: d.id,
+      spec: true,
+      icons: [
+        { id: 'a', type: 'downlight', x: 10, y: 10, line: 0 },
+        { id: 'b', type: 'ceilingfan', x: 50, y: 50, line: 1 },
+      ],
+      shapes: [{ id: 's', kind: 'rect', x: 1, y: 1, x2: 20, y2: 20, color: '#2563eb' }],
+    });
+    assert.equal((await admin('contracts', 'drawingSources', b.id, {})).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingTools: true } });
+    const src = await admin.ok('contracts', 'drawingSources', b.id, {});
+    const row = src.find((x) => x.contractId === a.id);
+    assert.ok(row, '같은 아파트 계약의 도면');
+    assert.equal(row.spec, true);
+    assert.equal(row.sameType, true);
+    assert.deepEqual(row.drawings.map((x) => [x.name, x.icons, x.spec]), [['거실', 2, true]]);
+    assert.equal((await admin.ok('contracts', 'drawingSources', b.id, { q: '없는아파트' })).length, 0);
+    // 불러오기: 그림·도형·아이콘 복사, 실링팬은 b 의 0번 줄로, 다운라이트(b 에 없음)는 연결 없음
+    const list = await admin.ok('contracts', 'copyDrawings', b.id, a.id, { icons: true });
+    assert.equal(list.length, 1);
+    assert.equal(list[0].name, '거실');
+    assert.equal(list[0].image, img);
+    assert.equal(list[0].shapes.length, 1);
+    assert.deepEqual(list[0].icons.map((ic) => [ic.type, ic.line]), [['downlight', null], ['ceilingfan', 0]]);
+    assert.ok(!list[0].spec, '불러온 도면은 스펙 표시 없이');
+    // 한 번 더 불러오면 이름이 겹치지 않게, 아이콘 빼고
+    const again = await admin.ok('contracts', 'copyDrawings', b.id, a.id, { icons: false });
+    assert.deepEqual(again.map((x) => [x.name, x.icons.length]), [['거실', 2], ['거실 2', 0]]);
+    // 원본은 그대로
+    assert.equal((await admin.ok('contracts', 'drawings', a.id)).length, 1);
+    // 고객 화면 도면 줄에 상품 아이콘·색
+    const tk = (await admin.ok('contracts', 'customerLink', b.id)).token;
+    const cust = client();
+    await cust.ok('customerApp', 'linkLogin', tk);
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingTools: true, customerDrawings: true } });
+    const view = await cust.ok('customerApp', 'drawings', b.id);
+    assert.equal(view.lines[0].drawingIcon, 'ceilingfan');
+    assert.equal(view.lines[0].drawingColor, '#ef4444');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

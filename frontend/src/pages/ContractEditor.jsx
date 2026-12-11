@@ -614,7 +614,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
         {currentHasFeature('drawings') && (
           <>
             <h3 className="form-section-title">&gt; 시공 도면</h3>
-            <DrawingEditor ref={drawingRef} deferred api={drawingDraft.api} lines={form.lineItems} canEdit onError={handleError} />
+            <DrawingEditor ref={drawingRef} deferred api={drawingDraft.api} lines={form.lineItems} canEdit onError={handleError} helper={currentHasFeature('drawingTools')} />
           </>
         )}
 

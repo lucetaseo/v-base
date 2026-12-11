@@ -7,7 +7,7 @@ import { loadDb, saveDb, nextId, publicBaseUrl, clientInfo, getSession, setSessi
 import { ApiError, authorize, authorizeAny, clone, companyOf, findContract, findReadableContract, ownsContract, readableContracts, requireFeature, isLoginIdTaken, nowIso, validatePassword, visibleContracts } from './core.js';
 import { addHistory, assigneeOf, contractListView, contractView, hideAmounts } from './views.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
-import { confirmDrawing, customerDrawingList, listDrawings, removeDrawing, saveDrawing } from './drawings.js';
+import { confirmDrawing, copyDrawings, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveDrawing } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
@@ -999,6 +999,27 @@ export const contracts = {
   },
 
   // 도면 확정 / 확정 취소 (기능 drawingConfirm) — 확정된 도면만 고객 화면·계약서에 보임
+  // 도면 도우미 (기능 drawingTools): 같은 아파트(·타입) 다른 계약 도면 목록 → 불러오기(복사)
+  async drawingSources(id, opts = {}) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingTools');
+    return drawingSources(db, findReadableContract(db, user, id), opts);
+  },
+
+  async copyDrawings(id, fromId, opts = {}) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingTools');
+    const c = findContract(db, user, id);
+    const from = findReadableContract(db, user, fromId);
+    if (from.id === c.id || from.deletedAt) throw new ApiError('불러올 계약을 다시 골라 주세요.');
+    const added = copyDrawings(db, user, c, from, opts);
+    addHistory(c, user, '도면 불러오기', [{ label: '도면', from: '', to: `${added.map((d) => d.name).join(', ')} (${from.customerName} 계약에서)` }]);
+    saveDb(db);
+    return listDrawings(db, c);
+  },
+
   async confirmDrawing(id, drawingId, on = true) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1834,9 +1855,10 @@ export const customerApp = {
     requireFeature(db, cust.companyId, 'drawings');
     requireFeature(db, cust.companyId, 'customerDrawings');
     const photoOf = (pid) => (db.paymentReceipts || []).find((r) => r.kind === 'productPhoto' && r.productId === pid && r.companyId === c.companyId)?.image || '';
-    const lines = (c.lineItems || []).map((l) => {
+    const looks = lineLooks(db, c);
+    const lines = (c.lineItems || []).map((l, i) => {
       const p = l.productId ? db.products.find((x) => x.id === l.productId && x.companyId === c.companyId) : null;
-      return { name: l.name, qty: l.qty, detail: l.detail || '', spec: p?.spec || '', photo: p?.hasPhoto ? photoOf(p.id) : '' };
+      return { name: l.name, qty: l.qty, detail: l.detail || '', spec: p?.spec || '', photo: p?.hasPhoto ? photoOf(p.id) : '', ...looks[i] };
     });
     const shown = new Set(customerDrawingList(db, c).map((d) => d.id));
     const drawings = listDrawings(db, c).filter((d) => shown.has(d.id)).map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ id: iid, type, x, y, line }) => ({ id: iid, type, x, y, line })) }));
@@ -1911,10 +1933,11 @@ export const customerApp = {
 
 // 계약서에 넣는 도면 묶음: 계약 하나의 도면들 + 상품 줄(이름·수량)
 function drawingGroup(db, c, { forCustomer = false } = {}) {
+  const looks = lineLooks(db, c);
   return {
     contractId: c.id,
     category: c.category,
-    lines: (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty })),
+    lines: (c.lineItems || []).map((l, i) => ({ name: l.name, qty: l.qty, ...looks[i] })),
     drawings: listDrawings(db, c).filter((d) => !forCustomer || customerDrawingList(db, c).some((x) => x.id === d.id)).map(({ id, name, image, w, h, icons, shapes }) => ({
       id,
       name,
