@@ -2,6 +2,7 @@
 
 import { can } from '../auth/permissions.js';
 import { clone, nowIso, ownsContract } from './core.js';
+import { taxStateOf } from './taxRequests.js';
 import { numberOf } from './numbering.js';
 
 export function assigneeOf(db, s) {
@@ -47,7 +48,7 @@ export function hideAmounts(view) {
 // 목록용 가벼운 계약 (계약 목록·통계): 긴 글·변경이력 등 목록에서 안 쓰는 항목은 빼고 보냄
 //   상세·수정·계약서 화면은 contracts.get / group 으로 전체를 따로 받습니다.
 //   목록 화면(표·합계·엑셀·알림톡·진행상황·통계)에서 새 항목을 쓰게 되면 여기에도 남겨야 합니다.
-export const LIST_DROP = ['history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'customerNote', 'legacyNo', 'customerId', 'updatedAt', 'taxInvoice', 'cashReceipt', 'discountReason', 'drawings', 'contractFiles', 'customerDocs'];
+export const LIST_DROP = ['history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'customerNote', 'legacyNo', 'customerId', 'updatedAt', 'taxInvoice', 'cashReceipt', 'discountReason', 'drawings', 'contractFiles', 'customerDocs', 'taxRequest', 'customerTokenAt'];
 const SCHEDULE_KEEP = ['date', 'time', 'ampm', 'assignType', 'engineerId', 'teamId', 'assigneeName', 'engineerName', 'engineerPhone', 'teamName', 'mobileStatus'];
 const filled = (v) => v !== '' && v !== null && v !== undefined;
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => filled(o[k])).map((k) => [k, o[k]]));
@@ -62,6 +63,7 @@ export function contractListView(c, user, db) {
   out.schedules = (out.schedules || []).map((s) => pick({ ...s, assignType: s.assignType === 'team' ? 'team' : '' }, SCHEDULE_KEEP)); // 기사배정(기본)은 생략
   out.payments = (out.payments || []).map((p) => pick(p, ['amount', 'method', 'kind']));
   out.lineItems = (out.lineItems || []).map((l) => pick(l, ['name', 'qty']));
+  if (c.taxRequest && taxStateOf(c)) out.taxReq = `${c.taxRequest.kind} ${taxStateOf(c)}`; // 고객 현금영수증·세금계산서 요청 (목록 표시)
   return out;
 }
 

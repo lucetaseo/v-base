@@ -466,7 +466,7 @@ test('업체 주소 코드: 로그인 화면 조회, 그 업체 계정만 로그
   const pub = await anon.ok('companies', 'publicInfo', 'thegood');
   assert.equal(pub.name, '더좋은집');
   assert.match(pub.periodEnd, /^\d{4}-\d{2}-\d{2}$/, '로그인 화면에 이용기간(끝나는 날) 표시');
-  assert.deepEqual(Object.keys(pub).sort(), ['code', 'name', 'periodEnd', 'periodStart'], '로그인 전에는 이름·이용기간만');
+  assert.deepEqual(Object.keys(pub).sort(), ['code', 'linkOnly', 'name', 'periodEnd', 'periodStart'], '로그인 전에는 이름·이용기간·고객 링크로만 여부만');
   assert.equal(await anon.ok('companies', 'publicInfo', 'nope'), null);
 
   const sup = client();
@@ -2943,6 +2943,134 @@ test('전체 자료 내려받기 (dataExport): 관리자만, 표마다 나눠 �
   await sup.ok('companies', 'update', good.id, { features: { dataExport: false } });
   try {
     assert.equal((await admin('backup', 'info')).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('고객 링크 한 달 (customerLinkExpiry) · 링크로만 (customerLinkOnly) · 조명 시공일만 (customerScheduleText): 30일 지나면 안 열림, 다시 보낼 때 새 링크, 이름·전화 로그인 막힘', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '링크고객', customerPhone: '010-8181-1111', category: '줄눈' });
+  try {
+    // 기능 끔: 기간 없음 · 이름 로그인 됨
+    let link = await admin.ok('contracts', 'customerLink', c.id);
+    assert.equal(link.expiresAt, '');
+    assert.equal((await client().ok('companies', 'publicInfo', 'thegood')).linkOnly, false);
+    await client().ok('customerApp', 'login', 'thegood', '링크고객', '01081811111');
+
+    await sup.ok('companies', 'update', good.id, { features: { customerLinkExpiry: true, customerLinkOnly: true, customerScheduleText: true } });
+    assert.equal((await client().ok('companies', 'publicInfo', 'thegood')).linkOnly, true);
+    const blocked = await client()('customerApp', 'login', 'thegood', '링크고객', '01081811111');
+    assert.equal(blocked.status, 400);
+    assert.equal(blocked.error.code, 'LINK_ONLY');
+    link = await admin.ok('contracts', 'customerLink', c.id);
+    assert.ok(link.expiresAt, '만료일 표시');
+    assert.equal(link.days, 30);
+    const me = await client().ok('customerApp', 'linkLogin', link.token);
+    const mine = me.contracts.find((x) => x.id === c.id);
+    assert.equal(me.company.scheduleText, true);
+    assert.equal(mine.scheduleHidden, true, '조명이 아닌 시공은 날짜 대신 안내');
+    assert.deepEqual(mine.schedules, []);
+
+    // 31일 전에 만든 링크 → 안 열림, /e 로도 안 열림
+    const pgc = new pg.Client({ connectionString: url });
+    await pgc.connect();
+    try {
+      const old = new Date(Date.now() - 31 * 86400000).toISOString();
+      await pgc.query(`UPDATE contracts SET data = data || jsonb_build_object('customerTokenAt', $2::text) WHERE id = $1`, [c.id, old]);
+    } finally {
+      await pgc.end();
+    }
+    const expired = await client()('customerApp', 'linkLogin', link.token);
+    assert.equal(expired.error.code, 'LINK_EXPIRED');
+    assert.match(expired.error.message, /30일/);
+    assert.equal((await client()('esign', 'getByToken', link.token)).error.code, 'LINK_EXPIRED');
+    // 다시 보내기(링크 요청) → 새 링크, 예전 링크는 계속 안 열림
+    const again = await admin.ok('contracts', 'customerLink', c.id);
+    assert.notEqual(again.token, link.token);
+    await client().ok('customerApp', 'linkLogin', again.token);
+    assert.notEqual((await client()('customerApp', 'linkLogin', link.token)).status, 200);
+    // [새 링크 만들기]: 지금 링크도 끊김
+    const renewed = await admin.ok('contracts', 'customerLink', c.id, { renew: true });
+    assert.notEqual(renewed.token, again.token);
+    assert.notEqual((await client()('customerApp', 'linkLogin', again.token)).status, 200);
+    await client().ok('customerApp', 'linkLogin', renewed.token);
+
+    // 조명 계약: 시공일만 글자로 (기사 이름 없음)
+    const l = await admin.ok('contracts', 'create', { ...base, customerName: '조명고객', customerPhone: '010-8181-2222', schedules: [{ date: '2026-12-01', ampm: '오전' }] });
+    const pg2 = new pg.Client({ connectionString: url });
+    await pg2.connect();
+    try {
+      await pg2.query(`UPDATE contracts SET data = data || '{"category":"조명"}'::jsonb WHERE id = $1`, [l.id]); // 시험 업체 구분에는 조명이 없어서 직접
+    } finally {
+      await pg2.end();
+    }
+    const lt = (await admin.ok('contracts', 'customerLink', l.id)).token;
+    const lm = (await client().ok('customerApp', 'linkLogin', lt)).contracts.find((x) => x.id === l.id);
+    assert.equal(lm.scheduleHidden, false);
+    assert.equal(lm.scheduleText, true);
+    assert.ok(lm.schedules.every((s) => s.assigneeName === '' && s.date), '날짜 있는 회차만, 기사 이름 없음');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('고객 현금영수증·세금계산서 요청 (taxRequest): 고객 요청 → 계약 칸 발행요청 · 목록 표시 → 사업자등록증 사진 → 발급 완료 → 고객 화면, 다른 고객 불가, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '영수증고객', customerPhone: '010-9292-1111', totalAmount: 500000 });
+  const other = await admin.ok('contracts', 'create', { ...base, customerName: '남의고객', customerPhone: '010-9292-2222' });
+  const cust = client();
+  await cust.ok('customerApp', 'login', 'thegood', '영수증고객', '01092921111');
+  try {
+    assert.equal((await cust.ok('customerApp', 'me')).contracts[0].tax, null, '기능 꺼지면 없음');
+    assert.equal((await cust('customerApp', 'requestTax', c.id, { kind: '현금영수증', number: '01092921111' })).status, 403);
+    await sup.ok('companies', 'update', good.id, { features: { taxRequest: true } });
+    // 잘못된 입력
+    assert.equal((await cust('customerApp', 'requestTax', c.id, { kind: '현금영수증', number: '123' })).status, 400);
+    assert.equal((await cust('customerApp', 'requestTax', c.id, { kind: '세금계산서', number: '1234567890', name: '상호', email: 'a@b.co' })).status, 400, '세금계산서는 사업자등록증 사진 필요');
+    assert.equal((await cust('customerApp', 'requestTax', other.id, { kind: '현금영수증', number: '01092921111' })).status, 404, '남의 계약 불가');
+    // 현금영수증 요청 → 세금계산서로 바꿈 (사진 포함)
+    let v = await cust.ok('customerApp', 'requestTax', c.id, { kind: '현금영수증', number: '010-9292-1111' });
+    assert.equal(v.tax.request.state, '요청');
+    assert.equal((await admin.ok('contracts', 'get', c.id)).cashReceipt, '발행요청');
+    const photo = 'data:image/png;base64,' + Buffer.from('bizcert').toString('base64');
+    v = await cust.ok('customerApp', 'requestTax', c.id, { kind: '세금계산서', number: '123-45-67890', name: '(주)고객상사', email: 'tax@example.com', memo: '월말 발행', photo });
+    assert.equal(v.tax.request.kind, '세금계산서');
+    let full = await admin.ok('contracts', 'get', c.id);
+    assert.equal(full.taxInvoice, '발행요청');
+    assert.equal(full.cashReceipt, '', '바꾼 종류의 예전 요청은 비움');
+    // 사무실: 목록 표시 · 요청 목록 · 사진
+    const row = (await admin.ok('contracts', 'list', {})).find((x) => x.id === c.id);
+    assert.equal(row.taxReq, '세금계산서 요청');
+    let reqs = await admin.ok('contracts', 'taxRequests', { state: '요청' });
+    const r = reqs.find((x) => x.contractId === c.id);
+    assert.equal(r.number, '1234567890');
+    assert.equal(r.name, '(주)고객상사');
+    assert.equal(r.amount, 500000);
+    assert.deepEqual((await admin.ok('contracts', 'taxPhoto', c.id)).map((x) => x.image), [photo]);
+    // 발급 완료 → 고객 화면 · 더는 못 고침
+    await admin.ok('contracts', 'setTaxDone', c.id, true);
+    full = await admin.ok('contracts', 'get', c.id);
+    assert.equal(full.taxInvoice, '발행완료');
+    assert.ok(full.history.some((h) => h.action === '세금계산서 발급 완료'));
+    assert.ok(full.history.some((h) => h.action === '고객 세금계산서 요청'));
+    assert.equal((await cust.ok('customerApp', 'me')).contracts.find((x) => x.id === c.id).tax.request.state, '완료');
+    assert.equal((await cust('customerApp', 'requestTax', c.id, { kind: '현금영수증', number: '01092921111' })).status, 400);
+    reqs = await admin.ok('contracts', 'taxRequests', { state: '요청' });
+    assert.ok(!reqs.some((x) => x.contractId === c.id));
+    assert.ok((await admin.ok('contracts', 'taxRequests', { state: '완료' })).some((x) => x.contractId === c.id));
+    // 기사·고객은 사무실 목록 불가
+    assert.notEqual((await cust('contracts', 'taxRequests', {})).status, 200);
+    await sup.ok('companies', 'update', good.id, { features: { taxRequest: false } });
+    assert.equal((await admin('contracts', 'taxRequests', {})).status, 403);
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
   }

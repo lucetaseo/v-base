@@ -6904,3 +6904,159 @@ a.import-no:hover {
   background: #fafafa;
   font-size: 13px;
 }
+
+/* 고객 페이지: 받은 링크로만 (기능 customerLinkOnly) */
+.cust-linkonly {
+  text-align: center;
+  line-height: 1.6;
+}
+.cust-linkonly-icon {
+  font-size: 36px;
+}
+
+/* 고객 페이지: 현금영수증 · 세금계산서 요청 (기능 taxRequest) */
+.cust-tax {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cust-tax > .btn-confirm {
+  width: 100%;
+}
+.cust-tax-state {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-weight: 600;
+}
+.cust-tax-state.done {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+.cust-tax-state .sub-text {
+  font-weight: 400;
+  margin-top: 2px;
+}
+.cust-tax-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fafafa;
+}
+.cust-tax-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.cust-tax-kinds button {
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 15px;
+  cursor: pointer;
+}
+.cust-tax-kinds button.on {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.cust-tax-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  border: 1px dashed #9ca3af;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+  color: #374151;
+}
+.cust-tax-photo img {
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 4px;
+}
+.cust-tax-btns {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 6px;
+}
+
+/* 계약 상세: 고객 링크 · 고객 요청 */
+.cust-link-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.cust-link-url {
+  font-family: monospace;
+  font-size: 12px;
+  color: #374151;
+  background: #f3f4f6;
+  padding: 2px 6px;
+  border-radius: 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tax-chip {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
+  white-space: nowrap;
+}
+.tax-chip.done {
+  background: #ecfdf5;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+.tax-req-table td,
+.tax-req-table th {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tax-req-modal {
+  width: min(1100px, 96vw);
+}
+.tax-req-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 10px 0;
+}
+.tax-req-bar .btn-preset.active {
+  background: #1f2937;
+  color: #fff;
+  border-color: #1f2937;
+}
+.tax-req-scroll {
+  overflow-x: auto;
+  max-height: 60vh;
+}
+.tax-req-btn {
+  margin-left: 6px;
+}
+.tax-req-btn b {
+  color: #dc2626;
+}
+.tax-req-table .sub-text {
+  white-space: normal;
+  max-width: 220px;
+}

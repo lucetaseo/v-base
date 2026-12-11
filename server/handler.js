@@ -125,6 +125,8 @@ const READ_ONLY = new Set([
   'contracts.asPhotos',
   'contracts.stepPhotos',
   'contracts.drawings',
+  'contracts.taxRequests',
+  'contracts.taxPhoto',
   'products.photo',
   'contracts.customerDocs',
   'customerApp.documents',
@@ -220,7 +222,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'contracts.taxPhoto']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'products.remove']);
@@ -436,6 +438,7 @@ async function handleRpcOnce(req, attempt) {
       scope = { companyId: await companyIdForCustomer(client, name, args, ctx.session) }; // 고객모바일
       if (name === 'customerApp.drawings') Object.assign(scope, { receiptsFor: args[0], productPhotos: true }); // 도면 그림 + 제품 사진
       if (name === 'customerApp.documents') scope.receiptsFor = args[0]; // 내려받을 도면 그림
+      if (name === 'customerApp.requestTax') scope.receiptsFor = args[0]; // 사업자등록증 사진 (한 장 — 새로 올리면 바꿈)
     } else {
       const who = await resolveCompanyId(client, ctx.session);
       scope = who.isSuper ? { allCompanies: true } : { companyId: who.companyId };

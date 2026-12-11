@@ -8,6 +8,7 @@ import { navigate } from '../router.js';
 import DrawingEditor, { ICONS } from '../components/DrawingEditor.jsx';
 import StatementModal from '../components/StatementModal.jsx';
 import { downloadDrawing } from '../utils/drawingImage.js';
+import { compressImage } from '../utils/image.js';
 
 // 고객모바일 (/{업체}/c, 알림톡 링크 /{업체}/c/{고유값})
 //   - 링크로 들어오면 입력 없이 바로 로그인
@@ -34,12 +35,16 @@ export default function CustomerApp({ companyCode, token }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(true);
   const [companyName, setCompanyName] = useState('');
+  const [linkOnly, setLinkOnly] = useState(false); // 기능 customerLinkOnly: 이름·전화번호 로그인 없음 (받은 링크로만)
   const [error, setError] = useState('');
 
   useEffect(() => {
     companyApi
       .publicInfo(companyCode)
-      .then((c) => setCompanyName(c?.name || ''))
+      .then((c) => {
+        setCompanyName(c?.name || '');
+        setLinkOnly(!!c?.linkOnly);
+      })
       .catch(() => {});
   }, [companyCode]);
 
@@ -101,8 +106,28 @@ export default function CustomerApp({ companyCode, token }) {
           </button>
         )}
       </header>
-      {data ? <MyContracts data={data} /> : <CustomerLogin companyCode={companyCode} notice={error} onLogin={setData} />}
+      {data ? (
+        <MyContracts data={data} onChanged={setData} />
+      ) : linkOnly ? (
+        <LinkOnlyNotice notice={error} />
+      ) : (
+        <CustomerLogin companyCode={companyCode} notice={error} onLogin={setData} />
+      )}
       <footer className="cust-foot">ⓒ VerityBase. ALL RIGHTS RESERVED</footer>
+    </div>
+  );
+}
+
+// 받은 링크로만 들어오는 업체 (기능 customerLinkOnly): 입력 칸 없이 안내만
+function LinkOnlyNotice({ notice }) {
+  return (
+    <div className="cust-login cust-linkonly">
+      <div className="cust-linkonly-icon">🔒</div>
+      {notice && <p className="login-error">{notice}</p>}
+      <p>
+        고객님 계약은 <b>알림톡·문자로 받은 링크</b>로 확인하실 수 있습니다.
+      </p>
+      <p className="sub-text">링크는 고객님마다 따로 만들어지며, 보낸 날부터 일정 기간만 열립니다. 링크가 없거나 기간이 지났으면 업체에 다시 보내 달라고 요청해 주세요.</p>
     </div>
   );
 }
@@ -161,14 +186,14 @@ function CustomerLogin({ companyCode, notice, onLogin }) {
 
 const STEP_LABEL = (c) => (c.status === '취소' ? '취소' : c.status === '시공완료' ? '시공완료' : c.schedules.some((s) => s.assigneeName) ? '기사배정' : '접수');
 
-function MyContracts({ data }) {
+function MyContracts({ data, onChanged }) {
   if (!data.contracts.length) return <p className="no-data">확인할 계약이 없습니다.</p>;
   return (
     <div className="cust-body">
       <p className="cust-hello">
         <b>{data.customer.name}</b>님의 계약 {data.contracts.length}건
       </p>
-      {data.company.help && <CustCalendar contracts={data.contracts} />}
+      {data.company.help && !data.company.scheduleText && <CustCalendar contracts={data.contracts} />}
       {data.contracts.map((c) => (
         <section key={c.id} className="cust-card">
           <div className="cust-card-top">
@@ -180,7 +205,23 @@ function MyContracts({ data }) {
 
           <table className="cust-table">
             <tbody>
-              {c.schedules.map((s, i) => (
+              {c.scheduleText && (
+                <tr>
+                  <th>{c.scheduleHidden ? '시공 일정' : '조명 시공일'}</th>
+                  <td colSpan={2}>
+                    {c.scheduleHidden
+                      ? '담당자가 따로 연락드립니다.'
+                      : c.schedules.length
+                        ? c.schedules.map((s, i) => (
+                            <div key={i} className="bold-text">
+                              {formatKoreanDate(s.date)} {timeLabel(s) || ''} {s.done && <span className="text-done">완료</span>}
+                            </div>
+                          ))
+                        : '날짜가 정해지면 안내드립니다.'}
+                  </td>
+                </tr>
+              )}
+              {!c.scheduleText && c.schedules.map((s, i) => (
                 <tr key={i}>
                   <th>{CIRCLED[i] || `${i + 1}`} 시공</th>
                   <td>
@@ -230,6 +271,12 @@ function MyContracts({ data }) {
 
           {c.drawingCount > 0 && <CustDrawings contractId={c.id} count={c.drawingCount} />}
           {c.docCount > 0 && <CustDocs contractId={c.id} count={c.docCount} />}
+          {c.tax && c.status !== '취소' && (
+            <CustTax
+              contract={c}
+              onSaved={(nc) => onChanged({ ...data, contracts: data.contracts.map((x) => (x.id === nc.id ? nc : x)) })}
+            />
+          )}
 
           <div className="cust-actions">
             {c.esign.token ? (
@@ -243,6 +290,103 @@ function MyContracts({ data }) {
         </section>
       ))}
       {data.company.help && <CustHelp help={data.company.help} />}
+    </div>
+  );
+}
+
+// 현금영수증 · 세금계산서 요청 (기능 taxRequest): 요청하면 업체 계약 현황에 바로 표시 → 업체가 발급 후 '발급 완료'
+function CustTax({ contract, onSaved }) {
+  const req = contract.tax.request;
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState(req?.kind || '현금영수증');
+  const [number, setNumber] = useState(req?.number || '');
+  const [name, setName] = useState(req?.name || '');
+  const [email, setEmail] = useState(req?.email || '');
+  const [memo, setMemo] = useState(req?.memo || '');
+  const [photo, setPhoto] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pick = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    try {
+      setPhoto(await compressImage(f, { maxSize: 1600, maxBytes: 500 * 1024 }));
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const nc = await customerApp.requestTax(contract.id, { kind, number, name, email, memo, photo });
+      setOpen(false);
+      setPhoto('');
+      onSaved(nc);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const biz = kind === '세금계산서';
+  return (
+    <div className="cust-tax">
+      {req && (
+        <div className={`cust-tax-state ${req.state === '완료' ? 'done' : ''}`}>
+          🧾 {req.kind} {req.state === '완료' ? '발급 완료' : '요청됨 — 업체에서 확인 후 발급합니다'}
+          <div className="sub-text">
+            {req.kind === '세금계산서' ? `사업자번호 ${req.number} · ${req.name}` : `번호 ${req.number}`} · 요청 {formatKoreanDate(req.requestedAt.slice(0, 10))}
+            {req.state === '완료' && req.doneAt && ` · 발급 ${formatKoreanDate(req.doneAt.slice(0, 10))}`}
+          </div>
+        </div>
+      )}
+      {!open && req?.state !== '완료' && (
+        <button type="button" className="btn-confirm outline" onClick={() => setOpen(true)}>
+          {req ? '요청 내용 고치기' : '🧾 현금영수증 · 세금계산서 요청'}
+        </button>
+      )}
+      {open && (
+        <form className="cust-tax-form" onSubmit={submit}>
+          <div className="cust-tax-kinds">
+            {['현금영수증', '세금계산서'].map((k) => (
+              <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
+                {k}
+              </button>
+            ))}
+          </div>
+          <input
+            className="input-text"
+            inputMode="numeric"
+            placeholder={biz ? '사업자등록번호 (10자리)' : '휴대폰번호 또는 사업자번호'}
+            value={number}
+            onChange={(e) => setNumber(e.target.value.replace(/[^\d-]/g, '').slice(0, 13))}
+            required
+          />
+          {biz && (
+            <>
+              <input className="input-text" placeholder="상호 (회사 이름)" value={name} onChange={(e) => setName(e.target.value)} required />
+              <input className="input-text" type="email" inputMode="email" placeholder="계산서 받을 이메일" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              <label className="cust-tax-photo">
+                <input type="file" accept="image/*" onChange={pick} hidden />
+                {photo ? <img src={photo} alt="사업자등록증" /> : <span>📷 사업자등록증 사진 {req?.photoCount ? '(올린 사진 있음 — 바꾸려면 누르기)' : '올리기'}</span>}
+              </label>
+            </>
+          )}
+          <input className="input-text" placeholder="남길 말 (선택)" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={300} />
+          {error && <p className="login-error">{error}</p>}
+          <div className="cust-tax-btns">
+            <button type="button" className="btn-cancel" onClick={() => setOpen(false)} disabled={busy}>
+              취소
+            </button>
+            <button type="submit" className="btn-confirm" disabled={busy}>
+              {busy ? '보내는 중...' : '요청하기'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

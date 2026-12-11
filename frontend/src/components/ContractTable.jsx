@@ -157,6 +157,7 @@ function FullTable({ contracts, selectedIds, onToggle, onToggleAll, showAmount, 
                   <div className="sub-text">{item.customerPhone}</div>
                   <span className={`esign-chip ${ESIGN_CLASS[item.esign?.status] || ''}`}>{item.esign?.status}</span>
                   <PaperChip contract={item} />
+                  {item.taxReq && <span className={`tax-chip ${item.taxReq.endsWith('완료') ? 'done' : ''}`} title="고객 현금영수증·세금계산서 요청">🧾 {item.taxReq}</span>}
                 </td>
                 <td data-label="아파트명" className="text-left apt-cell">
                   <div>{formatAddress(item)}</div>

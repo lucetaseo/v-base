@@ -10,6 +10,7 @@ import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from 
 import { confirmDrawing, customerDrawingList, listDrawings, removeDrawing, saveDrawing } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
+import { BIZ_CERT_KIND, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
 import { invalidateNumbers, numberOf } from './numbering.js';
 import { can, ROLES, DATA_SCOPES, DEFAULT_MANAGER_PERMISSIONS, isOwnScopeOnly } from '../auth/permissions.js';
 import {
@@ -1038,6 +1039,40 @@ export const contracts = {
     return { ok: true };
   },
 
+  // ---------------- 고객 현금영수증 · 세금계산서 요청 (기능 taxRequest) ----------------
+  // 요청 목록 (계약 목록 위 [🧾 영수증·계산서 요청] · 엑셀): state '요청' | '완료' | '' (전체)
+  async taxRequests({ state = '' } = {}) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'taxRequest');
+    const money = can(user, 'contract.amount');
+    return readableContracts(db, user)
+      .filter((c) => !c.deletedAt && c.taxRequest && taxStateOf(c) && (!state || taxStateOf(c) === state))
+      .map((c) => {
+        const a = calcAmounts(c);
+        return taxRequestRow(c, { no: numberOf(db, c), address: formatAddress(c), amount: money && ownsContract(user, c) ? a.actual - a.canceled : null });
+      })
+      .sort((x, y) => (x.state === y.state ? String(y.requestedAt).localeCompare(String(x.requestedAt)) : x.state === '요청' ? -1 : 1));
+  },
+  // 발급 완료 / 완료 취소
+  async setTaxDone(id, done = true) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'taxRequest');
+    const c = findContract(db, user, id);
+    const r = setTaxDone(c, user, !!done);
+    addHistory(c, user, done ? `${c.taxRequest.kind} 발급 완료` : `${c.taxRequest.kind} 발급 완료 취소`, [{ label: c.taxRequest.kind, from: r.before, to: r.after }]);
+    saveDb(db);
+    return taxRequestRow(c);
+  },
+  // 고객이 올린 사업자등록증 사진
+  async taxPhoto(id) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'taxRequest');
+    const c = findReadableContract(db, user, id);
+    return (db.paymentReceipts || [])
+      .filter((r) => r.contractId === c.id && r.kind === BIZ_CERT_KIND)
+      .map((r) => ({ id: r.id, image: r.image, createdAt: r.createdAt }));
+  },
+
   async removeDrawing(id, drawingId) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1249,17 +1284,26 @@ export const contracts = {
     saveDb(db);
   },
 
-  // 고객모바일 바로가기 링크 (알림톡 버튼용) — 누르면 이 고객으로 바로 로그인
-  //   계약마다 추측할 수 없는 고유 값 하나 (처음 요청할 때 만들어 저장)
-  async customerLink(id) {
+  // 고객모바일 바로가기 링크 (알림톡 버튼·문자용) — 누르면 이 고객으로 바로 로그인
+  //   계약마다 추측할 수 없는 고유 값(난수) 하나 (처음 요청할 때 만들어 저장)
+  //   기능 customerLinkExpiry: 만든 지 30일 지나면 열리지 않음 → 다시 보낼 때(이 호출) 새 값으로 바뀜
+  //   renew: 사무실 [새 링크 만들기] — 지금 링크를 끊고 새 값 (계약 수정 권한)
+  async customerLink(id, { renew = false } = {}) {
     const { db, user } = await authorize('contract.view');
     const c = findReadableContract(db, user, id);
-    if (!c.customerToken) {
-      c.customerToken = newToken();
-      saveDb(db);
-    }
+    if (renew && !can(user, 'contract.edit')) throw new ApiError('계약 수정 권한이 있어야 새 링크를 만들 수 있습니다.', 'FORBIDDEN');
+    if (renew) issueCustomerToken(c);
+    if (renew || ensureCustomerToken(db, c)) saveDb(db);
     const company = db.companies.find((x) => x.id === c.companyId);
-    return { token: c.customerToken, url: `${publicBaseUrl().replace(/\/+$/, '')}/${company?.code || ''}/c/${c.customerToken}` };
+    const expiry = hasFeature(company, 'customerLinkExpiry');
+    const issuedAt = customerTokenIssuedAt(c);
+    return {
+      token: c.customerToken,
+      url: `${publicBaseUrl().replace(/\/+$/, '')}/${company?.code || ''}/c/${c.customerToken}`,
+      issuedAt,
+      expiresAt: expiry && issuedAt ? new Date(Date.parse(issuedAt) + CUSTOMER_LINK_DAYS * DAY_MS).toISOString() : '',
+      days: expiry ? CUSTOMER_LINK_DAYS : 0,
+    };
   },
 
   // 계약자 연결 바로잡기 (한 번만): 예전에는 전화번호만으로 계약자를 찾아서
@@ -1346,6 +1390,32 @@ export const contracts = {
 };
 
 const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+
+// ---------------- 고객 링크 사용 기간 (기능 customerLinkExpiry) ----------------
+//   고객확인페이지 값(customerToken)은 만든 때(customerTokenAt)부터 30일 — 예전 값(만든 때 없음)은 계약 등록일부터
+//   서명 링크 값으로 고객 페이지에 들어올 때는 서명 요청·서명한 때부터 30일 (서명 화면 자체는 그대로 열림)
+export const CUSTOMER_LINK_DAYS = 30;
+const DAY_MS = 86400000;
+const linkExpiryOn = (db, c) => hasFeature(db.companies.find((x) => x.id === c.companyId), 'customerLinkExpiry');
+const customerTokenIssuedAt = (c) => c.customerTokenAt || c.createdAt || '';
+const tooOld = (at) => !at || !(Date.now() - Date.parse(at) <= CUSTOMER_LINK_DAYS * DAY_MS);
+function issueCustomerToken(c) {
+  c.customerToken = newToken();
+  c.customerTokenAt = nowIso();
+}
+const customerTokenExpired = (db, c) => linkExpiryOn(db, c) && tooOld(customerTokenIssuedAt(c));
+// 링크 값이 없거나 기간이 지났으면 새로 만듦 → 새로 만들었으면 true
+function ensureCustomerToken(db, c) {
+  if (c.customerToken && !customerTokenExpired(db, c)) return false;
+  issueCustomerToken(c);
+  return true;
+}
+const esignLinkExpired = (db, c) => {
+  if (!linkExpiryOn(db, c)) return false;
+  const at = [c.esign?.signedAt, c.esign?.requestedAt].filter(Boolean).sort().pop() || c.createdAt;
+  return tooOld(at);
+};
+const LINK_EXPIRED_MSG = `링크 사용 기간(${CUSTOMER_LINK_DAYS}일)이 지났습니다. 업체에 새 링크를 요청해 주세요.`;
 
 const signUrlOf = (token) => `${publicBaseUrl().replace(/\/+$/, '')}/sign/${token}`;
 
@@ -1437,6 +1507,7 @@ function bundleByToken(db, token) {
   let list = byToken(t);
   if (!list.length && t) {
     const c = db.contracts.find((x) => live(x) && ((x.esign?.pastTokens || []).includes(t) || x.customerToken === t));
+    if (c && !(c.esign?.pastTokens || []).includes(t) && customerTokenExpired(db, c)) throw new ApiError(LINK_EXPIRED_MSG, 'LINK_EXPIRED');
     if (c) list = c.esign?.token ? byToken(c.esign.token) : [c];
   }
   if (!list.length) throw new ApiError('유효하지 않거나 만료된 서명 링크입니다.', 'NOT_FOUND');
@@ -1472,11 +1543,13 @@ export const notifications = {
     //   /e/?q= 와 /업체/c/?q= 는 서명 링크 값·고객확인페이지 값 어느 쪽이든 열림 (bundleByToken, customerApp.linkLogin)
     if (names.includes('ecode')) {
       const given = String(vars.ecode || '').trim();
-      const mine = [contract.customerToken, contract.esign?.token, ...(contract.esign?.pastTokens || [])].filter(Boolean);
+      // 기간이 지난 고객 링크 값은 쓰지 않음 (기능 customerLinkExpiry — 새 값으로 바꿔 보냄)
+      const liveCustomer = contract.customerToken && !customerTokenExpired(db, contract) ? contract.customerToken : '';
+      const mine = [liveCustomer, contract.esign?.token, ...(contract.esign?.pastTokens || [])].filter(Boolean);
       if (!given || !mine.includes(given)) {
         if (templateKey === '서명요청' && contract.esign?.token) vars.ecode = contract.esign.token;
         else {
-          if (!contract.customerToken) contract.customerToken = newToken();
+          ensureCustomerToken(db, contract);
           vars.ecode = contract.customerToken;
         }
       }
@@ -1609,9 +1682,15 @@ const ownedBy = (c, cust) =>
   nameKey(c.customerName) === nameKey(cust.name) &&
   [c.customerPhone, c.customerPhone2].some((p) => p && digitsOnly(p) === cust.phone);
 
+// 기능 customerScheduleText: 고객에게는 조명 시공일만 글자로 (목공·도배 등은 날짜가 자주 바뀌어 알리지 않음, 달력 숨김)
+const isLightingContract = (c) => /조명/.test(c.category || '');
+
 function customerContractView(db, c) {
   const a = calcAmounts(c);
   const waiting = c.esign?.status === ESIGN_STATUS.WAITING || c.esign?.status === ESIGN_STATUS.SIGNED;
+  const company = db.companies.find((x) => x.id === c.companyId);
+  const textOnly = hasFeature(company, 'customerScheduleText');
+  const showSchedule = !textOnly || isLightingContract(c);
   return {
     id: c.id,
     no: numberOf(db, c),
@@ -1625,13 +1704,20 @@ function customerContractView(db, c) {
     lineItems: (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty, detail: l.detail || '' })),
     items: c.items || '',
     customerNote: c.customerNote || '',
-    schedules: c.schedules.map((s) => ({
-      date: s.date || '',
-      time: s.time || '',
-      ampm: s.ampm || '',
-      assigneeName: assigneeOf(db, s).assigneeName.replace(/^\[팀\]\s*/, ''),
-      done: s.mobileStatus === '시공완료' || c.status === '시공완료',
-    })),
+    schedules: showSchedule
+      ? c.schedules
+          .filter((s) => !textOnly || s.date)
+          .map((s) => ({
+            date: s.date || '',
+            time: s.time || '',
+            ampm: s.ampm || '',
+            assigneeName: textOnly ? '' : assigneeOf(db, s).assigneeName.replace(/^\[팀\]\s*/, ''),
+            done: s.mobileStatus === '시공완료' || c.status === '시공완료',
+          }))
+      : [],
+    scheduleText: textOnly, // 화면: '조명 시공일' 글자로만 · 날짜 없으면 '확정되면 안내'
+    scheduleHidden: !showSchedule, // 조명이 아닌 시공: 날짜 대신 '담당자가 따로 안내'
+    tax: hasFeature(company, 'taxRequest') ? { on: true, request: taxRequestView(c) } : null, // 현금영수증·세금계산서 요청
     amounts: { total: a.total, discount: a.discount + a.voucher, actual: a.actual - a.canceled, deposit: a.byKind['계약금'] || 0, paid: a.paid - a.refund, balance: a.balance },
     esign: { status: c.esign?.status || ESIGN_STATUS.NONE, token: waiting ? c.esign.token : null, signedAt: c.esign?.signedAt || null },
     drawingCount: customerSeesDrawings(db, c) ? customerDrawingList(db, c).length : 0, // 고객 도면 보기 (기능 drawings + customerDrawings, 확정된 것만)
@@ -1685,6 +1771,8 @@ export const customerApp = {
     const company = db.companies.find((x) => x.code && x.code === String(companyCode || '').toLowerCase());
     if (!company || !company.active) throw new ApiError('존재하지 않는 업체 주소입니다.');
     requireFeature(db, company.id, 'customer');
+    // 기능 customerLinkOnly: 이름·전화번호만 알면 누구나 들어오는 길을 막고, 계약마다 따로 보낸 링크(난수)로만
+    if (hasFeature(company, 'customerLinkOnly')) throw new ApiError('알림톡·문자로 받은 링크로만 들어올 수 있습니다. 링크가 없거나 기간이 지났으면 업체에 요청해 주세요.', 'LINK_ONLY');
     if (!nameKey(name) || digitsOnly(phone).length < 10) throw new ApiError('이름과 휴대폰번호를 입력해 주세요.');
     const cust = { companyId: company.id, name: nameKey(name), phone: digitsOnly(phone) };
     if (!db.contracts.some((c) => ownedBy(c, cust))) throw new ApiError('이름과 휴대폰번호가 일치하는 계약이 없습니다.');
@@ -1697,12 +1785,13 @@ export const customerApp = {
     const db = await loadDb();
     // 고객확인페이지 값, 또는 서명 링크 값(지금·예전)으로도 들어올 수 있게 (알림톡 #{ecode} 가 어느 값이든 열림)
     const t = String(token || '');
-    const c = t
-      ? db.contracts.find((x) => !x.deletedAt && x.customerToken === t) ||
-        db.contracts.find((x) => !x.deletedAt && (x.esign?.token === t || (x.esign?.pastTokens || []).includes(t)))
-      : null;
-    if (!c) throw new ApiError('유효하지 않은 링크입니다. 이름과 휴대폰번호로 로그인해 주세요.', 'NOT_FOUND');
-    const company = db.companies.find((x) => x.id === c.companyId);
+    const byCustomer = t ? db.contracts.find((x) => !x.deletedAt && x.customerToken === t) : null;
+    const c = byCustomer || (t ? db.contracts.find((x) => !x.deletedAt && (x.esign?.token === t || (x.esign?.pastTokens || []).includes(t))) : null);
+    const company0 = c && db.companies.find((x) => x.id === c.companyId);
+    if (!c) throw new ApiError(hasFeature(company0, 'customerLinkOnly') ? '유효하지 않은 링크입니다. 업체에 새 링크를 요청해 주세요.' : '유효하지 않은 링크입니다. 이름과 휴대폰번호로 로그인해 주세요.', 'NOT_FOUND');
+    // 기능 customerLinkExpiry: 30일 지난 링크는 열리지 않음
+    if (byCustomer ? customerTokenExpired(db, c) : esignLinkExpired(db, c)) throw new ApiError(LINK_EXPIRED_MSG, 'LINK_EXPIRED');
+    const company = company0;
     if (!company || !company.active) throw new ApiError('사용이 정지된 업체입니다.');
     requireFeature(db, company.id, 'customer');
     await startCustomerSession(company, c.customerName, c.customerPhone);
@@ -1719,7 +1808,7 @@ export const customerApp = {
       .map((c) => customerContractView(db, c));
     // 상담 버튼(기능 customerHelp): 고객센터 전화 · 카카오톡 상담 주소 · 상담 시간
     const help = hasFeature(company, 'customerHelp') ? { csPhone: company?.csPhone || '', kakaoUrl: company?.kakaoUrl || '', csHours: company?.csHours || '' } : null;
-    return { company: { name: company?.name || '', code: company?.code || '', help }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
+    return { company: { name: company?.name || '', code: company?.code || '', help, scheduleText: hasFeature(company, 'customerScheduleText') }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
   },
 
   // 시공 도면 (읽기 전용) + 상품 줄별 제품 설명(이름·수량·내용·사양·사진) — 아이콘을 누르면 그 제품 카드
@@ -1767,6 +1856,36 @@ export const customerApp = {
       .map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ note, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
     const lines = (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty }));
     return { contract: it.contract, drawings, lines, statement, files: it.fileIds.length ? await contractFileList(c, it.fileIds) : [] };
+  },
+
+  // 현금영수증 · 세금계산서 요청 (기능 taxRequest) — photo: 사업자등록증 사진(data URL, 세금계산서는 처음 요청 때 꼭)
+  //   발급 완료된 뒤에는 바꿀 수 없음 (업체에 문의)
+  async requestTax(id, input = {}) {
+    const db = await loadDb();
+    const cust = await customerSession(db);
+    const c = db.contracts.find((x) => x.id === Number(id) && ownedBy(x, cust) && !x.deletedAt);
+    if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
+    requireFeature(db, cust.companyId, 'taxRequest');
+    if (taxStateOf(c) === '완료') throw new ApiError('이미 발급이 끝난 요청입니다. 바꿀 내용이 있으면 업체에 문의해 주세요.');
+    const v = cleanTaxInput(input);
+    const photo = input.photo ? String(input.photo) : '';
+    if (photo) checkReceiptImage(photo);
+    db.paymentReceipts = db.paymentReceipts || [];
+    const had = db.paymentReceipts.filter((r) => r.contractId === c.id && r.kind === BIZ_CERT_KIND).length;
+    if (v.kind === '세금계산서' && !photo && !had) throw new ApiError('사업자등록증 사진을 올려 주세요.');
+    if (photo) {
+      db.paymentReceipts = db.paymentReceipts.filter((r) => !(r.contractId === c.id && r.kind === BIZ_CERT_KIND)); // 한 장만 (새로 올리면 바꿈)
+      db.paymentReceipts.push({ id: nextId(db, 'paymentReceipts'), companyId: c.companyId, contractId: c.id, paymentId: null, kind: BIZ_CERT_KIND, image: photo, createdAt: nowIso() });
+    }
+    const prev = c.taxRequest;
+    if (prev && prev.kind !== v.kind && c[taxField(prev.kind)] === '발행요청') c[taxField(prev.kind)] = ''; // 종류를 바꿨으면 예전 요청 칸은 비움
+    const field = taxField(v.kind);
+    const before = c[field] || '';
+    c[field] = '발행요청';
+    c.taxRequest = { ...v, photoCount: photo || had ? 1 : 0, requestedAt: nowIso(), doneAt: '', doneByName: '' };
+    addHistory(c, { id: null, name: `고객 ${c.customerName || ''}`.trim(), role: 'customer' }, `고객 ${v.kind} 요청`, [{ label: v.kind, from: before, to: '발행요청' }]);
+    saveDb(db);
+    return customerContractView(db, c);
   },
 
   async logout() {

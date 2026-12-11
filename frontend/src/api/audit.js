@@ -181,7 +181,7 @@ const FIELDS = {
 };
 
 // 기록하지 않는 항목 (자동으로 바뀌는 값)
-const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'version', 'customerId']);
+const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'customerTokenAt', 'version', 'customerId']);
 // 값은 숨기고 '변경'만 — 비밀번호·서명 등, 그리고 고객 개인정보(연락처·주소)·자유 메모는 기록에 다시 남기지 않음
 const HIDE_VALUE = new Set([
   'passwordHash',

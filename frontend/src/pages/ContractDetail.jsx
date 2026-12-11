@@ -24,6 +24,7 @@ import LineItems from '../components/LineItems.jsx';
 import MapLink from '../components/MapLink.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
 import { compressImage } from '../utils/image.js';
+import { CustomerLinkBox, TaxRequestLine } from '../components/CustomerLinkBox.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
 const TABS = ['계약정보', '계약자', '시공관리', '상담내역'];
@@ -258,6 +259,22 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                     🔗 {l.title}
                   </a>
                 ))}
+              </td>
+            </tr>
+          )}
+          {currentHasFeature('taxRequest') && selected.taxRequest && (
+            <tr>
+              <th>고객 요청</th>
+              <td colSpan={5}>
+                <TaxRequestLine contract={selected} canEdit={canDo('contract.edit') && !selected.deletedAt} onChanged={load} onError={handleError} />
+              </td>
+            </tr>
+          )}
+          {currentHasFeature('customer') && !selected.deletedAt && (
+            <tr>
+              <th>고객 링크</th>
+              <td colSpan={5}>
+                <CustomerLinkBox key={selected.id} contractId={selected.id} canRenew={canDo('contract.edit')} onError={handleError} />
               </td>
             </tr>
           )}
