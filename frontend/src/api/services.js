@@ -47,6 +47,7 @@ export { ApiError } from './core.js';
 export { contracts, esign, notifications, reports, imports, customerApp } from './contracts.js';
 export { companyFiles } from './files.js';
 export { photoArchive } from './photoArchive.js';
+export { backup } from './backup.js';
 export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from './schedule.js';
 
 // ============================================================

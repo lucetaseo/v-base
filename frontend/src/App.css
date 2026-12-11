@@ -6889,3 +6889,18 @@ a.import-no:hover {
   margin: 4px 0 8px;
   font-size: 13px;
 }
+
+/* 설정: 전체 자료 내려받기 */
+.backup-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.backup-count {
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  background: #fafafa;
+  font-size: 13px;
+}

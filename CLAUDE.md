@@ -19,6 +19,7 @@
 - `schedule.js` 일정·휴무·박람회 `fairs`·기사모바일 `engineerApp` / `core.js` 세션·권한·`requireFeature` / `views.js` 화면용 계약 모양·변경이력
 - `drawings.js` 시공 도면(층별 도면·조명 아이콘, 고객 보기 `customerApp.drawings`) / 도면 파일 읽기 `utils/planFile.js`(그림·PDF·PPT)
 - `customerDocs.js` 고객 공개 문서(계약별 고를 문서·올린 파일, 고객 내려받기 `customerApp.documents`)
+- `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)
 - `files.js` 회사 자료 백업 `companyFiles`(파일은 Supabase Storage, 목록은 업체 정보 `files`)
 - `audit.js` 수정로그 문구·되돌리기 자료 / `numbering.js` 계약번호(계약일 순) / `seed.js` 데모 자료·`migrate()` / `sessionSlots.js` 탭별 로그인 칸
 - `constants.js`(src 바로 아래) 브랜드·시공 구분·`FEATURES` 기능 스위치
