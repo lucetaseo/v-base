@@ -3462,6 +3462,43 @@ test('도면 편집 고급 (drawingPro): 기본 꺼짐, 켜면 세부(되돌리�
   }
 });
 
+test('도면 업데이트 (drawingUx): 기본 꺼짐, 켜면 세부 6개 켜짐 · 잠금(lock)은 켠 것만 저장되고 기존 도면 확정은 그대로', async () => {
+  const subs = ['drawingUxLayout', 'drawingUxPlace', 'drawingUxView', 'drawingUxSafe', 'drawingUxHelp', 'drawingUxMobile'];
+  assert.equal(hasFeature({ features: {} }, 'drawingUx'), false, '기본 꺼짐');
+  for (const k of subs) assert.equal(hasFeature({ features: { [k]: true } }, k), false, `${k}: 큰 기능 꺼지면 꺼짐`);
+  for (const k of subs) assert.equal(hasFeature({ features: { drawingUx: true } }, k), true, `${k}: 큰 기능만 켜면 켜짐`);
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const img = 'data:image/png;base64,' + Buffer.from('ux-plan').toString('base64');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingConfirm: true, drawingUx: true } });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '도면새화면', customerPhone: '010-7373-1111' });
+    const icons = [{ id: 'a', type: 'downlight', x: 10, y: 10, line: null, note: '' }];
+    const d = (await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 10, h: 10, icons, shapes: [] })).drawing;
+    assert.equal('lock' in d.icons[0], false, '잠금 안 한 것은 lock 칸 없음');
+    await admin.ok('contracts', 'confirmDrawing', c.id, d.id, true);
+    // 같은 내용 다시 저장(자동 저장) → 확정 그대로
+    const again = (await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: d.id, icons, shapes: [] })).drawing;
+    assert.ok(again.confirmedAt, '내용이 같으면 확정 유지');
+    // 잠그면 저장되고 (내용이 바뀌었으니 확정은 풀림)
+    const locked = (await admin.ok('contracts', 'saveDrawing', c.id, {
+      drawingId: d.id,
+      icons: [{ ...icons[0], lock: true }],
+      shapes: [{ id: 's', kind: 'rect', x: 1, y: 1, x2: 5, y2: 5, color: '#ef4444', size: 2, lock: true }],
+    })).drawing;
+    assert.equal(locked.icons[0].lock, true);
+    assert.equal(locked.shapes[0].lock, true);
+    assert.equal(locked.confirmedAt, null);
+    const unlocked = (await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: d.id, icons: [{ ...icons[0], lock: false }], shapes: [] })).drawing;
+    assert.equal('lock' in unlocked.icons[0], false, '잠금 풀면 lock 칸 지움');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('바로가기 링크 (quickLinks): 설정 권한으로 저장·정리, 내 정보(me)에 실림, 기사는 기사용만, 기능 끄면 빈 목록 / 세대 링크 30개까지', async () => {
   const admin = client();
   await admin.ok('auth', 'login', 'admin', 'admin1234');

@@ -7784,3 +7784,102 @@ a.import-no:hover {
 .dwg-box.array { border-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
 .dwg-multi { background: #eef6ff; border-color: #bfdbfe; flex-wrap: wrap; }
 .dwg-stage { touch-action: pan-x pan-y; }
+
+/* 도면 업데이트 (기능 drawingUx) — 새 편집 화면 */
+.dwg-tabs-right { margin-left: auto; display: inline-flex; gap: 4px; }
+.dwg-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dwg-zoom-row { margin-bottom: 6px; }
+.dwg-stage-wrap { position: relative; }
+.dwg-ux-actions { margin-bottom: 6px; }
+.dwg-ux { display: grid; grid-template-columns: 52px minmax(0, 1fr) 290px; gap: 8px; align-items: start; }
+.dwg-rail { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; border: 1px solid #dce1e8; border-radius: 8px; background: #fff; }
+.dwg-rail .dwg-tool { justify-content: center; min-height: 34px; padding: 4px; font-size: 15px; }
+.dwg-rail .dwg-tool:disabled { opacity: 0.35; cursor: default; }
+.dwg-rail .dwg-rail-zoom { font-size: 11px; }
+.dwg-rail-sep { height: 1px; margin: 2px 0; background: #e5e7eb; }
+.dwg-ux-center { min-width: 0; }
+.dwg-side { display: flex; flex-direction: column; gap: 8px; max-height: calc(75vh + 60px); overflow: auto; }
+.dwg-side section { padding: 8px; border: 1px solid #dce1e8; border-radius: 8px; background: #fff; }
+.dwg-side h4 { margin: 0 0 6px; font-size: 13px; color: #334155; }
+.dwg-side .dwg-selected { margin-top: 0; flex-direction: row; }
+.dwg-side .dwg-selected .input-text { max-width: 100%; }
+.dwg-side-sel { border-color: #93c5fd !important; }
+.dwg-side .dwg-legend { margin-top: 0; }
+.dwg-side .dwg-array { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; }
+.dwg-full { position: fixed; inset: 0; z-index: 9000; overflow: auto; padding: 10px 12px; background: #f8fafc; }
+.dwg-full .dwg-stage { max-height: calc(100vh - 150px); }
+.dwg-full .dwg-side { max-height: calc(100vh - 110px); }
+.dwg-auto { font-size: 12px; color: #15803d; }
+.dwg-auto.bad { color: #b91c1c; font-weight: 700; }
+
+/* 놓을 것 고르기 */
+.dwg-picker { display: flex; flex-direction: column; gap: 6px; }
+.dwg-picker-q { width: 100%; box-sizing: border-box; }
+.dwg-picker-tabs { display: flex; gap: 4px; }
+.dwg-picker-tabs button { flex: 1; padding: 4px 6px; border: 1px solid #dce1e8; border-radius: 6px; background: #f8fafc; font-size: 12px; cursor: pointer; }
+.dwg-picker-tabs button.on { border-color: #1a6fe0; background: #eff6ff; font-weight: 700; }
+.dwg-picker-list { display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow: auto; }
+.dwg-toolbar .dwg-picker-list { flex-direction: row; flex-wrap: wrap; max-height: 150px; }
+.dwg-picker-item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid #e5e7eb; border-radius: 6px; background: #fff; font-size: 12px; text-align: left; cursor: grab; }
+.dwg-picker-item:hover { background: #f1f5f9; }
+.dwg-picker-item.on { border-color: #1a6fe0; background: #eff6ff; font-weight: 700; }
+.dwg-picker-item.ok .dwg-count { color: #15803d; }
+.dwg-picker-item.over .dwg-count { color: #b91c1c; }
+.dwg-picker-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dwg-picker-item .dwg-icon { min-width: 22px; height: 22px; line-height: 18px; font-size: 9px; }
+
+/* 누르는 범위 넓게 · 미리 보기 · 잠금 · 말풍선 */
+.dwg-bighit .dwg-icon::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
+.dwg-icon.dwg-ghost { opacity: 0.45; pointer-events: none; outline: 2px dashed #1a6fe0; outline-offset: 2px; }
+.dwg-icon.locked { cursor: not-allowed; box-shadow: 0 0 0 2px #64748b, 0 1px 4px rgba(0, 0, 0, 0.35); }
+.dwg-icon.locked::before { content: '🔒'; position: absolute; top: -10px; right: -10px; font-size: 10px; line-height: 1; }
+.dwg-shape.locked { cursor: not-allowed; }
+.dwg-tip { position: absolute; z-index: 5; transform: translate(-50%, calc(-100% - 20px)); min-width: 110px; max-width: 220px; padding: 6px 8px; border-radius: 6px; background: #111827; color: #fff; font-size: 12px; pointer-events: none; white-space: normal; }
+.dwg-tip.below { transform: translate(-50%, 20px); }
+.dwg-tip .sub-text { color: #cbd5e1; }
+.dwg-lock { display: inline-flex; align-items: center; gap: 3px; }
+
+/* 전체 지도 · 수량 칸 */
+.dwg-minimap { position: absolute; right: 10px; bottom: 10px; z-index: 6; width: 150px; border: 2px solid #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); background: #fff; cursor: pointer; touch-action: none; }
+.dwg-minimap img { display: block; width: 100%; height: auto; opacity: 0.85; pointer-events: none; }
+.dwg-minimap-vp { position: absolute; border: 2px solid #ef4444; background: rgba(239, 68, 68, 0.12); pointer-events: none; }
+.dwg-countbar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid #dce1e8; border-radius: 6px; background: #fff; font-size: 12px; }
+.dwg-countbar span { color: #64748b; }
+.dwg-countbar .ok { color: #15803d; font-weight: 700; }
+.dwg-countbar .over { color: #b91c1c; font-weight: 700; }
+.dwg-countbar .part { color: #b45309; }
+
+/* 단축키 카드 · 빈 도면 안내 */
+.dwg-help { width: min(520px, 92vw); max-height: 85vh; overflow: auto; padding: 16px 18px; border-radius: 10px; background: #fff; }
+.dwg-help h3 { margin: 0 0 10px; }
+.dwg-help-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dwg-help-table th, .dwg-help-table td { padding: 6px 8px; border-bottom: 1px solid #eef2f7; text-align: left; vertical-align: top; }
+.dwg-help-table th { width: 42%; color: #1e3a8a; white-space: nowrap; }
+.dwg-guide-card { margin: 8px 0; padding: 10px 12px; border: 1px dashed #93c5fd; border-radius: 8px; background: #f8fbff; }
+.dwg-guide-card ol { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 6px; padding: 0; list-style: none; }
+.dwg-guide-card li { display: flex; flex-direction: column; gap: 2px; color: #94a3b8; }
+.dwg-guide-card li.now { color: #1d4ed8; }
+.dwg-guide-card li.done { color: #15803d; }
+.dwg-guide-upload { display: inline-block; cursor: pointer; }
+
+/* 지운 뒤 되돌리기 알림 */
+.dwg-toast { position: fixed; left: 50%; bottom: 84px; z-index: 9500; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 8px; background: #111827; color: #fff; font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+.dwg-toast button { border: 0; background: none; color: #93c5fd; font-weight: 700; cursor: pointer; }
+.dwg-toast button.x { color: #cbd5e1; }
+
+/* 휴대폰 아래 버튼 줄 */
+.dwg-mbar { display: none; }
+@media (max-width: 820px) {
+  .dwg-ux { grid-template-columns: minmax(0, 1fr); }
+  .dwg-rail { position: static; flex-direction: row; flex-wrap: wrap; }
+  .dwg-rail-sep { width: 1px; height: auto; margin: 0 2px; }
+  .dwg-side { max-height: none; }
+  .dwg-minimap { width: 96px; }
+  .dwg-has-mbar { padding-bottom: 64px; }
+  .dwg-mbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9100; display: flex; justify-content: space-around; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid #dce1e8; background: #fff; box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08); }
+  .dwg-mbar button { display: flex; flex-direction: column; align-items: center; min-width: 54px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; font-size: 20px; }
+  .dwg-mbar button span { font-size: 11px; color: #475569; }
+  .dwg-mbar button.on { background: #eff6ff; }
+  .dwg-mbar button:disabled { opacity: 0.35; }
+  .dwg-bighit .dwg-icon::after { inset: -14px; }
+}

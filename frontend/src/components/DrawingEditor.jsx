@@ -3,6 +3,7 @@ import { compressImage } from '../utils/image.js';
 import { PLAN_ACCEPT, planPages } from '../utils/planFile.js';
 import { products as productsApi } from '../api/index.js';
 import { currentHasFeature } from '../constants.js';
+import { DRAG_MIME, HelpCard, ItemPicker, Minimap, StartGuide } from './DrawingUx.jsx';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
 //   공간별 도면(거실·안방·베란다 …) 위에 조명 아이콘을 놓고(누르기) · 옮기고(끌기) · 지우기, 확대·축소, 범례, 계약 상품 줄과 연결
@@ -52,16 +53,18 @@ const nextSpaceNames = (used, n) => {
 };
 const isShapeTool = (t) => typeof t === 'string' && t.startsWith('shape:');
 
-export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style }) {
+export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave }) {
   const ic = ICONS[type] || ICONS.etc;
   return (
     <button
       type="button"
-      className={`dwg-icon ${ic.wide ? 'wide' : ''} ${selected ? 'selected' : ''}`}
+      className={`dwg-icon ${ic.wide ? 'wide' : ''} ${selected ? 'selected' : ''} ${className}`}
       style={{ background: ic.color, ...style }}
-      title={title || ic.label}
+      title={title === false ? undefined : title || ic.label}
       onPointerDown={onPointerDown}
       onClick={onClick}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
     >
       {ic.short}
     </button>
@@ -133,6 +136,21 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const proSnap = canEdit && currentHasFeature('drawingSnap');
   const proTouch = currentHasFeature('drawingTouch');
   const [multi, setMulti] = useState([]); // 여러 개 선택 (아이콘·도형 id)
+  // 도면 업데이트 (기능 drawingUx 의 세부 기능 — 새 편집 화면)
+  const uxLayout = canEdit && currentHasFeature('drawingUxLayout'); // 왼쪽 도구 막대 · 오른쪽 속성 칸 · 크게 보기
+  const uxPlace = canEdit && currentHasFeature('drawingUxPlace'); // 제품 검색 · 최근 · 끌어다 놓기 · 미리 보기
+  const uxView = currentHasFeature('drawingUxView'); // 전체 지도 · 화면 맞춤 · 말풍선 · 수량 칸
+  const uxSafe = canEdit && currentHasFeature('drawingUxSafe'); // 자동 저장 · 나가기 확인 · 잠금 · 지운 뒤 되돌리기
+  const uxHelp = canEdit && currentHasFeature('drawingUxHelp'); // 단축키 카드 · 빈 도면 안내
+  const uxMobile = canEdit && currentHasFeature('drawingUxMobile'); // 아래 버튼 줄 · 길게 눌러 여러 개 선택
+  const [full, setFull] = useState(false); // 크게 보기 (화면 가득)
+  const [help, setHelp] = useState(false);
+  const [recent, setRecent] = useState([]); // 최근 놓은 것 [{ type, line }]
+  const [ghost, setGhost] = useState(null); // 놓을 자리 미리 보기 { x, y }
+  const [tip, setTip] = useState(null); // 아이콘 말풍선 (아이콘 id)
+  const [auto, setAuto] = useState(''); // 자동 저장 상태 글자
+  const [toast, setToast] = useState(null); // 지운 뒤 되돌리기 { text, icons, shapes }
+  const isLocked = (it) => uxSafe && !!it?.lock;
   const [grid, setGrid] = useState(false); // 격자 보기·맞춤
   const [arr, setArr] = useState({ cols: 1, rows: 1 }); // 한 번에 놓기 가로×세로
   const [box, setBox] = useState(null); // 끌고 있는 상자 { x1, y1, x2, y2, mode: select|array }
@@ -442,7 +460,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const picked = () => (multi.length ? multi : sel ? [sel] : []);
   // 고른 것들을 각각 옮김 (fn: 항목 → {dx, dy})
   const shiftItems = (ids, fn, key) => {
-    const set = new Set(ids);
+    const set = new Set(ids.filter((id) => !isLocked(icons.find((x) => x.id === id) || shapes.find((x) => x.id === id))));
     remember(key);
     setIcons(icons.map((ic) => (set.has(ic.id) ? (({ dx, dy }) => moveBy(ic, dx, dy))(fn(ic)) : ic)));
     setShapes(shapes.map((sh) => (set.has(sh.id) ? (({ dx, dy }) => moveBy(sh, dx, dy))(fn(sh)) : sh)));
@@ -488,13 +506,78 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setSel(ids.length === 1 ? ids[0] : null);
   };
   const removeMany = (ids) => {
-    const set = new Set(ids);
+    const locked = [...icons, ...shapes].filter((it) => ids.includes(it.id) && isLocked(it)).length;
+    const set = new Set(ids.filter((id) => !isLocked(icons.find((x) => x.id === id) || shapes.find((x) => x.id === id))));
+    if (!set.size) return locked && window.alert('🔒 잠근 것은 지울 수 없습니다. 속성 칸에서 잠금을 풀어 주세요.');
+    keepForToast(`${set.size}개 지움${locked ? ` (잠근 ${locked}개는 그대로)` : ''}`);
     remember();
     setIcons(icons.filter((ic) => !set.has(ic.id)));
     setShapes(shapes.filter((sh) => !set.has(sh.id)));
     setDirty(true);
     setMulti([]);
     setSel(null);
+  };
+  // 지운 뒤 되돌리기 알림 (기능 drawingUxSafe)
+  const toastTimer = useRef(null);
+  const keepForToast = (text) => {
+    if (!uxSafe) return;
+    clearTimeout(toastTimer.current);
+    setToast({ text, icons, shapes });
+    toastTimer.current = setTimeout(() => setToast(null), 7000);
+  };
+  const undoToast = () => {
+    if (!toast) return;
+    remember();
+    setIcons(toast.icons);
+    setShapes(toast.shapes);
+    setDirty(true);
+    setToast(null);
+  };
+  // 최근 놓은 것 (기능 drawingUxPlace)
+  const addRecent = (type, line) => setRecent((r) => [{ type, line }, ...r.filter((x) => !(x.type === type && x.line === line))].slice(0, 8));
+  const pickItem = (type, line) => {
+    setTool(type);
+    setToolLine(line === null || line === undefined ? '' : String(line));
+  };
+  // 목록에서 끌어다 놓기
+  const onDragOver = (e) => {
+    if (!canEdit || !uxPlace || !e.dataTransfer.types.includes(DRAG_MIME)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    setGhost(toGrid(posOf(e)));
+  };
+  const onDrop = (e) => {
+    const raw = canEdit && uxPlace ? e.dataTransfer.getData(DRAG_MIME) : '';
+    setGhost(null);
+    if (!raw) return;
+    e.preventDefault();
+    let it;
+    try {
+      it = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!ICONS[it.type]) return;
+    const line = Number.isInteger(it.line) && lines[it.line] ? it.line : null;
+    const ic = { id: newId(), type: it.type, ...magnet(toGrid(posOf(e)), new Set()).p, line, note: '' };
+    change([...icons, ic]);
+    addRecent(it.type, line);
+    setSel(ic.id);
+    setMulti([]);
+  };
+  // 길게 누르기 → 여러 개 고르기에 넣기·빼기 (기능 drawingUxMobile, 손가락)
+  const press = useRef(null);
+  const startPress = (e, id) => {
+    clearTimeout(press.current);
+    if (!uxMobile || e.pointerType !== 'touch') return;
+    press.current = setTimeout(() => {
+      const d = drag.current;
+      if (d && d.moved) return;
+      if (d?.remembered && hist.current.past.length) hist.current.past.pop();
+      drag.current = { moved: true }; // 이번 누르기는 옮기기 아님
+      navigator.vibrate?.(30);
+      toggleMulti(id);
+    }, 550);
   };
   const toggleMulti = (id) => {
     const base = multi.length ? multi : sel ? [sel] : [];
@@ -518,6 +601,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (isShapeTool(tool)) return; // 도형은 끌어서 그림 (onBoardDown)
     const ic = { id: newId(), type: tool, ...magnet(toGrid(posOf(e)), new Set()).p, line: toolLine === '' ? null : Number(toolLine), note: '' };
     change([...icons, ic]);
+    addRecent(ic.type, ic.line);
     setSel(ic.id);
     setMulti([]);
   };
@@ -552,7 +636,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     const set = new Set(multi);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     remember();
-    drag.current = { group: true, start: posOf(e), orig: { icons: icons.filter((x) => set.has(x.id)), shapes: shapes.filter((x) => set.has(x.id)) }, moved: false, remembered: true };
+    drag.current = { group: true, start: posOf(e), orig: { icons: icons.filter((x) => set.has(x.id) && !isLocked(x)), shapes: shapes.filter((x) => set.has(x.id) && !isLocked(x)) }, moved: false, remembered: true };
   };
   const onIconDown = (e, ic) => {
     e.stopPropagation();
@@ -561,6 +645,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setSel(ic.id);
     setMulti([]);
     if (!canEdit) return;
+    startPress(e, ic.id);
+    if (isLocked(ic)) return; // 잠금: 고르기만
     e.currentTarget.setPointerCapture?.(e.pointerId);
     remember();
     drag.current = { id: ic.id, moved: false, remembered: true };
@@ -573,14 +659,21 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setSel(sh.id);
     setMulti([]);
     if (!canEdit) return;
+    startPress(e, sh.id);
+    if (isLocked(sh)) return; // 잠금: 고르기만
     e.currentTarget.setPointerCapture?.(e.pointerId);
     remember();
     drag.current = { shape: sh.id, handle, start: posOf(e), orig: sh, moved: false, remembered: true };
   };
   const onMove = (e) => {
     const d = drag.current;
-    if (!d) return;
+    if (!d) {
+      // 놓을 자리 미리 보기 (기능 drawingUxPlace — 마우스)
+      if (uxPlace && tool && !isShapeTool(tool) && e.pointerType !== 'touch') setGhost(magnet(toGrid(posOf(e)), new Set()).p);
+      return;
+    }
     let { x, y } = posOf(e);
+    if (!d.moved) clearTimeout(press.current);
     d.moved = true;
     if (d.box) return setBox((b) => (b ? { ...b, x2: x, y2: y } : b));
     if (d.group) {
@@ -643,10 +736,12 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       for (let c0 = 0; c0 < cols; c0++)
         add.push({ id: newId(), type: tool, x: clamp100(sx + (cols > 1 ? (w * c0) / (cols - 1) : w / 2)), y: clamp100(sy + (rows > 1 ? (h * r0) / (rows - 1) : h / 2)), line, note: '' });
     change([...icons, ...add].slice(0, 400));
+    addRecent(tool, line);
     setMulti(add.map((x) => x.id));
     setSel(null);
   };
   const onUp = () => {
+    clearTimeout(press.current);
     const d = drag.current;
     setGuides(null);
     if (d?.box) finishBox(d);
@@ -676,6 +771,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   };
   const removeSelected = () => {
     if (!sel) return;
+    if (isLocked(selected || selShape)) return window.alert('🔒 잠근 것은 지울 수 없습니다. 아래에서 잠금을 풀어 주세요.');
+    keepForToast(selShape ? `${SHAPES[selShape.kind]?.label || '도형'} 지움` : `${ICONS[selected?.type]?.label || '아이콘'} 지움`);
     if (selShape) changeShapes(shapes.filter((sh) => sh.id !== sel));
     else change(icons.filter((ic) => ic.id !== sel));
     setSel(null);
@@ -716,6 +813,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         const dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0;
         return shiftItems(picked(), () => ({ dx, dy }), 'nudge');
       }
+      if (e.key === 'Escape' && help) return setHelp(false);
+      if (e.key === 'Escape' && full && !multi.length && !sel) return setFull(false);
       if (e.key === 'Escape' && (multi.length || sel)) {
         setMulti([]);
         return setSel(null);
@@ -773,6 +872,75 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (fit > 0 && fit < 1) setZoom(Math.max(0.3, Math.floor(fit * 100) / 100));
   }, [activeId, width]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 자동 저장 (기능 drawingUxSafe): 손을 뗀 뒤 2.5초 — 확정된 도면은 확정이 풀리므로 자동 저장 안 함
+  const nowRef = useRef({});
+  nowRef.current = { icons, shapes };
+  useEffect(() => {
+    if (!uxSafe || deferred || !active) return undefined;
+    if (!dirty) return undefined;
+    if (confirmable && active.confirmedAt) {
+      setAuto('확정 도면 — 고친 내용은 [💾 도면 저장]으로');
+      return undefined;
+    }
+    setAuto('✎ 고치는 중…');
+    const id = active.id;
+    const snap = { icons, shapes };
+    const t = setTimeout(async () => {
+      setAuto('자동 저장 중…');
+      try {
+        const r = await api.save({ drawingId: id, icons: snap.icons, shapes: snap.shapes });
+        setList((l) => {
+          const next = (l || []).map((d) => (d.id === id ? { ...d, ...(r?.drawing || {}), image: d.image, icons: snap.icons, shapes: snap.shapes } : d));
+          onListChange?.(next);
+          return next;
+        });
+        if (nowRef.current.icons === snap.icons && nowRef.current.shapes === snap.shapes) setDirty(false);
+        setAuto(`✔ 자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`);
+      } catch {
+        setAuto('⚠ 자동 저장 실패 — [💾 도면 저장]을 눌러 주세요');
+      }
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [icons, shapes, dirty, uxSafe, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setAuto(''), [activeId]);
+  // 나가기 전 확인 (창 닫기·새로 고침)
+  useEffect(() => {
+    if (!uxSafe || deferred || !dirty) return undefined;
+    const h = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [uxSafe, deferred, dirty]);
+  // 크게 보기: 뒤 화면 스크롤 막기
+  useEffect(() => {
+    if (!full) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [full]);
+  useEffect(() => setGhost(null), [tool, activeId]);
+  // 휴대폰 아래 버튼 줄은 도면이 화면에 보일 때만
+  const rootRef = useRef(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!uxMobile || !el || typeof IntersectionObserver === 'undefined') return undefined;
+    const io = new IntersectionObserver(([en]) => setInView(en.isIntersecting), { threshold: 0.05 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [uxMobile, list === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 화면 맞춤: 도면 폭을 보이는 칸에 맞춤
+  const fitZoom = () => {
+    const el = stage.current;
+    if (!el) return;
+    const fit = (el.clientWidth - 6) / width;
+    if (fit > 0) setZoom(Math.min(4, Math.max(0.3, Math.floor(fit * 100) / 100)));
+  };
+
   if (list === null) return <div className="sub-text">도면 불러오는 중...</div>;
 
   // 견적서 ↔ 도면: 모든 도면(지금 고치는 도면은 화면 값)의 품목 줄별 아이콘 수
@@ -817,32 +985,651 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const byType = TYPES.map((t) => [t, icons.filter((ic) => ic.type === t).length]).filter(([, n]) => n);
   const byLine = lines.map((l, i) => ({ l, i, n: icons.filter((ic) => ic.line === i).length })).filter((x) => x.n || canEdit);
 
-  return (
-    <div className="dwg">
-      <div className="dwg-tabs">
-        {list.map((d) => (
-          <button key={d.id} type="button" className={d.id === activeId ? 'active' : ''} onClick={() => pick(d)}>
-            {confirmable && d.confirmedAt ? '✔ ' : ''}{d.name} <span className="sub-text">({(d.id === activeId ? icons : d.icons || []).length})</span>
+  // ── 화면 조각 (예전 화면과 새 화면(drawingUxLayout)이 같이 씀) ──
+  const zoomBtns = (
+    <span className="dwg-zoom">
+      <button type="button" onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.2) * 10) / 10))} title="축소">－</button>
+      <button type="button" onClick={() => setZoom(1)} title="100%">{Math.round(zoom * 100)}%</button>
+      <button type="button" onClick={() => setZoom((z) => Math.min(4, Math.round((z + 0.2) * 10) / 10))} title="확대">＋</button>
+      {uxView && (
+        <button type="button" onClick={fitZoom} title="화면에 맞춤">
+          ⤢
+        </button>
+      )}
+    </span>
+  );
+  const linePalette = palOn && lines.length > 0 && (
+    <div className="dwg-palette dwg-line-tools">
+      <span className="sub-text">계약 품목</span>
+      {lines.map((l, i) => {
+        const n = placed[i] || 0;
+        const on = tool === l.drawingIcon && toolLine === String(i);
+        return (
+          <button
+            key={i}
+            type="button"
+            className={`dwg-tool ${on ? 'active' : ''} ${n === Number(l.qty || 1) ? 'ok' : n > Number(l.qty || 1) ? 'over' : ''}`}
+            onClick={() => {
+              setTool(l.drawingIcon);
+              setToolLine(String(i));
+            }}
+            title={`${l.name} 놓기: 도면을 누르세요 (전체 도면 ${n}개 / 계약 ${l.qty || 1}개)`}
+          >
+            <DrawingIcon type={l.drawingIcon} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}{' '}
+            <span className="dwg-count">
+              {n}/{l.qty || 1}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const selectBtn = (
+    <button type="button" className={`dwg-tool ${tool === null ? 'active' : ''}`} onClick={() => setTool(null)} title="아이콘을 누르면 선택, 끌면 옮김">
+      ✋ {uxLayout ? '' : '선택·옮기기'}
+    </button>
+  );
+  const iconPalette = (
+    <div className="dwg-palette">
+      {!uxLayout && selectBtn}
+      {palOn && lines.length > 0 && (
+        <button type="button" className="btn-link" onClick={() => setShowAllIcons((v) => !v)}>
+          {showAllIcons ? '견적에 없는 아이콘 접기 ▴' : '견적에 없는 아이콘 ▾'}
+        </button>
+      )}
+      {showAllIcons &&
+        TYPES.map((t) => (
+          <button
+            key={t}
+            type="button"
+            className={`dwg-tool ${tool === t ? 'active' : ''}`}
+            onClick={() => {
+              setTool(t);
+              if (palOn) setToolLine('');
+            }}
+            title={`${ICONS[t].label} 놓기: 도면을 누르세요`}
+          >
+            <DrawingIcon type={t} style={{ position: 'static', transform: 'none', pointerEvents: 'none' }} /> {ICONS[t].label}
           </button>
         ))}
-        {canEdit && (
-          <label className="dwg-add">
-            + 도면 추가
-            <input type="file" accept={PLAN_ACCEPT} onChange={addDrawing} hidden />
-          </label>
-        )}
-        {canEdit && helper && api.sources && !deferred && (
-          <button type="button" className="dwg-add" onClick={async () => (await confirmLeave()) && setPicker(true)}>
-            📂 같은 아파트 도면 불러오기
-          </button>
-        )}
-        {canEdit && !deferred && typePlanCount > 0 && (
-          <button type="button" className={`dwg-add ${matchType?.plans.length ? 'dwg-type-on' : ''}`} onClick={async () => (await confirmLeave()) && setPicker('type')}>
-            🏢 {matchType?.plans.length ? `${matchType.name}타입 기본 도면 (${matchType.plans.length}장)` : '타입 기본 도면'}
-          </button>
-        )}
-        {busy && <span className="sub-text">⏳ {busy}</span>}
+    </div>
+  );
+  // 놓을 것 고르기: 새 목록(검색·최근·끌어다 놓기) 또는 예전 버튼들
+  const placeTools = uxPlace ? (
+    <>
+      {!uxLayout && <div className="dwg-palette">{selectBtn}</div>}
+      <ItemPicker
+        lines={lines}
+        placed={placed}
+        icons={TYPES}
+        iconsMeta={ICONS}
+        tool={tool}
+        toolLine={toolLine}
+        recent={recent}
+        onPick={pickItem}
+        Icon={DrawingIcon}
+        colorOf={(i) => lineColor(lines, i)}
+      />
+    </>
+  ) : (
+    <>
+      {linePalette}
+      {iconPalette}
+    </>
+  );
+  const shapeButtons = Object.entries(SHAPES).map(([k, v]) => (
+    <button key={k} type="button" className={`dwg-tool ${tool === `shape:${k}` ? 'active' : ''}`} onClick={() => setTool(`shape:${k}`)} title={k === 'text' ? '글자 넣기: 도면을 누르세요' : `${v.label} 그리기: 도면에서 끌어서 그리세요`}>
+      <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {uxLayout ? '' : v.label}
+    </button>
+  ));
+  const penTools = (
+    <>
+      <span className="dwg-colors">
+        {SHAPE_COLORS.map((c) => (
+          <button key={c} type="button" className={pen.color === c ? 'on' : ''} style={{ background: c }} onClick={() => (selShape ? setSelShape({ color: c }) : setPen({ ...pen, color: c }))} title="색" />
+        ))}
+      </span>
+      <select className="input-text" value={pen.size} onChange={(e) => (selShape ? setSelShape({ size: Number(e.target.value) }) : setPen({ ...pen, size: Number(e.target.value) }))} title="굵기·글자 크기">
+        {[1, 2, 3, 4, 5, 6, 8].map((n) => (
+          <option key={n} value={n}>굵기 {n}</option>
+        ))}
+      </select>
+    </>
+  );
+  const toolLineSel = tool && !isShapeTool(tool) && (
+    <label className="sub-text">
+      놓을 아이콘의 제품{' '}
+      <select className="input-text" value={toolLine} onChange={(e) => setToolLine(e.target.value)}>
+        <option value="">연결 안 함</option>
+        {lines.map((l, i) => (
+          <option key={i} value={i}>{lineLabel(lines, i)}</option>
+        ))}
+      </select>
+    </label>
+  );
+  const docActions = active && (
+    <>
+      {deferred ? (
+        <span className="sub-text">{dirty ? '✎ 고치는 중 — ' : ''}계약 [저장] 때 함께 저장됩니다</span>
+      ) : (
+        <button type="button" className="btn-dark-sm" onClick={save} disabled={!dirty || !!busy}>
+          {dirty ? '💾 도면 저장' : '저장됨'}
+        </button>
+      )}
+      {uxSafe && auto && !deferred && <span className={`dwg-auto ${auto.startsWith('⚠') ? 'bad' : ''}`}>{auto}</span>}
+      {confirmable && !deferred && (
+        active.confirmedAt ? (
+          <span className="dwg-confirmed">
+            ✔ 확정 · 고객 공개 중 <span className="sub-text">({String(active.confirmedAt).slice(0, 10)} {active.confirmedBy})</span>
+            <button type="button" className="btn-link" onClick={toggleConfirm}>확정 취소</button>
+          </span>
+        ) : (
+          <button type="button" className="btn-confirm-sm" onClick={toggleConfirm} title="확정한 도면만 고객 확인 페이지·계약서에 보입니다">✔ 확정 (고객 공개)</button>
+        )
+      )}
+      {specOn && !deferred && (
+        <button type="button" className={`btn-link ${active.spec ? 'dwg-spec-on' : ''}`} onClick={toggleSpec} title="★ 스펙 도면은 같은 아파트 다른 계약에서 [도면 불러오기] 할 때 맨 위에 나옵니다">
+          {active.spec ? '★ 스펙 도면' : '☆ 스펙 도면으로'}
+        </button>
+      )}
+      {api.saveAsType && !deferred && (
+        <button type="button" className="btn-link" onClick={saveAsType} title="같은 아파트·타입 계약에서 이 도면을 바로 불러올 수 있게 저장">
+          🏢 기본 도면으로 저장
+        </button>
+      )}
+      <button type="button" className="btn-link" onClick={rename}>이름 바꾸기</button>
+      <label className="btn-link">
+        그림 바꾸기
+        <input type="file" accept={PLAN_ACCEPT} onChange={replaceImage} hidden />
+      </label>
+      <button type="button" className="btn-text-danger" onClick={removeActive}>도면 삭제</button>
+    </>
+  );
+  const undoBtns = proUndo && (
+    <>
+      <button type="button" className="dwg-tool" onClick={undo} disabled={!hist.current.past.length} title="되돌리기 (Ctrl+Z)">
+        ↶ {uxLayout ? '' : '되돌리기'}
+      </button>
+      <button type="button" className="dwg-tool" onClick={redo} disabled={!hist.current.future.length} title="다시하기 (Ctrl+Y)">
+        ↷ {uxLayout ? '' : '다시하기'}
+      </button>
+    </>
+  );
+  const gridBtn = proSnap && (
+    <button type="button" className={`dwg-tool ${grid ? 'active' : ''}`} onClick={() => setGrid((g) => !g)} title="격자를 보이고 놓는 자리를 격자에 맞춤 (자석 맞춤은 늘 켜짐)">
+      ▦ {uxLayout ? '' : `격자 ${grid ? '켜짐' : '꺼짐'}`}
+    </button>
+  );
+  const arraySel = proArray && tool && !isShapeTool(tool) && (
+    <span className="dwg-array">
+      한 번에 놓기 가로
+      <select className="input-text" value={arr.cols} onChange={(e) => setArr({ ...arr, cols: Number(e.target.value) })}>
+        {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+          <option key={n} value={n}>{n}</option>
+        ))}
+      </select>
+      × 세로
+      <select className="input-text" value={arr.rows} onChange={(e) => setArr({ ...arr, rows: Number(e.target.value) })}>
+        {[1, 2, 3, 4, 5, 6].map((n) => (
+          <option key={n} value={n}>{n}</option>
+        ))}
+      </select>
+      {arr.cols * arr.rows > 1 && <span className="sub-text">도면에서 끌면 그 상자 안에 {arr.cols * arr.rows}개가 같은 간격으로 (그냥 누르면 6% 간격)</span>}
+    </span>
+  );
+  const hint = (
+    <div className="sub-text dwg-hint">
+      {tool === 'shape:text'
+        ? '도면을 누르면 그 자리에 글자를 넣습니다.'
+        : isShapeTool(tool)
+          ? `도면에서 끌면 [${SHAPES[tool.slice(6)].label}]이(가) 그려집니다. 고른 도형은 양 끝 손잡이로 크기 조절, 끌어서 옮김.`
+          : tool
+            ? `도면을 누르면 [${ICONS[tool].label}] 아이콘이 놓입니다.${uxPlace ? ' 목록에서 도면 위로 끌어다 놓아도 됩니다.' : ''}`
+            : proMulti
+              ? '아이콘을 누르면 선택, 끌면 옮김. 빈 곳을 끌거나 Shift+누르기로 여러 개 고르기 → 한꺼번에 옮기기·줄 맞춤. 화살표 키 조금씩, Ctrl+C·V 복사, Ctrl+D 복제, Delete 삭제'
+              : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
+      {uxHelp && (
+        <button type="button" className="btn-link" onClick={() => setHelp(true)}>
+          단축키 보기
+        </button>
+      )}
+    </div>
+  );
+  const tipIcon = uxView && tip ? icons.find((ic) => ic.id === tip) : null;
+  const ghostN = proArray && arr.cols * arr.rows > 1 ? arr : { cols: 1, rows: 1 };
+  const stageEl = active && (
+    <div className="dwg-stage-wrap">
+      <div className={`dwg-stage ${uxPlace ? 'dwg-bighit' : ''}`} ref={stage}>
+        <div
+          ref={board}
+          className={`dwg-board ${canEdit && tool ? 'placing' : ''}`}
+          style={{ width: width * zoom }}
+          onClick={onBoardClick}
+          onPointerDown={onBoardDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          onPointerLeave={() => ghost && setGhost(null)}
+          onDragOver={onDragOver}
+          onDragLeave={() => setGhost(null)}
+          onDrop={onDrop}
+        >
+          <img src={active.image} alt={active.name} draggable={false} />
+          {proSnap && grid && <div className="dwg-grid" style={{ backgroundSize: `${GRID}% ${GRID_Y}%` }} />}
+          <ShapeLayer w={active.w || 1000} h={active.h || 700} shapes={shapes} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} locked={uxSafe} />
+          {icons.map((ic) => (
+            <DrawingIcon
+              key={ic.id}
+              type={ic.type}
+              selected={ic.id === sel || multi.includes(ic.id)}
+              className={isLocked(ic) ? 'locked' : ''}
+              title={uxView ? false : [ICONS[ic.type]?.label, lineLabel(lines, ic.line), ic.note].filter(Boolean).join(' · ')}
+              style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)) }}
+              onPointerDown={(e) => onIconDown(e, ic)}
+              onPointerEnter={uxView ? () => setTip(ic.id) : undefined}
+              onPointerLeave={uxView ? () => setTip((t) => (t === ic.id ? null : t)) : undefined}
+            />
+          ))}
+          {ghost && tool && !isShapeTool(tool) && ICONS[tool] &&
+            Array.from({ length: ghostN.cols * ghostN.rows }, (_, k) => (
+              <DrawingIcon
+                key={`g${k}`}
+                type={tool}
+                title={false}
+                className="dwg-ghost"
+                style={{ left: `${clamp100(ghost.x + 6 * (k % ghostN.cols))}%`, top: `${clamp100(ghost.y + 6 * Math.floor(k / ghostN.cols))}%`, ...colorStyle(lineColor(lines, toolLine === '' ? null : Number(toolLine))) }}
+              />
+            ))}
+          {tipIcon && !drag.current && (
+            <div className={`dwg-tip ${tipIcon.y < 15 ? 'below' : ''}`} style={{ left: `${tipIcon.x}%`, top: `${tipIcon.y}%` }}>
+              <b>{ICONS[tipIcon.type]?.label}</b>
+              {Number.isInteger(tipIcon.line) && lines[tipIcon.line] && <div>{lineLabel(lines, tipIcon.line)}</div>}
+              {tipIcon.note && <div className="sub-text">{tipIcon.note}</div>}
+              {isLocked(tipIcon) && <div className="sub-text">🔒 잠김</div>}
+            </div>
+          )}
+          {guides?.x != null && <div className="dwg-guide v" style={{ left: `${guides.x}%` }} />}
+          {guides?.y != null && <div className="dwg-guide h" style={{ top: `${guides.y}%` }} />}
+          {box && (
+            <div
+              className={`dwg-box ${box.mode}`}
+              style={{ left: `${Math.min(box.x1, box.x2)}%`, top: `${Math.min(box.y1, box.y2)}%`, width: `${Math.abs(box.x2 - box.x1)}%`, height: `${Math.abs(box.y2 - box.y1)}%` }}
+            />
+          )}
+        </div>
       </div>
+      {uxView && <Minimap image={active.image} stage={stage} board={board} zoom={zoom} />}
+    </div>
+  );
+  // 수량 칸 (기능 drawingUxView): 도면 아래에 늘 보이는 제품별 놓은 수 / 계약 수
+  const countBar = uxView && active && (
+    <div className="dwg-countbar">
+      <b>이 도면 {icons.length}개</b>
+      {lines.map((l, i) => {
+        const n = placed[i] || 0;
+        const q = Number(l.qty || 1);
+        return (
+          <span key={i} className={n === q ? 'ok' : n > q ? 'over' : n ? 'part' : ''} title="모든 도면의 아이콘 수 / 계약 수량">
+            {l.name} {n}/{q}
+            {n === q ? ' ✔' : ''}
+          </span>
+        );
+      })}
+      {unlinked > 0 && <span className="part">제품 연결 안 됨 {unlinked}</span>}
+    </div>
+  );
+  const lockBox = (it, patch) =>
+    uxSafe && (
+      <label className="sub-text dwg-lock">
+        <input type="checkbox" checked={!!it.lock} onChange={(e) => patch({ lock: e.target.checked || undefined })} /> 🔒 잠그기
+      </label>
+    );
+  const multiEl = canEdit && multi.length > 1 && (
+    <div className="dwg-selected dwg-multi">
+      <b>{multi.length}개 선택</b>
+      <button type="button" className="btn-link" onClick={() => arrange('row')} title="가운데 높이를 같게">⇔ 가로 줄 맞춤</button>
+      <button type="button" className="btn-link" onClick={() => arrange('col')} title="가운데 가로 자리를 같게">⇕ 세로 줄 맞춤</button>
+      {multi.length > 2 && (
+        <>
+          <button type="button" className="btn-link" onClick={() => arrange('spaceX')} title="양 끝은 그대로, 사이를 같은 간격으로">↔ 가로 같은 간격</button>
+          <button type="button" className="btn-link" onClick={() => arrange('spaceY')}>↕ 세로 같은 간격</button>
+        </>
+      )}
+      <button
+        type="button"
+        className="btn-link"
+        onClick={() => {
+          copySel();
+          paste();
+        }}
+      >
+        ⧉ 복제
+      </button>
+      {(() => {
+        const ids = new Set(multi);
+        const sel0 = icons.filter((ic) => ids.has(ic.id));
+        return sel0.length > 0 ? (
+          <select
+            className="input-text"
+            value=""
+            onChange={(e) => {
+              if (e.target.value === '') return;
+              const line = e.target.value === 'none' ? null : Number(e.target.value);
+              change(icons.map((ic) => (ids.has(ic.id) ? { ...ic, line } : ic)));
+            }}
+          >
+            <option value="">아이콘 {sel0.length}개 제품 연결 바꾸기…</option>
+            <option value="none">제품 연결 안 함</option>
+            {lines.map((l, i) => (
+              <option key={i} value={i}>{lineLabel(lines, i)}</option>
+            ))}
+          </select>
+        ) : null;
+      })()}
+      {uxSafe && (
+        <>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              const ids = new Set(multi);
+              remember();
+              setIcons(icons.map((x) => (ids.has(x.id) ? { ...x, lock: true } : x)));
+              setShapes(shapes.map((x) => (ids.has(x.id) ? { ...x, lock: true } : x)));
+              setDirty(true);
+            }}
+          >
+            🔒 모두 잠그기
+          </button>
+          <button
+            type="button"
+            className="btn-link"
+            onClick={() => {
+              const ids = new Set(multi);
+              const un = (x) => (ids.has(x.id) ? (({ lock, ...r }) => r)(x) : x); // eslint-disable-line no-unused-vars
+              remember();
+              setIcons(icons.map(un));
+              setShapes(shapes.map(un));
+              setDirty(true);
+            }}
+          >
+            🔓 잠금 풀기
+          </button>
+        </>
+      )}
+      <button type="button" className="btn-text-danger" onClick={() => removeMany(multi)}>모두 삭제</button>
+      <button type="button" className="btn-link" onClick={() => setMulti([])}>선택 풀기</button>
+    </div>
+  );
+  const shapeSelEl = selShape && canEdit && (
+    <div className="dwg-selected">
+      <span className="dwg-shape-mark" style={{ color: selShape.color }}>{SHAPES[selShape.kind]?.mark}</span> <b>{SHAPES[selShape.kind]?.label}</b>
+      {selShape.kind === 'text' && <input className="input-text" value={selShape.text} onChange={(e) => setSelShape({ text: e.target.value })} maxLength={100} placeholder="글자" />}
+      <span className="dwg-colors">
+        {SHAPE_COLORS.map((c) => (
+          <button key={c} type="button" className={selShape.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setSelShape({ color: c })} title="색" />
+        ))}
+      </span>
+      <select className="input-text" value={selShape.size} onChange={(e) => setSelShape({ size: Number(e.target.value) })}>
+        {[1, 2, 3, 4, 5, 6, 8].map((n) => (
+          <option key={n} value={n}>{selShape.kind === 'text' ? '크기' : '굵기'} {n}</option>
+        ))}
+      </select>
+      {(selShape.kind === 'rect' || selShape.kind === 'ellipse') && (
+        <label className="sub-text">
+          <input type="checkbox" checked={!!selShape.fill} onChange={(e) => setSelShape({ fill: e.target.checked })} /> 안을 연하게 칠하기
+        </label>
+      )}
+      {lockBox(selShape, setSelShape)}
+      <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selShape)}>지우기</button>
+      <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
+    </div>
+  );
+  const iconSelEl = selected && (
+    <div className="dwg-selected">
+      <DrawingIcon type={selected.type} style={{ position: 'static', transform: 'none' }} />
+      {canEdit ? (
+        <>
+          <select className="input-text" value={selected.type} onChange={(e) => setSelected({ type: e.target.value })}>
+            {TYPES.map((t) => (
+              <option key={t} value={t}>{ICONS[t].label}</option>
+            ))}
+          </select>
+          <select className="input-text" value={selected.line ?? ''} onChange={(e) => setSelected({ line: e.target.value === '' ? null : Number(e.target.value) })}>
+            <option value="">제품 연결 안 함</option>
+            {lines.map((l, i) => (
+              <option key={i} value={i}>{lineLabel(lines, i)}</option>
+            ))}
+          </select>
+          <input className="input-text" value={selected.note} onChange={(e) => setSelected({ note: e.target.value })} placeholder="메모 (예: 거실 중앙, 높이 2.4m)" maxLength={100} />
+          {lockBox(selected, setSelected)}
+          <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selected)}>아이콘 삭제</button>
+        </>
+      ) : renderInfo ? (
+        renderInfo(selected, selected.line === null || selected.line === undefined ? null : lines[selected.line])
+      ) : (
+        <span>
+          <b>{ICONS[selected.type]?.label}</b> {lineLabel(lines, selected.line)} {selected.note && `· ${selected.note}`}
+        </span>
+      )}
+      <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
+    </div>
+  );
+  const legendEl = active && (
+    <>
+      <div className="dwg-legend">
+        <div>
+          <b>범례</b>{' '}
+          {byType.length === 0 && <span className="sub-text">아이콘 없음</span>}
+          {byType.map(([t, n]) => (
+            <span key={t} className="dwg-legend-item">
+              <DrawingIcon type={t} style={{ position: 'static', transform: 'none', pointerEvents: 'none' }} /> {ICONS[t].label} {n}개
+            </span>
+          ))}
+        </div>
+        {byLine.length > 0 && !renderInfo && !quoteOn && (
+          <div className="dwg-legend-lines">
+            <b>제품별</b>
+            {byLine.map(({ l, i, n }) => (
+              <span key={i} className={`dwg-legend-item ${l.qty && n !== Number(l.qty) ? 'mismatch' : ''}`} title="도면 아이콘 수 / 계약 수량">
+                {l.name}: 도면 {n}개{l.qty ? ` / 계약 ${l.qty}개` : ''}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      {quoteOn && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} />}
+    </>
+  );
+  const fullBtn = uxLayout && (
+    <button type="button" className={`dwg-tool ${full ? 'active' : ''}`} onClick={() => setFull((f) => !f)} title={full ? '원래 크기로 (Esc)' : '화면 가득 크게 편집'}>
+      {full ? '✕ 닫기' : '⛶ 크게'}
+    </button>
+  );
+  const helpBtn = uxHelp && (
+    <button type="button" className="dwg-tool" onClick={() => setHelp(true)} title="단축키 안내">
+      ?
+    </button>
+  );
+  // 빈 도면 3단계 안내 (기능 drawingUxHelp)
+  const guideStep = !active ? 1 : !icons.length && !shapes.length ? 2 : 3;
+  const startGuide = uxHelp && guideStep < 3 && (
+    <StartGuide step={guideStep} confirmable={confirmable}>
+      {!active && (
+        <label className="btn-dark-sm dwg-guide-upload">
+          + 도면 파일 올리기
+          <input type="file" accept={PLAN_ACCEPT} onChange={addDrawing} hidden />
+        </label>
+      )}
+    </StartGuide>
+  );
+  // 휴대폰 아래 버튼 줄 (기능 drawingUxMobile — 좁은 화면에서만 보임)
+  const mobileBar = uxMobile && active && (inView || full) && (
+    <div className="dwg-mbar">
+      <button type="button" className={tool === null ? 'on' : ''} onClick={() => setTool(null)}>
+        ✋<span>선택</span>
+      </button>
+      {proUndo && (
+        <>
+          <button type="button" onClick={undo} disabled={!hist.current.past.length}>
+            ↶<span>되돌리기</span>
+          </button>
+          <button type="button" onClick={redo} disabled={!hist.current.future.length}>
+            ↷<span>다시</span>
+          </button>
+        </>
+      )}
+      <button type="button" onClick={() => (multi.length ? removeMany(multi) : removeSelected())} disabled={!sel && !multi.length}>
+        🗑<span>지우기</span>
+      </button>
+      {!deferred && (
+        <button type="button" onClick={save} disabled={!dirty || !!busy}>
+          💾<span>{dirty ? '저장' : '저장됨'}</span>
+        </button>
+      )}
+      {uxLayout && (
+        <button type="button" onClick={() => setFull((f) => !f)}>
+          ⛶<span>{full ? '닫기' : '크게'}</span>
+        </button>
+      )}
+    </div>
+  );
+  const toastEl = toast && (
+    <div className="dwg-toast">
+      {toast.text}
+      <button type="button" onClick={undoToast}>
+        되돌리기
+      </button>
+      <button type="button" className="x" onClick={() => setToast(null)}>
+        ×
+      </button>
+    </div>
+  );
+
+  const tabsEl = (
+    <div className="dwg-tabs">
+      {list.map((d) => (
+        <button key={d.id} type="button" className={d.id === activeId ? 'active' : ''} onClick={() => pick(d)}>
+          {confirmable && d.confirmedAt ? '✔ ' : ''}{d.name} <span className="sub-text">({(d.id === activeId ? icons : d.icons || []).length})</span>
+        </button>
+      ))}
+      {canEdit && (
+        <label className="dwg-add">
+          + 도면 추가
+          <input type="file" accept={PLAN_ACCEPT} onChange={addDrawing} hidden />
+        </label>
+      )}
+      {canEdit && helper && api.sources && !deferred && (
+        <button type="button" className="dwg-add" onClick={async () => (await confirmLeave()) && setPicker(true)}>
+          📂 같은 아파트 도면 불러오기
+        </button>
+      )}
+      {canEdit && !deferred && typePlanCount > 0 && (
+        <button type="button" className={`dwg-add ${matchType?.plans.length ? 'dwg-type-on' : ''}`} onClick={async () => (await confirmLeave()) && setPicker('type')}>
+          🏢 {matchType?.plans.length ? `${matchType.name}타입 기본 도면 (${matchType.plans.length}장)` : '타입 기본 도면'}
+        </button>
+      )}
+      {busy && <span className="sub-text">⏳ {busy}</span>}
+      {active && (fullBtn || (helpBtn && !uxLayout)) && (
+        <span className="dwg-tabs-right">
+          {!uxLayout && helpBtn}
+          {fullBtn}
+        </span>
+      )}
+    </div>
+  );
+
+  // 예전 화면 (위에 도구 줄)
+  const classicEditor = active && (
+    <>
+      {canEdit && (
+        <div className="dwg-toolbar">
+          {placeTools}
+          <div className="dwg-palette dwg-shape-tools">
+            <span className="sub-text">도형·글자</span>
+            {shapeButtons}
+            {penTools}
+          </div>
+          <div className="inline-fields">
+            {toolLineSel}
+            {zoomBtns}
+            {docActions}
+          </div>
+          {(proUndo || proSnap || proArray) && (
+            <div className="dwg-pro">
+              {undoBtns}
+              {gridBtn}
+              {arraySel}
+            </div>
+          )}
+          {hint}
+        </div>
+      )}
+      {!canEdit && <div className="dwg-zoom-row">{zoomBtns}</div>}
+      {stageEl}
+      {countBar}
+      {multiEl}
+      {shapeSelEl}
+      {iconSelEl}
+      {legendEl}
+    </>
+  );
+
+  // 새 화면 (기능 drawingUxLayout): 왼쪽 도구 막대 · 가운데 도면 · 오른쪽 속성 칸
+  const uxEditor = active && (
+    <>
+      <div className="dwg-ux-actions inline-fields">{docActions}</div>
+      <div className="dwg-ux">
+        <div className="dwg-rail">
+          {selectBtn}
+          <span className="dwg-rail-sep" />
+          {shapeButtons}
+          {(proUndo || proSnap) && <span className="dwg-rail-sep" />}
+          {undoBtns}
+          {gridBtn}
+          <span className="dwg-rail-sep" />
+          <button type="button" className="dwg-tool" onClick={() => setZoom((z) => Math.min(4, Math.round((z + 0.2) * 10) / 10))} title="확대">＋</button>
+          <button type="button" className="dwg-tool dwg-rail-zoom" onClick={() => setZoom(1)} title="100%">{Math.round(zoom * 100)}%</button>
+          <button type="button" className="dwg-tool" onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.2) * 10) / 10))} title="축소">－</button>
+          {uxView && (
+            <button type="button" className="dwg-tool" onClick={fitZoom} title="화면에 맞춤">⤢</button>
+          )}
+          {helpBtn && <span className="dwg-rail-sep" />}
+          {helpBtn}
+        </div>
+        <div className="dwg-ux-center">
+          {stageEl}
+          {countBar}
+          {hint}
+        </div>
+        <div className="dwg-side">
+          {(multiEl || shapeSelEl || iconSelEl) && (
+            <section className="dwg-side-sel">
+              <h4>고른 것</h4>
+              {multiEl}
+              {shapeSelEl}
+              {iconSelEl}
+            </section>
+          )}
+          <section>
+            <h4>놓을 것</h4>
+            {placeTools}
+            {toolLineSel}
+            {arraySel}
+          </section>
+          <section>
+            <h4>도형·글자 색·굵기</h4>
+            <div className="dwg-palette">{penTools}</div>
+          </section>
+          <section>{legendEl}</section>
+        </div>
+      </div>
+    </>
+  );
+
+  return (
+    <div ref={rootRef} className={`dwg ${uxLayout ? 'dwg-ux-on' : ''} ${full ? 'dwg-full' : ''} ${uxMobile ? 'dwg-has-mbar' : ''}`}>
+      {tabsEl}
 
       {chooser && <PageChooser chooser={chooser} setChooser={setChooser} onDone={chooseDone} />}
 
@@ -854,335 +1641,19 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           </button>
         </div>
       )}
+      {canEdit && startGuide}
       {!active ? (
-        <p className="sub-text">{canEdit ? '등록된 도면이 없습니다. [+ 도면 추가]로 도면 파일(그림 jpg·png, PDF, PPT)을 올려 주세요. PPT 는 슬라이드에 붙인 도면 그림을 꺼내 오고, 도형으로 그린 도면은 PDF 로 저장해서 올리면 그대로 보입니다.' : '등록된 도면이 없습니다.'}</p>
+        !(canEdit && startGuide) && (
+          <p className="sub-text">{canEdit ? '등록된 도면이 없습니다. [+ 도면 추가]로 도면 파일(그림 jpg·png, PDF, PPT)을 올려 주세요. PPT 는 슬라이드에 붙인 도면 그림을 꺼내 오고, 도형으로 그린 도면은 PDF 로 저장해서 올리면 그대로 보입니다.' : '등록된 도면이 없습니다.'}</p>
+        )
+      ) : uxLayout ? (
+        uxEditor
       ) : (
-        <>
-          {canEdit && (
-            <div className="dwg-toolbar">
-              {palOn && lines.length > 0 && (
-                <div className="dwg-palette dwg-line-tools">
-                  <span className="sub-text">계약 품목</span>
-                  {lines.map((l, i) => {
-                    const n = placed[i] || 0;
-                    const on = tool === l.drawingIcon && toolLine === String(i);
-                    return (
-                      <button
-                        key={i}
-                        type="button"
-                        className={`dwg-tool ${on ? 'active' : ''} ${n === Number(l.qty || 1) ? 'ok' : n > Number(l.qty || 1) ? 'over' : ''}`}
-                        onClick={() => {
-                          setTool(l.drawingIcon);
-                          setToolLine(String(i));
-                        }}
-                        title={`${l.name} 놓기: 도면을 누르세요 (전체 도면 ${n}개 / 계약 ${l.qty || 1}개)`}
-                      >
-                        <DrawingIcon type={l.drawingIcon} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}{' '}
-                        <span className="dwg-count">
-                          {n}/{l.qty || 1}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="dwg-palette">
-                <button type="button" className={`dwg-tool ${tool === null ? 'active' : ''}`} onClick={() => setTool(null)} title="아이콘을 누르면 선택, 끌면 옮김">
-                  ✋ 선택·옮기기
-                </button>
-                {palOn && lines.length > 0 && (
-                  <button type="button" className="btn-link" onClick={() => setShowAllIcons((v) => !v)}>
-                    {showAllIcons ? '견적에 없는 아이콘 접기 ▴' : '견적에 없는 아이콘 ▾'}
-                  </button>
-                )}
-                {showAllIcons && TYPES.map((t) => (
-                  <button key={t} type="button" className={`dwg-tool ${tool === t ? 'active' : ''}`} onClick={() => {
-                    setTool(t);
-                    if (palOn) setToolLine('');
-                  }} title={`${ICONS[t].label} 놓기: 도면을 누르세요`}>
-                    <DrawingIcon type={t} style={{ position: 'static', transform: 'none', pointerEvents: 'none' }} /> {ICONS[t].label}
-                  </button>
-                ))}
-              </div>
-              <div className="dwg-palette dwg-shape-tools">
-                <span className="sub-text">도형·글자</span>
-                {Object.entries(SHAPES).map(([k, v]) => (
-                  <button key={k} type="button" className={`dwg-tool ${tool === `shape:${k}` ? 'active' : ''}`} onClick={() => setTool(`shape:${k}`)} title={k === 'text' ? '글자 넣기: 도면을 누르세요' : `${v.label} 그리기: 도면에서 끌어서 그리세요`}>
-                    <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {v.label}
-                  </button>
-                ))}
-                <span className="dwg-colors">
-                  {SHAPE_COLORS.map((c) => (
-                    <button key={c} type="button" className={pen.color === c ? 'on' : ''} style={{ background: c }} onClick={() => (selShape ? setSelShape({ color: c }) : setPen({ ...pen, color: c }))} title="색" />
-                  ))}
-                </span>
-                <select className="input-text" value={pen.size} onChange={(e) => (selShape ? setSelShape({ size: Number(e.target.value) }) : setPen({ ...pen, size: Number(e.target.value) }))} title="굵기·글자 크기">
-                  {[1, 2, 3, 4, 5, 6, 8].map((n) => (
-                    <option key={n} value={n}>굵기 {n}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="inline-fields">
-                {tool && !isShapeTool(tool) && (
-                  <label className="sub-text">
-                    놓을 아이콘의 제품{' '}
-                    <select className="input-text" value={toolLine} onChange={(e) => setToolLine(e.target.value)}>
-                      <option value="">연결 안 함</option>
-                      {lines.map((l, i) => (
-                        <option key={i} value={i}>{lineLabel(lines, i)}</option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <span className="dwg-zoom">
-                  <button type="button" onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.2) * 10) / 10))}>－</button>
-                  <button type="button" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-                  <button type="button" onClick={() => setZoom((z) => Math.min(4, Math.round((z + 0.2) * 10) / 10))}>＋</button>
-                </span>
-                {deferred ? (
-                  <span className="sub-text">{dirty ? '✎ 고치는 중 — ' : ''}계약 [저장] 때 함께 저장됩니다</span>
-                ) : (
-                  <button type="button" className="btn-dark-sm" onClick={save} disabled={!dirty || !!busy}>
-                    {dirty ? '💾 도면 저장' : '저장됨'}
-                  </button>
-                )}
-                {confirmable && !deferred && (
-                  active.confirmedAt ? (
-                    <span className="dwg-confirmed">
-                      ✔ 확정 · 고객 공개 중 <span className="sub-text">({String(active.confirmedAt).slice(0, 10)} {active.confirmedBy})</span>
-                      <button type="button" className="btn-link" onClick={toggleConfirm}>확정 취소</button>
-                    </span>
-                  ) : (
-                    <button type="button" className="btn-confirm-sm" onClick={toggleConfirm} title="확정한 도면만 고객 확인 페이지·계약서에 보입니다">✔ 확정 (고객 공개)</button>
-                  )
-                )}
-                {specOn && !deferred && (
-                  <button type="button" className={`btn-link ${active.spec ? 'dwg-spec-on' : ''}`} onClick={toggleSpec} title="★ 스펙 도면은 같은 아파트 다른 계약에서 [도면 불러오기] 할 때 맨 위에 나옵니다">
-                    {active.spec ? '★ 스펙 도면' : '☆ 스펙 도면으로'}
-                  </button>
-                )}
-                {api.saveAsType && !deferred && (
-                  <button type="button" className="btn-link" onClick={saveAsType} title="같은 아파트·타입 계약에서 이 도면을 바로 불러올 수 있게 저장">
-                    🏢 기본 도면으로 저장
-                  </button>
-                )}
-                <button type="button" className="btn-link" onClick={rename}>이름 바꾸기</button>
-                <label className="btn-link">
-                  그림 바꾸기
-                  <input type="file" accept={PLAN_ACCEPT} onChange={replaceImage} hidden />
-                </label>
-                <button type="button" className="btn-text-danger" onClick={removeActive}>도면 삭제</button>
-              </div>
-              {(proUndo || proSnap || proArray) && (
-                <div className="dwg-pro">
-                  {proUndo && (
-                    <>
-                      <button type="button" className="dwg-tool" onClick={undo} disabled={!hist.current.past.length} title="되돌리기 (Ctrl+Z)">
-                        ↶ 되돌리기
-                      </button>
-                      <button type="button" className="dwg-tool" onClick={redo} disabled={!hist.current.future.length} title="다시하기 (Ctrl+Y)">
-                        ↷ 다시하기
-                      </button>
-                    </>
-                  )}
-                  {proSnap && (
-                    <button type="button" className={`dwg-tool ${grid ? 'active' : ''}`} onClick={() => setGrid((g) => !g)} title="격자를 보이고 놓는 자리를 격자에 맞춤 (자석 맞춤은 늘 켜짐)">
-                      ▦ 격자 {grid ? '켜짐' : '꺼짐'}
-                    </button>
-                  )}
-                  {proArray && tool && !isShapeTool(tool) && (
-                    <span className="dwg-array">
-                      한 번에 놓기 가로
-                      <select className="input-text" value={arr.cols} onChange={(e) => setArr({ ...arr, cols: Number(e.target.value) })}>
-                        {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
-                          <option key={n} value={n}>{n}</option>
-                        ))}
-                      </select>
-                      × 세로
-                      <select className="input-text" value={arr.rows} onChange={(e) => setArr({ ...arr, rows: Number(e.target.value) })}>
-                        {[1, 2, 3, 4, 5, 6].map((n) => (
-                          <option key={n} value={n}>{n}</option>
-                        ))}
-                      </select>
-                      {arr.cols * arr.rows > 1 && <span className="sub-text">도면에서 끌면 그 상자 안에 {arr.cols * arr.rows}개가 같은 간격으로 (그냥 누르면 6% 간격)</span>}
-                    </span>
-                  )}
-                </div>
-              )}
-              <div className="sub-text">
-                {tool === 'shape:text' ? '도면을 누르면 그 자리에 글자를 넣습니다.' : isShapeTool(tool) ? `도면에서 끌면 [${SHAPES[tool.slice(6)].label}]이(가) 그려집니다. 고른 도형은 양 끝 손잡이로 크기 조절, 끌어서 옮김.` : tool ? `도면을 누르면 [${ICONS[tool].label}] 아이콘이 놓입니다.` : proMulti ? '아이콘을 누르면 선택, 끌면 옮김. 빈 곳을 끌거나 Shift+누르기로 여러 개 고르기 → 한꺼번에 옮기기·줄 맞춤. 화살표 키 조금씩, Ctrl+C·V 복사, Ctrl+D 복제, Delete 삭제' : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
-              </div>
-            </div>
-          )}
-          {!canEdit && (
-            <div className="dwg-zoom">
-              <button type="button" onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.2) * 10) / 10))}>－</button>
-              <button type="button" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</button>
-              <button type="button" onClick={() => setZoom((z) => Math.min(4, Math.round((z + 0.2) * 10) / 10))}>＋</button>
-            </div>
-          )}
-
-          <div className="dwg-stage" ref={stage}>
-            <div
-              ref={board}
-              className={`dwg-board ${canEdit && tool ? 'placing' : ''}`}
-              style={{ width: width * zoom }}
-              onClick={onBoardClick}
-              onPointerDown={onBoardDown}
-              onPointerMove={onMove}
-              onPointerUp={onUp}
-              onPointerCancel={onUp}
-            >
-              <img src={active.image} alt={active.name} draggable={false} />
-              {proSnap && grid && <div className="dwg-grid" style={{ backgroundSize: `${GRID}% ${GRID_Y}%` }} />}
-              <ShapeLayer w={active.w || 1000} h={active.h || 700} shapes={shapes} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} />
-              {icons.map((ic) => (
-                <DrawingIcon
-                  key={ic.id}
-                  type={ic.type}
-                  selected={ic.id === sel || multi.includes(ic.id)}
-                  title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line), ic.note].filter(Boolean).join(' · ')}
-                  style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)) }}
-                  onPointerDown={(e) => onIconDown(e, ic)}
-                />
-              ))}
-              {guides?.x != null && <div className="dwg-guide v" style={{ left: `${guides.x}%` }} />}
-              {guides?.y != null && <div className="dwg-guide h" style={{ top: `${guides.y}%` }} />}
-              {box && (
-                <div
-                  className={`dwg-box ${box.mode}`}
-                  style={{ left: `${Math.min(box.x1, box.x2)}%`, top: `${Math.min(box.y1, box.y2)}%`, width: `${Math.abs(box.x2 - box.x1)}%`, height: `${Math.abs(box.y2 - box.y1)}%` }}
-                />
-              )}
-            </div>
-          </div>
-
-          {canEdit && multi.length > 1 && (
-            <div className="dwg-selected dwg-multi">
-              <b>{multi.length}개 선택</b>
-              <button type="button" className="btn-link" onClick={() => arrange('row')} title="가운데 높이를 같게">⇔ 가로 줄 맞춤</button>
-              <button type="button" className="btn-link" onClick={() => arrange('col')} title="가운데 가로 자리를 같게">⇕ 세로 줄 맞춤</button>
-              {multi.length > 2 && (
-                <>
-                  <button type="button" className="btn-link" onClick={() => arrange('spaceX')} title="양 끝은 그대로, 사이를 같은 간격으로">↔ 가로 같은 간격</button>
-                  <button type="button" className="btn-link" onClick={() => arrange('spaceY')}>↕ 세로 같은 간격</button>
-                </>
-              )}
-              <button
-                type="button"
-                className="btn-link"
-                onClick={() => {
-                  copySel();
-                  paste();
-                }}
-              >
-                ⧉ 복제
-              </button>
-              {(() => {
-                const ids = new Set(multi);
-                const sel0 = icons.filter((ic) => ids.has(ic.id));
-                return sel0.length > 0 ? (
-                  <select
-                    className="input-text"
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value === '') return;
-                      const line = e.target.value === 'none' ? null : Number(e.target.value);
-                      change(icons.map((ic) => (ids.has(ic.id) ? { ...ic, line } : ic)));
-                    }}
-                  >
-                    <option value="">아이콘 {sel0.length}개 제품 연결 바꾸기…</option>
-                    <option value="none">제품 연결 안 함</option>
-                    {lines.map((l, i) => (
-                      <option key={i} value={i}>{lineLabel(lines, i)}</option>
-                    ))}
-                  </select>
-                ) : null;
-              })()}
-              <button type="button" className="btn-text-danger" onClick={() => removeMany(multi)}>모두 삭제</button>
-              <button type="button" className="btn-link" onClick={() => setMulti([])}>선택 풀기</button>
-            </div>
-          )}
-
-          {selShape && canEdit && (
-            <div className="dwg-selected">
-              <span className="dwg-shape-mark" style={{ color: selShape.color }}>{SHAPES[selShape.kind]?.mark}</span> <b>{SHAPES[selShape.kind]?.label}</b>
-              {selShape.kind === 'text' && (
-                <input className="input-text" value={selShape.text} onChange={(e) => setSelShape({ text: e.target.value })} maxLength={100} placeholder="글자" />
-              )}
-              <span className="dwg-colors">
-                {SHAPE_COLORS.map((c) => (
-                  <button key={c} type="button" className={selShape.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setSelShape({ color: c })} title="색" />
-                ))}
-              </span>
-              <select className="input-text" value={selShape.size} onChange={(e) => setSelShape({ size: Number(e.target.value) })}>
-                {[1, 2, 3, 4, 5, 6, 8].map((n) => (
-                  <option key={n} value={n}>{selShape.kind === 'text' ? '크기' : '굵기'} {n}</option>
-                ))}
-              </select>
-              {(selShape.kind === 'rect' || selShape.kind === 'ellipse') && (
-                <label className="sub-text">
-                  <input type="checkbox" checked={!!selShape.fill} onChange={(e) => setSelShape({ fill: e.target.checked })} /> 안을 연하게 칠하기
-                </label>
-              )}
-              <button type="button" className="btn-text-danger" onClick={removeSelected}>지우기</button>
-              <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
-            </div>
-          )}
-          {selected && (
-            <div className="dwg-selected">
-              <DrawingIcon type={selected.type} style={{ position: 'static', transform: 'none' }} />
-              {canEdit ? (
-                <>
-                  <select className="input-text" value={selected.type} onChange={(e) => setSelected({ type: e.target.value })}>
-                    {TYPES.map((t) => (
-                      <option key={t} value={t}>{ICONS[t].label}</option>
-                    ))}
-                  </select>
-                  <select className="input-text" value={selected.line ?? ''} onChange={(e) => setSelected({ line: e.target.value === '' ? null : Number(e.target.value) })}>
-                    <option value="">제품 연결 안 함</option>
-                    {lines.map((l, i) => (
-                      <option key={i} value={i}>{lineLabel(lines, i)}</option>
-                    ))}
-                  </select>
-                  <input className="input-text" value={selected.note} onChange={(e) => setSelected({ note: e.target.value })} placeholder="메모 (예: 거실 중앙, 높이 2.4m)" maxLength={100} />
-                  <button type="button" className="btn-text-danger" onClick={removeSelected}>아이콘 삭제</button>
-                </>
-              ) : renderInfo ? (
-                renderInfo(selected, selected.line === null || selected.line === undefined ? null : lines[selected.line])
-              ) : (
-                <span>
-                  <b>{ICONS[selected.type]?.label}</b> {lineLabel(lines, selected.line)} {selected.note && `· ${selected.note}`}
-                </span>
-              )}
-              <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
-            </div>
-          )}
-
-          <div className="dwg-legend">
-            <div>
-              <b>범례</b>{' '}
-              {byType.length === 0 && <span className="sub-text">아이콘 없음</span>}
-              {byType.map(([t, n]) => (
-                <span key={t} className="dwg-legend-item">
-                  <DrawingIcon type={t} style={{ position: 'static', transform: 'none', pointerEvents: 'none' }} /> {ICONS[t].label} {n}개
-                </span>
-              ))}
-            </div>
-            {byLine.length > 0 && !renderInfo && !quoteOn && (
-              <div className="dwg-legend-lines">
-                <b>제품별</b>
-                {byLine.map(({ l, i, n }) => (
-                  <span key={i} className={`dwg-legend-item ${l.qty && n !== Number(l.qty) ? 'mismatch' : ''}`} title="도면 아이콘 수 / 계약 수량">
-                    {l.name}: 도면 {n}개{l.qty ? ` / 계약 ${l.qty}개` : ''}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          {quoteOn && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} />}
-        </>
+        classicEditor
       )}
+      {mobileBar}
+      {toastEl}
+      {help && <HelpCard on={{ place: uxPlace, undo: proUndo, multi: proMulti, touch: proTouch, mobile: uxMobile, safe: uxSafe }} onClose={() => setHelp(false)} />}
       {picker && (
         <SourcePicker
           api={api}
@@ -1430,7 +1901,7 @@ function PageChooser({ chooser, setChooser, onDone }) {
 }
 
 // 도형·선·글자 그리기 (도면 그림 위 SVG) — 좌표는 도면 그림 크기(w×h) 기준이라 확대해도 비율 그대로
-function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown }) {
+function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false }) {
   if (!shapes.length) return null;
   const X = (v) => (v * w) / 100;
   const Y = (v) => (v * h) / 100;
@@ -1470,10 +1941,10 @@ function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown }) {
           else if (s.kind !== 'text') hit = <line x1={X(s.x)} y1={Y(s.y)} x2={X(s.x2)} y2={Y(s.y2)} stroke="transparent" strokeWidth={hitW} />;
         }
         return (
-          <g key={s.id} className={`dwg-shape ${on ? 'on' : ''}`} {...ev}>
+          <g key={s.id} className={`dwg-shape ${on ? 'on' : ''} ${locked && s.lock ? 'locked' : ''}`} {...ev}>
             {el}
             {hit}
-            {on && s.kind !== 'text' && (
+            {on && s.kind !== 'text' && !(locked && s.lock) && (
               <>
                 <circle className="dwg-handle" cx={X(s.x)} cy={Y(s.y)} r={handle} onPointerDown={(e) => onDown(e, s, 1)} />
                 <circle className="dwg-handle" cx={X(s.x2)} cy={Y(s.y2)} r={handle} onPointerDown={(e) => onDown(e, s, 2)} />

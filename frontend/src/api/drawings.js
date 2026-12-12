@@ -39,6 +39,7 @@ function cleanIcons(icons, lineCount) {
     y: num(ic?.y, 0, 100),
     line: Number.isInteger(ic?.line) && ic.line >= 0 && ic.line < lineCount ? ic.line : null,
     note: String(ic?.note || '').trim().slice(0, 100),
+    ...(ic?.lock ? { lock: true } : {}), // 잠금 (기능 drawingUxSafe — 실수로 안 움직이게)
   }));
 }
 
@@ -61,6 +62,7 @@ function cleanShapes(shapes) {
       color: SHAPE_COLORS.includes(s.color) ? s.color : SHAPE_COLORS[0],
       size: Math.min(8, Math.max(1, Math.round(Number(s.size) || 3))),
       fill: !!s.fill && (s.kind === 'rect' || s.kind === 'ellipse'),
+      ...(s.lock ? { lock: true } : {}),
     }))
     .filter((s) => s.kind !== 'text' || s.text);
 }
