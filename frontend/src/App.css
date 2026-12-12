@@ -7770,3 +7770,17 @@ a.import-no:hover {
   gap: 8px;
   align-items: center;
 }
+
+/* 도면 편집 고급 (기능 drawingPro) */
+.dwg-pro { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.dwg-pro .dwg-tool:disabled { opacity: 0.4; cursor: default; }
+.dwg-array { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; }
+.dwg-array select { width: auto; padding: 2px 4px; }
+.dwg-grid { position: absolute; inset: 0; pointer-events: none; background-image: linear-gradient(to right, rgba(37, 99, 235, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(37, 99, 235, 0.18) 1px, transparent 1px); }
+.dwg-guide { position: absolute; pointer-events: none; background: #f43f5e; z-index: 3; }
+.dwg-guide.v { top: 0; bottom: 0; width: 1px; }
+.dwg-guide.h { left: 0; right: 0; height: 1px; }
+.dwg-box { position: absolute; pointer-events: none; border: 1.5px dashed #2563eb; background: rgba(37, 99, 235, 0.08); z-index: 3; }
+.dwg-box.array { border-color: #16a34a; background: rgba(22, 163, 74, 0.08); }
+.dwg-multi { background: #eef6ff; border-color: #bfdbfe; flex-wrap: wrap; }
+.dwg-stage { touch-action: pan-x pan-y; }
