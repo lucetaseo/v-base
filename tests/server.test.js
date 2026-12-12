@@ -14,6 +14,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import { hasFeature } from '../frontend/src/constants.js';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error('TEST_DATABASE_URL 환경변수가 필요합니다 (시험 전용 DB).');
@@ -3435,6 +3436,27 @@ test('세부 기능 스위치 (parent): 큰 기능이 꺼지면 세부도 꺼짐
     // 세금계산서만 켜고 사진 끄기 → 사진 없이도 요청됨
     await sup.ok('companies', 'update', good.id, { features: { taxRequest: true, taxReqCash: false, taxReqCert: false } });
     await cust.ok('customerApp', 'requestTax', a.id, { kind: '세금계산서', number: '1234567890', name: '상호', email: 'a@b.co' });
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('도면 편집 고급 (drawingPro): 기본 꺼짐, 켜면 세부(되돌리기·여러 개 선택·한 번에 놓기·격자·손가락 확대) 모두 켜짐, 세부만 끄기', async () => {
+  const subs = ['drawingUndo', 'drawingMulti', 'drawingArray', 'drawingSnap', 'drawingTouch'];
+  assert.equal(hasFeature({ features: {} }, 'drawingPro'), false, '기본 꺼짐');
+  for (const k of subs) assert.equal(hasFeature({ features: { [k]: true } }, k), false, `${k}: 큰 기능 꺼지면 꺼짐`);
+  for (const k of subs) assert.equal(hasFeature({ features: { drawingPro: true } }, k), true, `${k}: 큰 기능만 켜면 켜짐`);
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingPro: true, drawingArray: false } });
+    const co = (await admin.ok('auth', 'me')).company;
+    assert.equal(hasFeature(co, 'drawingPro'), true);
+    assert.equal(hasFeature(co, 'drawingUndo'), true);
+    assert.equal(hasFeature(co, 'drawingArray'), false, '세부만 끄기');
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
   }

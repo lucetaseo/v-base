@@ -126,8 +126,27 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const [chooser, setChooser] = useState(null); // 여러 페이지(PDF·PPT)에서 고르기 { mode: add|replace, pages, picked }
   const board = useRef(null);
   const drag = useRef(null);
+  // 도면 편집 고급 (기능 drawingPro 의 세부 기능)
+  const proUndo = canEdit && currentHasFeature('drawingUndo');
+  const proMulti = canEdit && currentHasFeature('drawingMulti');
+  const proArray = canEdit && currentHasFeature('drawingArray');
+  const proSnap = canEdit && currentHasFeature('drawingSnap');
+  const proTouch = currentHasFeature('drawingTouch');
+  const [multi, setMulti] = useState([]); // 여러 개 선택 (아이콘·도형 id)
+  const [grid, setGrid] = useState(false); // 격자 보기·맞춤
+  const [arr, setArr] = useState({ cols: 1, rows: 1 }); // 한 번에 놓기 가로×세로
+  const [box, setBox] = useState(null); // 끌고 있는 상자 { x1, y1, x2, y2, mode: select|array }
+  const [guides, setGuides] = useState(null); // 자석 맞춤 안내선 { x, y }
+  const hist = useRef({ past: [], future: [], at: 0, key: '' }); // 되돌리기 기록
+  const clip = useRef(null); // 복사한 것
+  const [, setHistTick] = useState(0); // 되돌리기 버튼 켜짐·꺼짐 다시 그리기
 
   const active = list?.find((d) => d.id === activeId) || null;
+  useEffect(() => {
+    hist.current = { past: [], future: [], at: 0, key: '' };
+    setMulti([]);
+    setHistTick((t) => t + 1);
+  }, [activeId]);
 
   const load = async (keep) => {
     try {
@@ -343,40 +362,185 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     const y = ((e.clientY - r.top) / r.height) * 100;
     return { x: Math.min(100, Math.max(0, Math.round(x * 100) / 100)), y: Math.min(100, Math.max(0, Math.round(y * 100) / 100)) };
   };
-  const change = (next) => {
+  // 되돌리기 기록: 바꾸기 직전 모양을 쌓음 (key 가 같으면 1초 안의 연속 입력은 한 번으로 — 글자 치기 등)
+  const remember = (key = '') => {
+    if (!proUndo) return;
+    const h = hist.current;
+    const now = Date.now();
+    if (key && h.key === key && now - h.at < 1000) {
+      h.at = now;
+      return;
+    }
+    h.past.push({ icons, shapes });
+    if (h.past.length > 80) h.past.shift();
+    h.future = [];
+    h.at = now;
+    h.key = key;
+    setHistTick((t) => t + 1);
+  };
+  const undo = () => {
+    const h = hist.current;
+    if (!h.past.length) return;
+    h.future.push({ icons, shapes });
+    const p = h.past.pop();
+    setIcons(p.icons);
+    setShapes(p.shapes);
+    setDirty(true);
+    setSel(null);
+    setMulti([]);
+    h.key = '';
+    setHistTick((t) => t + 1);
+  };
+  const redo = () => {
+    const h = hist.current;
+    if (!h.future.length) return;
+    h.past.push({ icons, shapes });
+    const p = h.future.pop();
+    setIcons(p.icons);
+    setShapes(p.shapes);
+    setDirty(true);
+    setSel(null);
+    setMulti([]);
+    h.key = '';
+    setHistTick((t) => t + 1);
+  };
+
+  const change = (next, key) => {
+    remember(key);
     setIcons(next);
     setDirty(true);
   };
 
-  const changeShapes = (next) => {
+  const changeShapes = (next, key) => {
+    remember(key);
     setShapes(next);
     setDirty(true);
   };
 
+  // 격자 맞춤 (2.5% 간격)
+  const GRID = 2.5;
+  const GRID_Y = GRID * ((active?.w || 1000) / (active?.h || 700)); // 세로 칸도 정사각형으로 (그림 비율)
+  const toGrid = (p) => (proSnap && grid ? { x: clamp100(Math.round(p.x / GRID) * GRID), y: clamp100(Math.round(p.y / GRID_Y) * GRID_Y) } : p);
+  // 자석 맞춤: 다른 아이콘과 가로·세로 줄이 거의 같으면 딱 맞춤 (안내선 표시)
+  const magnet = (p, skip) => {
+    if (!proSnap) return { p, g: null };
+    const near = 0.7;
+    let x = p.x;
+    let y = p.y;
+    let gx = null;
+    let gy = null;
+    icons.forEach((o) => {
+      if (skip.has(o.id)) return;
+      if (gx === null && Math.abs(o.x - p.x) < near) (x = o.x), (gx = o.x);
+      if (gy === null && Math.abs(o.y - p.y) < near) (y = o.y), (gy = o.y);
+    });
+    return { p: { x, y }, g: gx !== null || gy !== null ? { x: gx, y: gy } : null };
+  };
+  const clamp100 = (v) => Math.min(100, Math.max(0, Math.round(v * 100) / 100));
+  const centerOf = (it) => (it.kind ? { x: (it.x + it.x2) / 2, y: (it.y + it.y2) / 2 } : { x: it.x, y: it.y });
+  const moveBy = (it, dx, dy) => (it.kind ? { ...it, x: clamp100(it.x + dx), y: clamp100(it.y + dy), x2: clamp100(it.x2 + dx), y2: clamp100(it.y2 + dy) } : { ...it, x: clamp100(it.x + dx), y: clamp100(it.y + dy) });
+  const picked = () => (multi.length ? multi : sel ? [sel] : []);
+  // 고른 것들을 각각 옮김 (fn: 항목 → {dx, dy})
+  const shiftItems = (ids, fn, key) => {
+    const set = new Set(ids);
+    remember(key);
+    setIcons(icons.map((ic) => (set.has(ic.id) ? (({ dx, dy }) => moveBy(ic, dx, dy))(fn(ic)) : ic)));
+    setShapes(shapes.map((sh) => (set.has(sh.id) ? (({ dx, dy }) => moveBy(sh, dx, dy))(fn(sh)) : sh)));
+    setDirty(true);
+  };
+  // 줄 맞춤 · 같은 간격 (여러 개 선택)
+  const arrange = (how) => {
+    const set = new Set(multi);
+    const items = [...icons, ...shapes].filter((it) => set.has(it.id));
+    if (items.length < 2) return;
+    const cs = items.map(centerOf);
+    if (how === 'row' || how === 'col') {
+      const k = how === 'row' ? 'y' : 'x';
+      const avg = cs.reduce((a, c) => a + c[k], 0) / cs.length;
+      return shiftItems(multi, (it) => (k === 'y' ? { dx: 0, dy: avg - centerOf(it).y } : { dx: avg - centerOf(it).x, dy: 0 }), 'arrange');
+    }
+    const k = how === 'spaceX' ? 'x' : 'y';
+    const order = [...items].sort((a, b) => centerOf(a)[k] - centerOf(b)[k]);
+    const lo = centerOf(order[0])[k];
+    const hi = centerOf(order[order.length - 1])[k];
+    const step = (hi - lo) / (order.length - 1);
+    const want = new Map(order.map((it, i) => [it.id, lo + step * i]));
+    shiftItems(multi, (it) => (k === 'x' ? { dx: want.get(it.id) - centerOf(it).x, dy: 0 } : { dx: 0, dy: want.get(it.id) - centerOf(it).y }), 'arrange');
+  };
+  // 복사 · 붙여넣기 · 복제
+  const copySel = () => {
+    const set = new Set(picked());
+    if (!set.size) return;
+    clip.current = { icons: icons.filter((ic) => set.has(ic.id)), shapes: shapes.filter((sh) => set.has(sh.id)) };
+  };
+  const paste = () => {
+    const c = clip.current;
+    if (!c || (!c.icons.length && !c.shapes.length)) return;
+    remember();
+    const ni = c.icons.map((ic) => ({ ...moveBy(ic, 2, 2), id: newId() }));
+    const ns = c.shapes.map((sh) => ({ ...moveBy(sh, 2, 2), id: newId() }));
+    clip.current = { icons: ni, shapes: ns }; // 또 붙이면 계속 비켜서
+    setIcons([...icons, ...ni]);
+    setShapes([...shapes, ...ns]);
+    setDirty(true);
+    const ids = [...ni, ...ns].map((x) => x.id);
+    setMulti(ids.length > 1 ? ids : []);
+    setSel(ids.length === 1 ? ids[0] : null);
+  };
+  const removeMany = (ids) => {
+    const set = new Set(ids);
+    remember();
+    setIcons(icons.filter((ic) => !set.has(ic.id)));
+    setShapes(shapes.filter((sh) => !set.has(sh.id)));
+    setDirty(true);
+    setMulti([]);
+    setSel(null);
+  };
+  const toggleMulti = (id) => {
+    const base = multi.length ? multi : sel ? [sel] : [];
+    const next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+    setMulti(next.length > 1 ? next : []);
+    setSel(next.length === 1 ? next[0] : null);
+  };
+
   const onBoardClick = (e) => {
-    if (!canEdit || !tool || drag.current?.moved) return;
+    if (!canEdit || !tool || drag.current?.moved || drag.current?.box) return;
     if (e.target.closest('.dwg-icon') || e.target.closest('.dwg-shape')) return;
     if (tool === 'shape:text') {
       const text = window.prompt('넣을 글자 (예: 거실, 높이 2.4m)', '');
       if (!text || !text.trim()) return;
-      const p = posOf(e);
+      const p = toGrid(posOf(e));
       const sh = { id: newId(), kind: 'text', x: p.x, y: p.y, x2: p.x, y2: p.y, text: text.trim().slice(0, 100), color: pen.color, size: pen.size, fill: false };
       changeShapes([...shapes, sh]);
       setSel(sh.id);
       return;
     }
     if (isShapeTool(tool)) return; // 도형은 끌어서 그림 (onBoardDown)
-    const ic = { id: newId(), type: tool, ...posOf(e), line: toolLine === '' ? null : Number(toolLine), note: '' };
+    const ic = { id: newId(), type: tool, ...magnet(toGrid(posOf(e)), new Set()).p, line: toolLine === '' ? null : Number(toolLine), note: '' };
     change([...icons, ic]);
     setSel(ic.id);
+    setMulti([]);
   };
 
   // 도형 그리기: 누른 자리에서 끈 자리까지
   const onBoardDown = (e) => {
-    if (!canEdit || !isShapeTool(tool) || tool === 'shape:text') return;
+    if (!canEdit || e.button > 0) return;
     if (e.target.closest('.dwg-icon') || e.target.closest('.dwg-shape')) return;
+    const startBox = (mode) => {
+      e.preventDefault();
+      const p = posOf(e);
+      setBox({ x1: p.x, y1: p.y, x2: p.x, y2: p.y, mode });
+      board.current.setPointerCapture?.(e.pointerId);
+      drag.current = { box: mode, moved: false };
+    };
+    // 선택 도구로 빈 곳을 끌면 상자 안의 것을 모두 고름
+    if (!tool && proMulti && e.pointerType !== 'touch') return startBox('select');
+    // 아이콘 도구 + 한 번에 놓기(가로×세로 2개 이상): 끈 상자 안에 같은 간격으로
+    if (tool && !isShapeTool(tool) && proArray && arr.cols * arr.rows > 1) return startBox('array');
+    if (!isShapeTool(tool) || tool === 'shape:text') return;
     e.preventDefault();
-    const p = posOf(e);
+    remember();
+    const p = toGrid(posOf(e));
     const sh = { id: newId(), kind: tool.slice(6), x: p.x, y: p.y, x2: p.x, y2: p.y, text: '', color: pen.color, size: pen.size, fill: false };
     setShapes((prev) => [...prev, sh]);
     setSel(sh.id);
@@ -384,26 +548,50 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     drag.current = { draw: sh.id, moved: false };
   };
 
+  const startGroup = (e) => {
+    const set = new Set(multi);
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    remember();
+    drag.current = { group: true, start: posOf(e), orig: { icons: icons.filter((x) => set.has(x.id)), shapes: shapes.filter((x) => set.has(x.id)) }, moved: false, remembered: true };
+  };
   const onIconDown = (e, ic) => {
     e.stopPropagation();
+    if (canEdit && proMulti && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggleMulti(ic.id);
+    if (canEdit && multi.length > 1 && multi.includes(ic.id)) return startGroup(e);
     setSel(ic.id);
+    setMulti([]);
     if (!canEdit) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { id: ic.id, moved: false };
+    remember();
+    drag.current = { id: ic.id, moved: false, remembered: true };
   };
   // 도형 옮기기(handle 없음) · 끝점 옮기기(handle 1: 시작, 2: 끝)
   const onShapeDown = (e, sh, handle = 0) => {
     e.stopPropagation();
+    if (canEdit && proMulti && !handle && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggleMulti(sh.id);
+    if (canEdit && !handle && multi.length > 1 && multi.includes(sh.id)) return startGroup(e);
     setSel(sh.id);
+    setMulti([]);
     if (!canEdit) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    drag.current = { shape: sh.id, handle, start: posOf(e), orig: sh, moved: false };
+    remember();
+    drag.current = { shape: sh.id, handle, start: posOf(e), orig: sh, moved: false, remembered: true };
   };
   const onMove = (e) => {
     const d = drag.current;
     if (!d) return;
-    const { x, y } = posOf(e);
+    let { x, y } = posOf(e);
     d.moved = true;
+    if (d.box) return setBox((b) => (b ? { ...b, x2: x, y2: y } : b));
+    if (d.group) {
+      const g = { x: x - d.start.x, y: y - d.start.y }; // 한꺼번에 옮길 때는 끈 만큼 그대로
+      const ids = new Set([...d.orig.icons, ...d.orig.shapes].map((it) => it.id));
+      const oi = new Map(d.orig.icons.map((it) => [it.id, it]));
+      const os = new Map(d.orig.shapes.map((it) => [it.id, it]));
+      setIcons((prev) => prev.map((ic) => (ids.has(ic.id) && oi.get(ic.id) ? moveBy(oi.get(ic.id), g.x, g.y) : ic)));
+      return setShapes((prev) => prev.map((sh) => (ids.has(sh.id) && os.get(sh.id) ? moveBy(os.get(sh.id), g.x, g.y) : sh)));
+    }
+    if (!d.box && !d.group) ({ x, y } = toGrid({ x, y }));
     if (d.draw) return setShapes((prev) => prev.map((sh) => (sh.id === d.draw ? { ...sh, x2: x, y2: y } : sh)));
     if (d.shape) {
       const o = d.orig;
@@ -418,10 +606,54 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       }
       return setShapes((prev) => prev.map((sh) => (sh.id === d.shape ? { ...sh, ...next } : sh)));
     }
-    setIcons((prev) => prev.map((ic) => (ic.id === d.id ? { ...ic, x, y } : ic)));
+    const m = magnet({ x, y }, new Set([d.id]));
+    setGuides(m.g);
+    setIcons((prev) => prev.map((ic) => (ic.id === d.id ? { ...ic, ...m.p } : ic)));
+  };
+  // 상자를 놓았을 때: 고르기 또는 한 번에 놓기
+  const finishBox = (d) => {
+    const b = box;
+    setBox(null);
+    if (!b) return;
+    const x1 = Math.min(b.x1, b.x2);
+    const x2 = Math.max(b.x1, b.x2);
+    const y1 = Math.min(b.y1, b.y2);
+    const y2 = Math.max(b.y1, b.y2);
+    if (d.box === 'select') {
+      if (x2 - x1 < 0.8 && y2 - y1 < 0.8) {
+        setMulti([]);
+        setSel(null);
+        return;
+      }
+      const inside = (c) => c.x >= x1 && c.x <= x2 && c.y >= y1 && c.y <= y2;
+      const ids = [...icons, ...shapes].filter((it) => inside(centerOf(it))).map((it) => it.id);
+      setMulti(ids.length > 1 ? ids : []);
+      setSel(ids.length === 1 ? ids[0] : null);
+      return;
+    }
+    // 한 번에 놓기: 상자가 작으면(그냥 누름) 6% 간격
+    const { cols, rows } = arr;
+    const w = x2 - x1 < 1.5 ? 6 * (cols - 1) : x2 - x1;
+    const h = y2 - y1 < 1.5 ? 6 * (rows - 1) : y2 - y1;
+    const sx = x2 - x1 < 1.5 ? b.x1 : x1;
+    const sy = y2 - y1 < 1.5 ? b.y1 : y1;
+    const line = toolLine === '' ? null : Number(toolLine);
+    const add = [];
+    for (let r0 = 0; r0 < rows; r0++)
+      for (let c0 = 0; c0 < cols; c0++)
+        add.push({ id: newId(), type: tool, x: clamp100(sx + (cols > 1 ? (w * c0) / (cols - 1) : w / 2)), y: clamp100(sy + (rows > 1 ? (h * r0) / (rows - 1) : h / 2)), line, note: '' });
+    change([...icons, ...add].slice(0, 400));
+    setMulti(add.map((x) => x.id));
+    setSel(null);
   };
   const onUp = () => {
     const d = drag.current;
+    setGuides(null);
+    if (d?.box) finishBox(d);
+    else if (d?.remembered && !d.moved && hist.current.past.length) {
+      hist.current.past.pop(); // 누르기만 하고 안 옮김 → 되돌리기 기록에서 뺌
+      setHistTick((t) => t + 1);
+    }
     if (d?.draw) {
       // 거의 안 끌었으면 기본 크기로
       setShapes((prev) =>
@@ -431,26 +663,66 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         }),
       );
       setDirty(true);
-    } else if (d?.moved) setDirty(true);
+    } else if (d?.moved && !d.box) setDirty(true);
     setTimeout(() => (drag.current = null), 0);
   };
 
   const selected = icons.find((ic) => ic.id === sel) || null;
   const selShape = shapes.find((sh) => sh.id === sel) || null;
-  const setSelected = (patch) => change(icons.map((ic) => (ic.id === sel ? { ...ic, ...patch } : ic)));
+  const setSelected = (patch) => change(icons.map((ic) => (ic.id === sel ? { ...ic, ...patch } : ic)), `ic:${sel}:${Object.keys(patch).join()}`);
   const setSelShape = (patch) => {
-    changeShapes(shapes.map((sh) => (sh.id === sel ? { ...sh, ...patch } : sh)));
+    changeShapes(shapes.map((sh) => (sh.id === sel ? { ...sh, ...patch } : sh)), `sh:${sel}:${Object.keys(patch).join()}`);
     if (patch.color || patch.size) setPen((p) => ({ ...p, ...(patch.color ? { color: patch.color } : {}), ...(patch.size ? { size: patch.size } : {}) }));
   };
   const removeSelected = () => {
+    if (!sel) return;
     if (selShape) changeShapes(shapes.filter((sh) => sh.id !== sel));
     else change(icons.filter((ic) => ic.id !== sel));
     setSel(null);
   };
   useEffect(() => {
     const key = (e) => {
-      if (!canEdit || !sel || !['Delete', 'Backspace'].includes(e.key) || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
-      removeSelected();
+      if (!canEdit || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !board.current) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const k = e.key.toLowerCase();
+      if (proUndo && mod && k === 'z') {
+        e.preventDefault();
+        return e.shiftKey ? redo() : undo();
+      }
+      if (proUndo && mod && k === 'y') {
+        e.preventDefault();
+        return redo();
+      }
+      if (proMulti && mod && k === 'c' && picked().length) return copySel();
+      if (proMulti && mod && k === 'v' && clip.current) {
+        e.preventDefault();
+        return paste();
+      }
+      if (proMulti && mod && k === 'd' && picked().length) {
+        e.preventDefault();
+        copySel();
+        return paste();
+      }
+      if (proMulti && mod && k === 'a') {
+        e.preventDefault();
+        const ids = [...icons, ...shapes].map((x) => x.id);
+        setMulti(ids.length > 1 ? ids : []);
+        return setSel(ids.length === 1 ? ids[0] : null);
+      }
+      if (proMulti && e.key.startsWith('Arrow') && picked().length) {
+        e.preventDefault();
+        const st = e.shiftKey ? 1 : 0.2;
+        const dx = e.key === 'ArrowLeft' ? -st : e.key === 'ArrowRight' ? st : 0;
+        const dy = e.key === 'ArrowUp' ? -st : e.key === 'ArrowDown' ? st : 0;
+        return shiftItems(picked(), () => ({ dx, dy }), 'nudge');
+      }
+      if (e.key === 'Escape' && (multi.length || sel)) {
+        setMulti([]);
+        return setSel(null);
+      }
+      if (!['Delete', 'Backspace'].includes(e.key)) return;
+      if (multi.length) return removeMany(multi);
+      if (sel) removeSelected();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -458,6 +730,42 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
 
   const width = active?.w ? Math.min(active.w, 1100) : 900;
   const stage = useRef(null);
+  // 손가락 두 개로 확대·축소, Ctrl(⌘)+휠 확대 (기능 drawingTouch)
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    const el = stage.current;
+    if (!proTouch || !el) return;
+    const clampZ = (z) => Math.min(4, Math.max(0.3, Math.round(z * 100) / 100));
+    let pinch = null;
+    const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const start = (e) => {
+      if (e.touches.length === 2) pinch = { d: dist(e.touches), z: zoomRef.current };
+    };
+    const move = (e) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      setZoom(clampZ((pinch.z * dist(e.touches)) / pinch.d));
+    };
+    const end = (e) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    const wheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom(clampZ(zoomRef.current * (e.deltaY < 0 ? 1.1 : 0.9)));
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, [proTouch, activeId, list === null]); // eslint-disable-line react-hooks/exhaustive-deps
   // 보기 전용(고객 화면 등): 처음엔 도면이 화면 폭에 맞게
   useEffect(() => {
     if (canEdit || !active || !stage.current) return;
@@ -665,8 +973,44 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                 </label>
                 <button type="button" className="btn-text-danger" onClick={removeActive}>도면 삭제</button>
               </div>
+              {(proUndo || proSnap || proArray) && (
+                <div className="dwg-pro">
+                  {proUndo && (
+                    <>
+                      <button type="button" className="dwg-tool" onClick={undo} disabled={!hist.current.past.length} title="되돌리기 (Ctrl+Z)">
+                        ↶ 되돌리기
+                      </button>
+                      <button type="button" className="dwg-tool" onClick={redo} disabled={!hist.current.future.length} title="다시하기 (Ctrl+Y)">
+                        ↷ 다시하기
+                      </button>
+                    </>
+                  )}
+                  {proSnap && (
+                    <button type="button" className={`dwg-tool ${grid ? 'active' : ''}`} onClick={() => setGrid((g) => !g)} title="격자를 보이고 놓는 자리를 격자에 맞춤 (자석 맞춤은 늘 켜짐)">
+                      ▦ 격자 {grid ? '켜짐' : '꺼짐'}
+                    </button>
+                  )}
+                  {proArray && tool && !isShapeTool(tool) && (
+                    <span className="dwg-array">
+                      한 번에 놓기 가로
+                      <select className="input-text" value={arr.cols} onChange={(e) => setArr({ ...arr, cols: Number(e.target.value) })}>
+                        {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </select>
+                      × 세로
+                      <select className="input-text" value={arr.rows} onChange={(e) => setArr({ ...arr, rows: Number(e.target.value) })}>
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>{n}</option>
+                        ))}
+                      </select>
+                      {arr.cols * arr.rows > 1 && <span className="sub-text">도면에서 끌면 그 상자 안에 {arr.cols * arr.rows}개가 같은 간격으로 (그냥 누르면 6% 간격)</span>}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="sub-text">
-                {tool === 'shape:text' ? '도면을 누르면 그 자리에 글자를 넣습니다.' : isShapeTool(tool) ? `도면에서 끌면 [${SHAPES[tool.slice(6)].label}]이(가) 그려집니다. 고른 도형은 양 끝 손잡이로 크기 조절, 끌어서 옮김.` : tool ? `도면을 누르면 [${ICONS[tool].label}] 아이콘이 놓입니다.` : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
+                {tool === 'shape:text' ? '도면을 누르면 그 자리에 글자를 넣습니다.' : isShapeTool(tool) ? `도면에서 끌면 [${SHAPES[tool.slice(6)].label}]이(가) 그려집니다. 고른 도형은 양 끝 손잡이로 크기 조절, 끌어서 옮김.` : tool ? `도면을 누르면 [${ICONS[tool].label}] 아이콘이 놓입니다.` : proMulti ? '아이콘을 누르면 선택, 끌면 옮김. 빈 곳을 끌거나 Shift+누르기로 여러 개 고르기 → 한꺼번에 옮기기·줄 맞춤. 화살표 키 조금씩, Ctrl+C·V 복사, Ctrl+D 복제, Delete 삭제' : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
               </div>
             </div>
           )}
@@ -690,19 +1034,75 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               onPointerCancel={onUp}
             >
               <img src={active.image} alt={active.name} draggable={false} />
-              <ShapeLayer w={active.w || 1000} h={active.h || 700} shapes={shapes} sel={sel} canEdit={canEdit} onDown={onShapeDown} />
+              {proSnap && grid && <div className="dwg-grid" style={{ backgroundSize: `${GRID}% ${GRID_Y}%` }} />}
+              <ShapeLayer w={active.w || 1000} h={active.h || 700} shapes={shapes} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} />
               {icons.map((ic) => (
                 <DrawingIcon
                   key={ic.id}
                   type={ic.type}
-                  selected={ic.id === sel}
+                  selected={ic.id === sel || multi.includes(ic.id)}
                   title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line), ic.note].filter(Boolean).join(' · ')}
                   style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)) }}
                   onPointerDown={(e) => onIconDown(e, ic)}
                 />
               ))}
+              {guides?.x != null && <div className="dwg-guide v" style={{ left: `${guides.x}%` }} />}
+              {guides?.y != null && <div className="dwg-guide h" style={{ top: `${guides.y}%` }} />}
+              {box && (
+                <div
+                  className={`dwg-box ${box.mode}`}
+                  style={{ left: `${Math.min(box.x1, box.x2)}%`, top: `${Math.min(box.y1, box.y2)}%`, width: `${Math.abs(box.x2 - box.x1)}%`, height: `${Math.abs(box.y2 - box.y1)}%` }}
+                />
+              )}
             </div>
           </div>
+
+          {canEdit && multi.length > 1 && (
+            <div className="dwg-selected dwg-multi">
+              <b>{multi.length}개 선택</b>
+              <button type="button" className="btn-link" onClick={() => arrange('row')} title="가운데 높이를 같게">⇔ 가로 줄 맞춤</button>
+              <button type="button" className="btn-link" onClick={() => arrange('col')} title="가운데 가로 자리를 같게">⇕ 세로 줄 맞춤</button>
+              {multi.length > 2 && (
+                <>
+                  <button type="button" className="btn-link" onClick={() => arrange('spaceX')} title="양 끝은 그대로, 사이를 같은 간격으로">↔ 가로 같은 간격</button>
+                  <button type="button" className="btn-link" onClick={() => arrange('spaceY')}>↕ 세로 같은 간격</button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn-link"
+                onClick={() => {
+                  copySel();
+                  paste();
+                }}
+              >
+                ⧉ 복제
+              </button>
+              {(() => {
+                const ids = new Set(multi);
+                const sel0 = icons.filter((ic) => ids.has(ic.id));
+                return sel0.length > 0 ? (
+                  <select
+                    className="input-text"
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value === '') return;
+                      const line = e.target.value === 'none' ? null : Number(e.target.value);
+                      change(icons.map((ic) => (ids.has(ic.id) ? { ...ic, line } : ic)));
+                    }}
+                  >
+                    <option value="">아이콘 {sel0.length}개 제품 연결 바꾸기…</option>
+                    <option value="none">제품 연결 안 함</option>
+                    {lines.map((l, i) => (
+                      <option key={i} value={i}>{lineLabel(lines, i)}</option>
+                    ))}
+                  </select>
+                ) : null;
+              })()}
+              <button type="button" className="btn-text-danger" onClick={() => removeMany(multi)}>모두 삭제</button>
+              <button type="button" className="btn-link" onClick={() => setMulti([])}>선택 풀기</button>
+            </div>
+          )}
 
           {selShape && canEdit && (
             <div className="dwg-selected">
@@ -1030,7 +1430,7 @@ function PageChooser({ chooser, setChooser, onDone }) {
 }
 
 // 도형·선·글자 그리기 (도면 그림 위 SVG) — 좌표는 도면 그림 크기(w×h) 기준이라 확대해도 비율 그대로
-function ShapeLayer({ w, h, shapes, sel, canEdit, onDown }) {
+function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown }) {
   if (!shapes.length) return null;
   const X = (v) => (v * w) / 100;
   const Y = (v) => (v * h) / 100;
@@ -1046,7 +1446,7 @@ function ShapeLayer({ w, h, shapes, sel, canEdit, onDown }) {
         ))}
       </defs>
       {shapes.map((s) => {
-        const on = s.id === sel && canEdit;
+        const on = (s.id === sel || multi.includes(s.id)) && canEdit;
         const common = { stroke: s.color, strokeWidth: sw(s), fill: s.fill ? s.color : 'none', fillOpacity: s.fill ? 0.15 : undefined };
         const ev = canEdit ? { onPointerDown: (e) => onDown(e, s) } : {};
         const x1 = Math.min(s.x, s.x2), y1 = Math.min(s.y, s.y2);
