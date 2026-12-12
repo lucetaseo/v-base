@@ -375,13 +375,13 @@ export function TeamSettings() {
         { key: 'name', label: '팀명', className: 'bold-text' },
         { key: 'kind', label: '종류' },
         { key: 'description', label: '설명', className: 'text-left' },
-        ...(currentHasFeature('scheduleBoard') ? [{ key: 'color', label: '달력 색', render: (r) => (r.kind === '시공팀' ? <span className="team-dot" style={{ background: teamColor(r) }} /> : '-') }] : []),
+        ...(currentHasFeature('scheduleTeamColor') ? [{ key: 'color', label: '달력 색', render: (r) => (r.kind === '시공팀' ? <span className="team-dot" style={{ background: teamColor(r) }} /> : '-') }] : []),
       ]}
       fields={[
         { key: 'name', label: '팀명', required: true },
         { key: 'kind', label: '종류', type: 'select', options: ['부서', '시공팀'], help: "시공팀은 계약서 '팀배정'과 기사 소속팀에 사용됩니다." },
         { key: 'description', label: '설명', wide: true },
-        ...(currentHasFeature('scheduleBoard')
+        ...(currentHasFeature('scheduleTeamColor')
           ? [
               {
                 key: 'color',
@@ -435,7 +435,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'category', label: '시공 구분' },
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
-        ...(currentHasFeature('drawingTools')
+        ...(currentHasFeature('drawingIconColors')
           ? [{ key: 'drawingIcon', label: '도면 아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
           : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
@@ -450,7 +450,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', type: 'textarea', rows: 10 },
         { key: 'freeDetail', label: '무료시공내역', type: 'textarea', rows: 10 },
         { key: 'price', label: '금액', type: 'money', help: '계약 등록 [시공선택]에서 이 상품을 고르면 이 금액이 단가로 들어갑니다.' },
-        ...(currentHasFeature('drawingTools')
+        ...(currentHasFeature('drawingIconColors')
           ? [
               {
                 key: 'drawingIcon',

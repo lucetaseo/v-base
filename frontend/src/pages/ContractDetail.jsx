@@ -328,7 +328,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
           save: (d) => contractApi.saveDrawing(selected.id, d),
           remove: (drawingId) => contractApi.removeDrawing(selected.id, drawingId),
           confirm: (drawingId, on) => contractApi.confirmDrawing(selected.id, drawingId, on),
-          ...(currentHasFeature('drawingTools')
+          ...(currentHasFeature('drawingCopy')
             ? {
                 sources: (q) => contractApi.drawingSources(selected.id, { q }),
                 copy: (fromId, opts) => contractApi.copyDrawings(selected.id, fromId, opts),

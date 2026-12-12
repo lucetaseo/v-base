@@ -10,7 +10,7 @@ import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from 
 import { confirmDrawing, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
-import { BIZ_CERT_KIND, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
+import { BIZ_CERT_KIND, TAX_KINDS, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
 import { invalidateNumbers, numberOf } from './numbering.js';
 import { can, ROLES, DATA_SCOPES, DEFAULT_MANAGER_PERMISSIONS, isOwnScopeOnly } from '../auth/permissions.js';
 import {
@@ -789,6 +789,7 @@ export const contracts = {
   async setScheduleMemo(id, memo) {
     const { db, user } = await authorize('schedule.edit');
     requireFeature(db, user, 'scheduleBoard');
+    requireFeature(db, user, 'scheduleMemo');
     const c = findContract(db, user, id);
     const next = String(memo || '').trim().slice(0, 500);
     const before = c.scheduleMemo || '';
@@ -992,6 +993,7 @@ export const contracts = {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
     const c = findContract(db, user, id);
+    if (data.spec !== undefined) requireFeature(db, user, 'drawingSpec'); // ★ 스펙 도면 (도면 도우미 세부 기능)
     const isNew = !data.drawingId;
     const d = saveDrawing(db, user, c, data);
     if (isNew || data.image) addHistory(c, user, isNew ? '도면 추가' : '도면 그림 바꿈', [{ label: '도면', from: '', to: d.name }]);
@@ -1005,6 +1007,7 @@ export const contracts = {
     const { db, user } = await authorize('contract.view');
     requireFeature(db, user, 'drawings');
     requireFeature(db, user, 'drawingTools');
+    requireFeature(db, user, 'drawingCopy');
     return drawingSources(db, findReadableContract(db, user, id), opts);
   },
 
@@ -1012,6 +1015,7 @@ export const contracts = {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
     requireFeature(db, user, 'drawingTools');
+    requireFeature(db, user, 'drawingCopy');
     const c = findContract(db, user, id);
     const from = findReadableContract(db, user, fromId);
     if (from.id === c.id || from.deletedAt) throw new ApiError('불러올 계약을 다시 골라 주세요.');
@@ -1785,7 +1789,7 @@ function customerContractView(db, c) {
       : [],
     scheduleText: textOnly, // 화면: '조명 시공일' 글자로만 · 날짜 없으면 '확정되면 안내'
     scheduleHidden: !showSchedule, // 조명이 아닌 시공: 날짜 대신 '담당자가 따로 안내'
-    tax: hasFeature(company, 'taxRequest') ? { on: true, request: taxRequestView(c) } : null, // 현금영수증·세금계산서 요청
+    tax: hasFeature(company, 'taxRequest') ? { on: true, request: taxRequestView(c), kinds: TAX_KINDS.filter((k) => hasFeature(company, k === '세금계산서' ? 'taxReqInvoice' : 'taxReqCash')), cert: hasFeature(company, 'taxReqCert') } : null, // 현금영수증·세금계산서 요청
     amounts: { total: a.total, discount: a.discount + a.voucher, actual: a.actual - a.canceled, deposit: a.byKind['계약금'] || 0, paid: a.paid - a.refund, balance: a.balance },
     esign: { status: c.esign?.status || ESIGN_STATUS.NONE, token: waiting ? c.esign.token : null, signedAt: c.esign?.signedAt || null },
     drawingCount: customerSeesDrawings(db, c) ? customerDrawingList(db, c).length : 0, // 고객 도면 보기 (기능 drawings + customerDrawings, 확정된 것만)
@@ -1937,11 +1941,13 @@ export const customerApp = {
     requireFeature(db, cust.companyId, 'taxRequest');
     if (taxStateOf(c) === '완료') throw new ApiError('이미 발급이 끝난 요청입니다. 바꿀 내용이 있으면 업체에 문의해 주세요.');
     const v = cleanTaxInput(input);
-    const photo = input.photo ? String(input.photo) : '';
+    requireFeature(db, cust.companyId, v.kind === '세금계산서' ? 'taxReqInvoice' : 'taxReqCash'); // 세부 기능: 받을 종류
+    const certOn = hasFeature(db.companies.find((x) => x.id === cust.companyId), 'taxReqCert'); // 사업자등록증 사진 받기
+    const photo = certOn && input.photo ? String(input.photo) : '';
     if (photo) checkReceiptImage(photo);
     db.paymentReceipts = db.paymentReceipts || [];
     const had = db.paymentReceipts.filter((r) => r.contractId === c.id && r.kind === BIZ_CERT_KIND).length;
-    if (v.kind === '세금계산서' && !photo && !had) throw new ApiError('사업자등록증 사진을 올려 주세요.');
+    if (certOn && v.kind === '세금계산서' && !photo && !had) throw new ApiError('사업자등록증 사진을 올려 주세요.');
     if (photo) {
       db.paymentReceipts = db.paymentReceipts.filter((r) => !(r.contractId === c.id && r.kind === BIZ_CERT_KIND)); // 한 장만 (새로 올리면 바꿈)
       db.paymentReceipts.push({ id: nextId(db, 'paymentReceipts'), companyId: c.companyId, contractId: c.id, paymentId: null, kind: BIZ_CERT_KIND, image: photo, createdAt: nowIso() });

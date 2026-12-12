@@ -2,6 +2,7 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { compressImage } from '../utils/image.js';
 import { PLAN_ACCEPT, planPages } from '../utils/planFile.js';
 import { products as productsApi } from '../api/index.js';
+import { currentHasFeature } from '../constants.js';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
 //   공간별 도면(거실·안방·베란다 …) 위에 조명 아이콘을 놓고(누르기) · 옮기고(끌기) · 지우기, 확대·축소, 범례, 계약 상품 줄과 연결
@@ -92,19 +93,24 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   // 도면 도우미: 계약 품목의 아이콘 모양·색 (상품관리) — 화면이 이미 넣어 보냈으면 그대로, 아니면 상품 목록에서
   const [prodMap, setProdMap] = useState(null);
   useEffect(() => {
-    if (!helper || rawLines.every((l) => l.drawingIcon !== undefined) || !rawLines.some((l) => l.productId)) return;
+    if (!helper || !currentHasFeature('drawingIconColors') || rawLines.every((l) => l.drawingIcon !== undefined) || !rawLines.some((l) => l.productId)) return;
     productsApi
       .list({ includeInactive: true })
       .then((ps) => setProdMap(new Map(ps.map((p) => [p.id, p]))))
       .catch(() => {});
   }, [helper]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 도면 도우미 세부 기능 (큰 기능 drawingTools 가 꺼지면 모두 꺼짐)
+  const palOn = helper && currentHasFeature('drawingLinePalette'); // 계약 품목 버튼
+  const quoteOn = helper && currentHasFeature('drawingQuoteCheck'); // 견적서 ↔ 도면 확인
+  const specOn = helper && currentHasFeature('drawingSpec'); // ★ 스펙 도면
+  const colorOn = helper && currentHasFeature('drawingIconColors'); // 상품별 아이콘·색
   const lines = helper
     ? rawLines.map((l) => {
-        const p = prodMap?.get(Number(l.productId));
-        return { ...l, drawingIcon: l.drawingIcon || p?.drawingIcon || guessIcon(l.name), drawingColor: l.drawingColor || p?.drawingColor || '' };
+        const p = colorOn ? prodMap?.get(Number(l.productId)) : null;
+        return { ...l, drawingIcon: (colorOn && l.drawingIcon) || p?.drawingIcon || guessIcon(l.name), drawingColor: colorOn ? l.drawingColor || p?.drawingColor || '' : '' };
       })
     : rawLines;
-  const [showAllIcons, setShowAllIcons] = useState(!helper || !rawLines.length);
+  const [showAllIcons, setShowAllIcons] = useState(!palOn || !rawLines.length);
   const [picker, setPicker] = useState(false); // 같은 아파트 도면 불러오기 창 (true | 'type' = 타입 기본 도면 먼저)
   const [typeInfo, setTypeInfo] = useState(null); // 아파트 타입 기본 도면 (기능 aptTypePlans — api.typePlans)
   const [activeId, setActiveId] = useState(null);
@@ -546,7 +552,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         <>
           {canEdit && (
             <div className="dwg-toolbar">
-              {helper && lines.length > 0 && (
+              {palOn && lines.length > 0 && (
                 <div className="dwg-palette dwg-line-tools">
                   <span className="sub-text">계약 품목</span>
                   {lines.map((l, i) => {
@@ -576,7 +582,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                 <button type="button" className={`dwg-tool ${tool === null ? 'active' : ''}`} onClick={() => setTool(null)} title="아이콘을 누르면 선택, 끌면 옮김">
                   ✋ 선택·옮기기
                 </button>
-                {helper && lines.length > 0 && (
+                {palOn && lines.length > 0 && (
                   <button type="button" className="btn-link" onClick={() => setShowAllIcons((v) => !v)}>
                     {showAllIcons ? '견적에 없는 아이콘 접기 ▴' : '견적에 없는 아이콘 ▾'}
                   </button>
@@ -584,7 +590,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                 {showAllIcons && TYPES.map((t) => (
                   <button key={t} type="button" className={`dwg-tool ${tool === t ? 'active' : ''}`} onClick={() => {
                     setTool(t);
-                    if (helper) setToolLine('');
+                    if (palOn) setToolLine('');
                   }} title={`${ICONS[t].label} 놓기: 도면을 누르세요`}>
                     <DrawingIcon type={t} style={{ position: 'static', transform: 'none', pointerEvents: 'none' }} /> {ICONS[t].label}
                   </button>
@@ -642,7 +648,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                     <button type="button" className="btn-confirm-sm" onClick={toggleConfirm} title="확정한 도면만 고객 확인 페이지·계약서에 보입니다">✔ 확정 (고객 공개)</button>
                   )
                 )}
-                {helper && !deferred && (
+                {specOn && !deferred && (
                   <button type="button" className={`btn-link ${active.spec ? 'dwg-spec-on' : ''}`} onClick={toggleSpec} title="★ 스펙 도면은 같은 아파트 다른 계약에서 [도면 불러오기] 할 때 맨 위에 나옵니다">
                     {active.spec ? '★ 스펙 도면' : '☆ 스펙 도면으로'}
                   </button>
@@ -763,7 +769,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
                 </span>
               ))}
             </div>
-            {byLine.length > 0 && !renderInfo && !helper && (
+            {byLine.length > 0 && !renderInfo && !quoteOn && (
               <div className="dwg-legend-lines">
                 <b>제품별</b>
                 {byLine.map(({ l, i, n }) => (
@@ -774,7 +780,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               </div>
             )}
           </div>
-          {helper && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} />}
+          {quoteOn && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} />}
         </>
       )}
       {picker && (

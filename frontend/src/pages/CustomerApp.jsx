@@ -271,7 +271,7 @@ function MyContracts({ data, onChanged }) {
 
           {c.drawingCount > 0 && <CustDrawings contractId={c.id} count={c.drawingCount} />}
           {c.docCount > 0 && <CustDocs contractId={c.id} count={c.docCount} />}
-          {c.tax && c.status !== '취소' && (
+          {c.tax && (c.tax.kinds || [1]).length > 0 && c.status !== '취소' && (
             <CustTax
               contract={c}
               onSaved={(nc) => onChanged({ ...data, contracts: data.contracts.map((x) => (x.id === nc.id ? nc : x)) })}
@@ -297,8 +297,10 @@ function MyContracts({ data, onChanged }) {
 // 현금영수증 · 세금계산서 요청 (기능 taxRequest): 요청하면 업체 계약 현황에 바로 표시 → 업체가 발급 후 '발급 완료'
 function CustTax({ contract, onSaved }) {
   const req = contract.tax.request;
+  const kinds = contract.tax.kinds || ['현금영수증', '세금계산서']; // 업체가 받는 종류 (세부 기능)
+  const certOn = contract.tax.cert !== false; // 사업자등록증 사진 받기
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState(req?.kind || '현금영수증');
+  const [kind, setKind] = useState(req?.kind && kinds.includes(req.kind) ? req.kind : kinds[0] || '현금영수증');
   const [number, setNumber] = useState(req?.number || '');
   const [name, setName] = useState(req?.name || '');
   const [email, setEmail] = useState(req?.email || '');
@@ -351,7 +353,7 @@ function CustTax({ contract, onSaved }) {
       {open && (
         <form className="cust-tax-form" onSubmit={submit}>
           <div className="cust-tax-kinds">
-            {['현금영수증', '세금계산서'].map((k) => (
+            {kinds.map((k) => (
               <button key={k} type="button" className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
                 {k}
               </button>
@@ -369,10 +371,12 @@ function CustTax({ contract, onSaved }) {
             <>
               <input className="input-text" placeholder="상호 (회사 이름)" value={name} onChange={(e) => setName(e.target.value)} required />
               <input className="input-text" type="email" inputMode="email" placeholder="계산서 받을 이메일" value={email} onChange={(e) => setEmail(e.target.value)} required />
+              {certOn && (
               <label className="cust-tax-photo">
                 <input type="file" accept="image/*" onChange={pick} hidden />
                 {photo ? <img src={photo} alt="사업자등록증" /> : <span>📷 사업자등록증 사진 {req?.photoCount ? '(올린 사진 있음 — 바꾸려면 누르기)' : '올리기'}</span>}
               </label>
+              )}
             </>
           )}
           <input className="input-text" placeholder="남길 말 (선택)" value={memo} onChange={(e) => setMemo(e.target.value)} maxLength={300} />
