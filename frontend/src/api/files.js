@@ -18,6 +18,7 @@ const FILE_MAX = FILE_MAX_MB * 1024 * 1024;
 const FILES_PER_COMPANY = 300; // 목록은 업체 정보에 담겨 매 요청 함께 읽히므로 적당히
 const PENDING_HOURS = 6; // 올리다 멈춘 자리는 이 시간 뒤 정리
 
+// 사무실 계정만 (manage: 올리기·지우기는 관리자나 설정 권한)
 async function office(manage = false) {
   const { db, user } = await session();
   if (user.role !== ROLES.ADMIN && user.role !== ROLES.MANAGER) throw new ApiError('권한이 없습니다.', 'FORBIDDEN');
@@ -28,12 +29,14 @@ async function office(manage = false) {
   return { db, user, company };
 }
 
+// 파일 저장소 (연결 안 됐으면 오류)
 function store() {
   const s = fileStore();
   if (!s || !s.configured()) throw new ApiError('파일 저장소가 연결되어 있지 않습니다. 운영자에게 문의해 주세요.');
   return s;
 }
 
+// 화면용 파일 모양
 const view = (f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, memo: f.memo || '', byName: f.byName, createdAt: f.createdAt });
 
 export const companyFiles = {

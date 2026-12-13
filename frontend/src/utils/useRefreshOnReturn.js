@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 //  트래픽 절약: 앱 전환이 잦아도 10초에 한 번까지만
 const MIN_INTERVAL = 10000;
 
+// 화면이 다시 보이면 load() 다시 부르기
 export function useRefreshOnReturn(load) {
   useEffect(() => {
     let last = Date.now();

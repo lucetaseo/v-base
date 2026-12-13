@@ -1,3 +1,4 @@
+// 기사 시공 기록 보기 조각
 import React, { useState } from 'react';
 import { materialText } from '../utils/contract.js';
 

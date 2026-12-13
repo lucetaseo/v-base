@@ -1,3 +1,6 @@
+// 계약 등록·수정 화면 (계약서 작성)
+// 고객·현장 → 시공 구분·품목·금액 → 입금 → 시공 일정(기사 배정) → 저장 (+ 도면·실물 계약서 사진·현장 서명)
+// [+ 시공 추가]로 같은 현장에 다른 구분 시공을 함께 등록 (ExtraWork)
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   contracts as contractApi,
@@ -73,6 +76,7 @@ const actualOf = (w) => {
   return calcAmounts({ ...w, totalAmount: (w.lineItems || []).length ? lineTotal : w.totalAmount }).actual;
 };
 
+// 빈 시공 회차 한 줄
 const emptySchedule = () => ({ date: '', time: '', ampm: '', assignType: ASSIGN_TYPES.ENGINEER, engineerId: '', teamId: '', memo: '' });
 
 // 기사의 담당시공에 이 구분이 들어 있는지 (예전 데이터는 category 글자로 판단)
@@ -81,6 +85,7 @@ const doesCategory = (en, category) => (Array.isArray(en.categories) && en.categ
 // 업체 구분 목록 + 이 계약의 원래 구분 (운영자가 목록에서 뺐어도 예전 계약은 그대로 보이게)
 const catsWith = (current) => (current && !currentCategories().includes(current) ? [...currentCategories(), current] : currentCategories());
 
+// 처음 양식 값: 수정이면 저장된 계약으로, 새 계약이면 업체 기본값으로 채움
 function initialForm(contract, company, user) {
   if (contract) {
     const steps = contract.schedules.map((s) => ({
@@ -180,12 +185,14 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     });
     return () => releaseGuard.current();
   }, [isEdit]);
+  // 저장·취소로 나갈 때: 나가기 확인을 풀고 닫기
   const close = (...args) => {
     releaseGuard.current();
     onClose(...args);
   };
 
   useEffect(() => {
+    // 처음 열 때: 복사·같은 현장 추가·수정 여부에 맞춰 양식 채우기
     if (!isEdit && prefillCopy) {
       contractApi
         .get(prefillCopy)
@@ -225,6 +232,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
   const scheduleDates = [...(form?.schedules || []), ...extras.flatMap((w) => w.schedules || [])].map((s) => s.date).filter(Boolean).sort();
   const datesKey = scheduleDates.join(',');
   useEffect(() => {
+    // 입력한 시공일들의 기사 휴무 불러오기 (휴무인 기사 표시용)
     if (!scheduleDates.length) {
       setOffs([]);
       return;
@@ -243,6 +251,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
 
   if (!form) return <div className="page-card page-loading">불러오는 중...</div>;
 
+  // 양식 칸 하나 바꾸기
   const set = (name, value) => setForm((prev) => ({ ...prev, [name]: value }));
   // 계약서 스캔(AI) 결과 넣기 — 읽은(빈 값이 아닌) 칸만, 품목이 있으면 품목 줄로 (총 금액은 품목 합계), 메모는 뒤에 붙임
   const applyScan = (v, image) => {
@@ -259,12 +268,16 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     });
     if (image) setPaper((p) => ({ ...p, add: [...p.add, image] }));
   };
+  // 입력칸 이름(name) 그대로 저장
   const onField = (e) => set(e.target.name, e.target.value);
+  // 시공 회차 i 고치기
   const setStep = (i, patch) =>
     setForm((prev) => ({ ...prev, schedules: prev.schedules.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  // 입금 줄 i 고치기
   const setPay = (i, patch) =>
     setForm((prev) => ({ ...prev, payments: prev.payments.map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
 
+  // 기존 계약자 찾아 이름·연락처 채우기
   const searchCustomer = async () => {
     const q = form.customerName || form.customerPhone;
     if (!q.trim()) {
@@ -278,6 +291,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     }
   };
 
+  // 저장: 검사 → 계약 저장 → 실물 계약서 사진·도면 저장 → (새 계약이면) 현장 서명
   const handleSave = async (e) => {
     e.preventDefault();
     // 상품명 없는 줄은 서버가 받지 않음 → 금액이 사라지지 않게 저장 전에 알려 줌
@@ -385,6 +399,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     }
   };
 
+  // 라디오 버튼 묶음 만들기
   const radios = (name, list, value = form[name], onChange = (v) => set(name, v)) =>
     list.map((v) => (
       <label key={v} className="radio-item">
@@ -402,6 +417,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     !!String(w.items || '').trim() ||
     !!Number(w.totalAmount) ||
     (w.schedules || []).some((x) => x.date || x.engineerId || x.teamId);
+  // 시공 구분 켜기·끄기 (내용이 있으면 빼기 전에 물어봄)
   const toggleCategory = (c, on) => {
     if (on) {
       setExtras((prev) => [...prev, newExtra(c)]);
@@ -947,10 +963,13 @@ function ExtraWork({ no, work, products, showAmount, stepCtx, onChange, onRemove
   const lineTotal = work.lineItems.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.unitPrice) || 0), 0);
   const payments = work.payments || [];
   const amounts = calcAmounts({ ...work, payments, totalAmount: work.lineItems.length ? lineTotal : work.totalAmount });
+  // 이 시공의 입금 줄 고치기
   const setPay = (i, patch) => onChange({ payments: payments.map((p, j) => (j === i ? { ...p, ...patch } : p)) });
   const steps = work.schedules?.length ? work.schedules : [emptySchedule()];
   const [schedOpen, setSchedOpen] = useState(false); // 일정 칸 펼침 (휴대폰·태블릿에서만 접힘)
+  // 이 시공의 일정 회차 고치기
   const setStep = (i, patch) => onChange({ schedules: steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  // 라디오 버튼 묶음
   const radios = (field, values) =>
     values.map((v) => (
       <label key={v} className="radio-item">
@@ -1105,6 +1124,7 @@ function ExtraWork({ no, work, products, showAmount, stepCtx, onChange, onRemove
 // 시공 회차 하나의 칸들: 시공일·시간 + 시공담당(기사/팀 배정, 휴무 표시)
 //   본 계약의 시공정보와 [+ 시공 추가]의 일정에서 같이 씀. 휴무(offs)는 부모가 입력된 날짜로 불러 줌
 function ScheduleStep({ i, s, name, category, onPatch, settings, timeOpts, engineers, crewTeams, offs }) {
+  // 그 기사의 그날 휴무
   const offOf = (engineerId, date) => offs.find((o) => String(o.engineerId) === String(engineerId) && o.date === date);
   const slot = slotOf(s, settings);
   const selectedOff = s.assignType === ASSIGN_TYPES.ENGINEER && s.engineerId && s.date ? offOf(s.engineerId, s.date) : null;
@@ -1208,6 +1228,7 @@ const ADDON = '추가시공품목';
 // 상세품목 칸 높이: 줄바꿈과 글자 수에 맞춰 (최대 6줄, 넘으면 스크롤)
 const detailRows = (text) => Math.min(6, Math.max(1, String(text || '').split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length / 26)), 0)));
 const kindOfProduct = (p) => (p && p.kind && p.kind !== '패키지' ? ADDON : '패키지');
+// 상품 품목 줄 (패키지·추가 상품, 수량·단가)
 function ProductLines({ products, category, all, onAll, lines, onLines, showPrice = true, paint = false }) {
   // 이름 가나다순, 숫자는 크기대로 (메디알레1 → 2 → … → 10), 이름이 같으면 등록 번호순
   const byName = (a, b) => String(a.name || '').trim().localeCompare(String(b.name || '').trim(), 'ko', { numeric: true }) || a.id - b.id;
@@ -1222,7 +1243,9 @@ function ProductLines({ products, category, all, onAll, lines, onLines, showPric
     { kind: '패키지', items: pickable.filter((p) => kindOfProduct(p) === '패키지' && (all || p.category === category)).sort(byName) },
     { kind: ADDON, items: pickable.filter((p) => kindOfProduct(p) === ADDON && (all || p.category === category)).sort(byName) },
   ];
+  // 품목 줄 i 고치기
   const setLine = (i, patch) => onLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // 상품을 골라 품목 줄 추가
   const add = (kind, id) => {
     const p = products.find((x) => x.id === Number(id));
     if (!p) return;
@@ -1234,6 +1257,7 @@ function ProductLines({ products, category, all, onAll, lines, onLines, showPric
     const cur = lines[i].places || [];
     setLine(i, { places: cur.includes(place) ? cur.filter((x) => x !== place) : [...cur, place] });
   };
+  // 상품 고르기 목록에 보일 이름 ([구분] 이름 — 가격)
   const label = (g, p) => `${all ? `[${p.category}] ` : ''}${p.name}${showPrice ? ` — ${won(p.price)}원` : ''}`;
   return (
     <div className="product-picker">
@@ -1357,6 +1381,7 @@ function ProductSearch({ items, kind, label, onPick }) {
 
 // 세대 참고 링크 (기능 householdLinks): 제목 + 주소 줄 여러 개 (최대 30개, http(s) 주소만 저장됨)
 function LinksEditor({ links, onChange }) {
+  // 링크 줄 i 고치기
   const setRow = (i, patch) => onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
   return (
     <div className="links-editor">

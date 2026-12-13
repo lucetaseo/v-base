@@ -7,8 +7,10 @@
 export const PLAN_ACCEPT = 'image/*,.pdf,.pptx,application/pdf,application/vnd.openxmlformats-officedocument.presentationml.presentation,.ppt';
 export const PLAN_PAGES_MAX = 20; // 한 파일에서 꺼내는 최대 페이지
 
+// 파일 확장자
 const ext = (name) => String(name || '').toLowerCase().split('.').pop();
 
+// 도면 파일 → 페이지 그림들 (그림은 그대로, PDF·PPT 는 장마다)
 export async function planPages(file) {
   const e = ext(file.name);
   if (file.type.startsWith('image/') && !/emf|wmf|tiff?$/.test(e)) return [{ label: file.name, file }];
@@ -47,6 +49,7 @@ async function pdfPages(file) {
 
 // PPTX: 슬라이드마다 붙어 있는 그림 (슬라이드 순서 → 그 슬라이드의 그림 순서)
 const IMG_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp' };
+// PPT(pptx) 를 열어 슬라이드 순서대로 그림 꺼내기
 async function pptxPages(file) {
   const { unzipSync, strFromU8 } = await import('fflate');
   let zip;
@@ -85,6 +88,7 @@ async function pptxPages(file) {
   return out.slice(0, PLAN_PAGES_MAX);
 }
 
+// XML 태그 속성 값
 const attr = (tag, name) => (tag.match(new RegExp(`\\s${name.replace(':', '\\:')}="([^"]*)"`)) || [])[1] || '';
 const num = (p) => Number((p.match(/(\d+)\.xml$/) || [])[1] || 0);
 // 슬라이드 기준 상대 경로(../media/image1.png) → zip 안의 경로

@@ -1,3 +1,5 @@
+// 로그인 상태 보관소 — 누가 로그인했는지(user)·어느 업체인지(company)를 모든 화면에 나눠 줌
+//   useAuth() 로 꺼내 씀 (login · logout · refresh · handleError)
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { API_MODE, auth, imports } from '../api/index.js';
 import { can } from './permissions.js';
@@ -6,8 +8,10 @@ import { endStalePcLogin } from '../utils/pcSession.js';
 import { setCurrentCompany } from '../constants.js';
 import { tabApp } from '../api/sessionSlots.js';
 
+// 로그인 정보를 담는 그릇
 const AuthContext = createContext(null);
 
+// 앱 전체를 감싸서 로그인 정보를 제공하는 칸
 export function AuthProvider({ children }) {
   const [state, setState] = useState({ user: null, company: null, loading: true });
   setCurrentCompany(state.company); // 화면의 시공 구분 목록 = 이 업체 것 (운영자가 정한 순서)
@@ -22,6 +26,7 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // 처음 열 때 로그인 상태를 서버에서 읽어 옴
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -95,4 +100,5 @@ export function AuthProvider({ children }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+// 화면에서 로그인 정보 꺼내 쓰기: const { user, company, logout } = useAuth()
 export const useAuth = () => useContext(AuthContext);

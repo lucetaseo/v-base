@@ -45,6 +45,7 @@ import { OWNER_FIX, ownerFixKey } from './ownerFixData.js';
 // 검색
 // ------------------------------------------------------------
 
+// 검색 기준 날짜 (계약일 / 시공일들 / 등록일 등) — 여러 개면 목록으로
 const contractDateOf = (c, dateType) => {
   switch (dateType) {
     case 'contractDate':
@@ -64,6 +65,7 @@ const contractDateOf = (c, dateType) => {
   }
 };
 
+// 계약 하나가 검색 조건(기간·구분·상태·이름 등)에 맞는지
 export function matchesFilter(c, f) {
   if (f.startDate || f.endDate) {
     const dates = contractDateOf(c, f.dateType || 'contractDate');
@@ -94,13 +96,16 @@ export function matchesFilter(c, f) {
 //   계약 번호는 그대로 (번호는 전체 계약의 계약일 순서로 계산)
 export const RECENT_DAYS = 365;
 const SEARCH_KEYS = ['startDate', 'endDate', 'aptName', 'dong', 'ho', 'customerName', 'phone'];
+// '최근 목록' 기준 날짜 (오늘 − RECENT_DAYS)
 function recentCutoff() {
   const d = new Date(Date.now() - RECENT_DAYS * 86400000);
   return d.toISOString().slice(0, 10);
 }
+// 최근 목록만 보여 줄지 (기능 recentList, 검색어·휴지통·AS·전체 연도면 아님)
 export function usesRecentOnly(company, f = {}) {
   return hasFeature(company, 'recentList') && !f.allYears && !f.trash && !f.as && !SEARCH_KEYS.some((k) => String(f[k] || '').trim());
 }
+// 최근 목록에 넣을 계약인지 (진행 중이거나 최근에 계약·수정)
 export function isRecentContract(c, cutoff = recentCutoff()) {
   if (c.status !== '시공완료' && c.status !== '취소') return true; // 진행 중인 계약은 오래돼도 보임
   if ((c.contractDate || '') >= cutoff) return true;
@@ -130,8 +135,10 @@ function shortHash(text) {
 // 입력 정규화 + 검증 (서버 검증에 해당)
 // ------------------------------------------------------------
 
+// 목록에 있는 값만 받고 아니면 기본값
 const oneOf = (v, list, fallback) => (list.includes(v) ? v : fallback);
 
+// 입력받은 시공 회차들을 정리 (우리 업체 기사·팀만, 기사 보고 내용은 이전 값 유지)
 function normalizeSchedules(db, user, input = [], prev = []) {
   const companyId = user.companyId;
   const engineerIds = new Set(db.engineers.filter((e) => e.companyId === companyId).map((e) => e.id));
@@ -161,8 +168,10 @@ function normalizeSchedules(db, user, input = [], prev = []) {
   return out;
 }
 
+// 회차의 날짜·시간·배정을 한 줄 글자로 (바뀌었는지 비교용)
 const scheduleKey = (s) => [s?.date, s?.time, s?.ampm, s?.assignType, s?.engineerId, s?.teamId].join('|');
 
+// 바뀐 회차만 배정 가능한지 검사 (휴무·겹침 등)
 function assertSchedulesAssignable(db, user, schedules, prev = [], contractId) {
   schedules.forEach((s, i) => {
     if (scheduleKey(s) === scheduleKey(prev[i])) return; // 바뀐 회차만 검사
@@ -170,6 +179,7 @@ function assertSchedulesAssignable(db, user, schedules, prev = [], contractId) {
   });
 }
 
+// 화면에서 받은 계약 내용을 검사·정리해 저장할 모양으로 (권한 없는 칸은 기존 값 유지)
 function normalizeContractInput(db, user, data, existing) {
   const company = db.companies.find((c) => c.id === user.companyId);
   const brands = company.brands?.length ? company.brands : [company.name];
@@ -318,6 +328,7 @@ function normalizeContractInput(db, user, data, existing) {
 // 입금 1건 정규화. 카드번호는 뒤 4자리만 저장 (전체 카드번호 저장 금지)
 // 세대 참고 링크: 제목 + http(s) 주소, 최대 10개 (빈 줄·잘못된 주소는 버림)
 export const LINKS_MAX = 30; // 세대 참고 링크 최대 (아르떼 요청으로 10 → 30)
+// 세대 참고 링크 정리 (제목 50자·주소 500자, http(s) 주소만)
 function cleanLinks(list) {
   return (Array.isArray(list) ? list : [])
     .map((l) => ({ title: String(l?.title || '').trim().slice(0, 50), url: String(l?.url || '').trim().slice(0, 500) }))
@@ -326,6 +337,7 @@ function cleanLinks(list) {
     .map((l) => ({ title: l.title || l.url.replace(/^https?:\/\//i, '').slice(0, 50), url: l.url }));
 }
 
+// 입금 한 건 검사·정리 (금액은 0보다 커야 함)
 function normalizePayment(p, id) {
   const amount = Math.round(Number(p.amount) || 0);
   if (amount <= 0) throw new ApiError('입금액을 입력해 주세요.');
@@ -354,6 +366,7 @@ function normalizePayment(p, id) {
 // ------------------------------------------------------------
 const RECEIPT_MAX = 3 * 1024 * 1024; // 사진 1장 최대 약 3MB (화면에서 줄여서 올림)
 
+// 영수증 사진 형식·크기 검사
 function checkReceiptImage(img) {
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(img))) throw new ApiError('사진 파일(jpg, png)만 첨부할 수 있습니다.');
   if (img.length > RECEIPT_MAX) throw new ApiError('사진이 너무 큽니다. 다시 찍거나 작은 사진으로 올려 주세요.');
@@ -361,6 +374,7 @@ function checkReceiptImage(img) {
 
 const RECEIPTS_PER_PAYMENT = 5; // 입금 1건당 사진 최대 장수
 
+// 입금 한 건의 영수증 사진들
 const receiptsOf = (db, c, payment) => (db.paymentReceipts || []).filter((r) => r.contractId === c.id && r.paymentId === payment.id);
 
 // 입금의 사진 바꾸기
@@ -423,6 +437,7 @@ const CUSTOMER_LINKS_VERSION = 1;
 //   나중에 사진에서 고객명·연락처를 읽어 채우는 기능(글자 인식)도 이 사진을 씀
 const PAPER_KIND = 'contractPaper';
 export const PAPER_PHOTOS_MAX = 10;
+// 계약의 실물 계약서 사진들
 const paperPhotosOf = (db, c) => (db.paymentReceipts || []).filter((r) => r.contractId === c.id && r.kind === PAPER_KIND);
 
 // ---------------- AS 사진 ----------------
@@ -431,6 +446,7 @@ const paperPhotosOf = (db, c) => (db.paymentReceipts || []).filter((r) => r.cont
 const AS_KIND = 'asPhoto';
 export const AS_PHOTOS_MAX = 10; // AS 한 회차 사진 최대 (한 번에 보내는 건 AS_PHOTOS_PER_SEND 장씩 — 요청 용량 한도)
 export const AS_PHOTOS_PER_SEND = 5;
+// 계약의 AS 사진들
 const asPhotosOf = (db, c) => (db.paymentReceipts || []).filter((r) => r.contractId === c.id && r.kind === AS_KIND);
 
 // 같은 계약 묶음: 같은 계약자 + 같은 현장(아파트/동/호)의 시공들
@@ -445,6 +461,7 @@ const groupKey = (c) => [c.customerId, c.aptName, c.dong, c.ho].join('|');
 const signKey = (c) =>
   [String(c.customerName || '').replace(/\s+/g, ''), digitsOnly(c.customerPhone), c.brand, formatAddress(c), c.contractDate || ''].join('|');
 
+// 함께 서명받을 계약 묶음 (같은 계약자·현장, 함께 서명하는 구분들)
 function signBundle(db, user, base, pool = visibleContracts(db, user)) {
   if (base.deletedAt || !SIGN_TOGETHER.includes(base.category)) return [base];
   const key = signKey(base);
@@ -519,6 +536,7 @@ const sameCustomer = (cust, name, phone, site) => {
   return String(cust.name || '').replace(/\s+/g, '') === String(name || '').replace(/\s+/g, '') && digitsOnly(cust.phone1) === d && (d !== '' || (cust.address1 || '') === siteAddress(site));
 };
 
+// 계약자 찾기 — 없으면 새로 만들고, 있으면 연락처 갱신
 function upsertCustomerForContract(db, user, name, phone, phone2, site) {
   const d = digitsOnly(phone);
   let cust = db.customers.find((c) => c.companyId === user.companyId && sameCustomer(c, name, phone, site));
@@ -551,6 +569,7 @@ const SAMPLE_LAST = ['김', '이', '박', '최', '정', '강', '조', '윤', '�
 const SAMPLE_FIRST = ['민준', '서연', '도윤', '지우', '하준', '서윤', '시우', '하은', '주원', '지유', '지호', '수아', '예준', '지민', '건우', '채원', '현우', '다은', '준서', '예린'];
 const SAMPLE_APTS = ['샘플힐스테이트', '시연자이', '데모푸르지오', '예시래미안', '가상아이파크', '테스트e편한세상'];
 
+// 샘플 계약을 넣을 업체 찾기 (운영자만)
 async function sampleTarget(companyId) {
   const { db, user } = await authorize();
   if (user.role !== ROLES.SUPER) throw new ApiError('운영자만 사용할 수 있습니다.', 'FORBIDDEN');
@@ -629,6 +648,7 @@ export const contracts = {
   },
 
 
+  // 계약 하나 보기 (화면용 모양, 서명 그림 포함)
   async get(id) {
     const { db, user } = await authorize('contract.view');
     const c = findReadableContract(db, user, id);
@@ -637,6 +657,7 @@ export const contracts = {
     return view;
   },
 
+  // 계약 등록
   async create(data) {
     const { db, user } = await authorize('contract.create');
     const fields = normalizeContractInput(db, user, data, null);
@@ -743,6 +764,7 @@ export const contracts = {
     return { removed: before - db.contracts.length };
   },
 
+  // 계약 수정 (바뀐 칸은 수정로그에 남김)
   async update(id, data) {
     const { db, user } = await authorize('contract.edit');
     const c = findContract(db, user, id);
@@ -874,6 +896,7 @@ export const contracts = {
     return { photoCount: entry.photoCount };
   },
 
+  // 휴지통으로 보내기
   async moveToTrash(ids) {
     const { db, user } = await authorize('contract.delete');
     ids.forEach((id) => {
@@ -885,6 +908,7 @@ export const contracts = {
     saveDb(db);
   },
 
+  // 휴지통에서 되살리기
   async restore(ids) {
     const { db, user } = await authorize('contract.delete');
     ids.forEach((id) => {
@@ -896,6 +920,7 @@ export const contracts = {
     saveDb(db);
   },
 
+  // 휴지통에서 완전히 지우기 (계약번호 다시 매김)
   async purge(ids) {
     const { db, user } = await authorize('contract.delete');
     const set = new Set(ids.map(Number));
@@ -989,6 +1014,7 @@ export const contracts = {
     return listDrawings(db, c);
   },
 
+  // 시공 도면 저장 (새 도면 또는 고친 도면)
   async saveDrawing(id, data = {}) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1011,6 +1037,7 @@ export const contracts = {
     return drawingSources(db, findReadableContract(db, user, id), opts);
   },
 
+  // 다른 계약의 도면을 이 계약으로 복사 (도면 도우미)
   async copyDrawings(id, fromId, opts = {}) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1033,6 +1060,7 @@ export const contracts = {
     return typePlansFor(db, findReadableContract(db, user, id));
   },
 
+  // 아파트 타입 기본 도면을 이 계약으로 복사
   async copyTypePlans(id, apartmentId, typeId, opts = {}) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1047,6 +1075,7 @@ export const contracts = {
     return listDrawings(db, c);
   },
 
+  // 이 계약 도면을 아파트 타입 기본 도면으로 저장
   async saveAsTypePlan(id, drawingId, opts = {}) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1057,6 +1086,7 @@ export const contracts = {
     return r;
   },
 
+  // 도면 확정 / 확정 취소 (확정한 도면만 고객에게 보임)
   async confirmDrawing(id, drawingId, on = true) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1075,6 +1105,7 @@ export const contracts = {
     const c = findReadableContract(db, user, id);
     return { docs: customerDocsOf(c), files: await contractFileList(c) };
   },
+  // 고객에게 보여 줄 문서 고르기
   async setCustomerDocs(id, docs) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'customerDocs');
@@ -1084,6 +1115,7 @@ export const contracts = {
     saveDb(db);
     return { docs: customerDocsOf(c) };
   },
+  // 고객 공개 파일 올리기 시작 (올릴 주소 받기)
   async addFile(id, file) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'customerDocs');
@@ -1092,6 +1124,7 @@ export const contracts = {
     saveDb(db);
     return r;
   },
+  // 파일 올리기 끝났음을 확인
   async confirmFile(id, fileId) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'customerDocs');
@@ -1101,6 +1134,7 @@ export const contracts = {
     saveDb(db);
     return { ok: true };
   },
+  // 고객 공개 파일 지우기
   async removeFile(id, fileId) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'customerDocs');
@@ -1145,6 +1179,7 @@ export const contracts = {
       .map((r) => ({ id: r.id, image: r.image, createdAt: r.createdAt }));
   },
 
+  // 도면 지우기
   async removeDrawing(id, drawingId) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'drawings');
@@ -1190,6 +1225,7 @@ export const contracts = {
     return contractView(c, user, db);
   },
 
+  // 시공 사진 한 장 지우기
   async removeStepPhoto(id, photoId) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'stepPhotos');
@@ -1243,6 +1279,7 @@ export const contracts = {
     };
   },
 
+  // 실물 계약서 사진 목록
   async paperPhotos(id) {
     const { db, user } = await authorize('contract.view');
     const c = findReadableContract(db, user, id);
@@ -1284,6 +1321,7 @@ export const contracts = {
     return { images, image: images[0].image, createdAt: images[0].createdAt }; // image: 예전 화면 호환
   },
 
+  // 입금 등록 (금액 권한 필요)
   async addPayment(id, payment) {
     const { db, user } = await authorize('contract.edit');
     if (!can(user, 'contract.amount')) throw new ApiError('금액·입금 정보 권한이 없습니다.', 'FORBIDDEN');
@@ -1299,6 +1337,7 @@ export const contracts = {
     return contractView(c, user, db);
   },
 
+  // 입금 수정
   async updatePayment(id, paymentId, payment) {
     const { db, user } = await authorize('contract.edit');
     if (!can(user, 'contract.amount')) throw new ApiError('금액·입금 정보 권한이 없습니다.', 'FORBIDDEN');
@@ -1330,6 +1369,7 @@ export const contracts = {
     return contractView(c, user, db);
   },
 
+  // 입금 삭제 (영수증 사진도 함께)
   async removePayment(id, paymentId) {
     const { db, user } = await authorize('contract.edit');
     if (!can(user, 'contract.amount')) throw new ApiError('금액·입금 정보 권한이 없습니다.', 'FORBIDDEN');
@@ -1461,6 +1501,7 @@ export const contracts = {
   },
 };
 
+// 링크용 고유값 만들기
 const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 // ---------------- 고객 링크 사용 기간 (기능 customerLinkExpiry) ----------------
@@ -1468,13 +1509,18 @@ const newToken = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}
 //   서명 링크 값으로 고객 페이지에 들어올 때는 서명 요청·서명한 때부터 30일 (서명 화면 자체는 그대로 열림)
 export const CUSTOMER_LINK_DAYS = 30;
 const DAY_MS = 86400000;
+// 이 계약 업체가 링크 30일 기능을 켰는지
 const linkExpiryOn = (db, c) => hasFeature(db.companies.find((x) => x.id === c.companyId), 'customerLinkExpiry');
+// 고객 링크를 만든 때 (없으면 계약 등록일)
 const customerTokenIssuedAt = (c) => c.customerTokenAt || c.createdAt || '';
+// 만든 지 30일이 지났는지
 const tooOld = (at) => !at || !(Date.now() - Date.parse(at) <= CUSTOMER_LINK_DAYS * DAY_MS);
+// 고객 링크 새로 만들기
 function issueCustomerToken(c) {
   c.customerToken = newToken();
   c.customerTokenAt = nowIso();
 }
+// 고객 링크 기간이 지났는지
 const customerTokenExpired = (db, c) => linkExpiryOn(db, c) && tooOld(customerTokenIssuedAt(c));
 // 링크 값이 없거나 기간이 지났으면 새로 만듦 → 새로 만들었으면 true
 function ensureCustomerToken(db, c) {
@@ -1482,6 +1528,7 @@ function ensureCustomerToken(db, c) {
   issueCustomerToken(c);
   return true;
 }
+// 서명 링크 기간이 지났는지 (마지막 요청·서명 때부터)
 const esignLinkExpired = (db, c) => {
   if (!linkExpiryOn(db, c)) return false;
   const at = [c.esign?.signedAt, c.esign?.requestedAt].filter(Boolean).sort().pop() || c.createdAt;
@@ -1489,6 +1536,7 @@ const esignLinkExpired = (db, c) => {
 };
 const LINK_EXPIRED_MSG = `링크 사용 기간(${CUSTOMER_LINK_DAYS}일)이 지났습니다. 업체에 새 링크를 요청해 주세요.`;
 
+// 고객에게 보낼 서명 주소
 const signUrlOf = (token) => `${publicBaseUrl().replace(/\/+$/, '')}/sign/${token}`;
 
 // ============================================================
@@ -1548,6 +1596,7 @@ export const esign = {
     };
   },
 
+  // 고객 서명 저장 (묶음 계약 모두 서명 완료)
   async sign(token, { signerName, signature, agreed }) {
     const db = await loadDb();
     const list = bundleByToken(db, token);
@@ -1731,6 +1780,7 @@ export const notifications = {
     }
   },
 
+  // 이 계약의 알림톡 보낸 기록
   async history(contractId) {
     const { db, user } = await authorize('contract.view');
     return clone(db.notifications.filter((n) => n.companyId === user.companyId && n.contractId === contractId));
@@ -1747,7 +1797,9 @@ export const notifications = {
 //   보여주는 것: 진행상태·시공일정·담당기사·금액 요약·고객 참고사항·계약서(서명) — 내부 메모·입금 상세는 제외
 // ============================================================
 
+// 이름 비교용 (띄어쓰기 무시)
 const nameKey = (s) => String(s || '').replace(/\s+/g, '');
+// 이 계약이 로그인한 고객의 것인지 (업체·이름·전화)
 const ownedBy = (c, cust) =>
   c.companyId === cust.companyId &&
   !c.deletedAt &&
@@ -1757,6 +1809,7 @@ const ownedBy = (c, cust) =>
 // 기능 customerScheduleText: 고객에게는 조명 시공일만 글자로 (목공·도배 등은 날짜가 자주 바뀌어 알리지 않음, 달력 숨김)
 const isLightingContract = (c) => /조명/.test(c.category || '');
 
+// 고객 화면에 보여 줄 계약 모양 (금액·서명·일정·문서 수)
 function customerContractView(db, c) {
   const a = calcAmounts(c);
   const waiting = c.esign?.status === ESIGN_STATUS.WAITING || c.esign?.status === ESIGN_STATUS.SIGNED;
@@ -1811,16 +1864,19 @@ function customerDocItems(db, c) {
     fileIds: d.fileIds,
   };
 }
+// 고객이 받을 수 있는 문서 수
 const customerDocCount = (db, c) => {
   const it = customerDocItems(db, c);
   return it ? (it.contract ? 1 : 0) + it.drawings.length + (it.statement ? 1 : 0) + it.fileIds.length : 0;
 };
 
+// 고객에게 도면을 보여 주는 업체인지
 const customerSeesDrawings = (db, c) => {
   const company = db.companies.find((x) => x.id === c.companyId);
   return hasFeature(company, 'drawings') && hasFeature(company, 'customerDrawings');
 };
 
+// 고객 로그인 상태 확인 (없으면 오류)
 async function customerSession(db) {
   const raw = (await getSession()) || {};
   const cust = raw.customer;
@@ -1830,6 +1886,7 @@ async function customerSession(db) {
   return cust;
 }
 
+// 고객 로그인 상태 저장 (직원 로그인은 그대로 둠)
 async function startCustomerSession(company, name, phone) {
   const raw = (await getSession()) || {};
   const { exp, ...keep } = raw; // eslint-disable-line no-unused-vars
@@ -1870,6 +1927,7 @@ export const customerApp = {
     return customerApp.me();
   },
 
+  // 로그인한 고객 정보 + 내 계약들
   async me() {
     const db = await loadDb();
     const cust = await customerSession(db);
@@ -1963,6 +2021,7 @@ export const customerApp = {
     return customerContractView(db, c);
   },
 
+  // 고객 로그아웃 (직원 로그인은 그대로)
   async logout() {
     const raw = (await getSession()) || {};
     const { exp, customer, ...keep } = raw; // eslint-disable-line no-unused-vars
@@ -1993,6 +2052,7 @@ function drawingGroup(db, c, { forCustomer = false } = {}) {
 export const SHARED_ROW = '여러 기사 공동 시공';
 
 export const reports = {
+  // 통계용 계약 목록 (기간 안, 휴지통 제외)
   async contracts({ dateType = 'contractDate', from, to } = {}) {
     const { db, user } = await authorize('stats.view');
     return visibleContracts(db, user)
@@ -2078,6 +2138,7 @@ export const reports = {
 
 const IMPORT_BATCH_MAX = 200;
 
+// 가져오기는 업체 관리자만
 function authorizeImport(ctx) {
   if (ctx.user.role !== 'ADMIN') throw new ApiError('데이터 가져오기는 업체 관리자만 할 수 있습니다.', 'FORBIDDEN');
   return ctx;
@@ -2090,11 +2151,13 @@ function authorizeImport(ctx) {
 const OLD_SYNC_MARK = '기존 프로그램 파일로 일정 맞춤'; // 예전 번호로 찾던 때의 기록 (잘못 맞춰졌을 수 있음)
 const SYNC_MARK = '기존 프로그램 파일 일정 반영';
 const FIX_MARK = '기존 프로그램 파일로 일정 바로잡음';
+// 예전 번호로 맞춰졌고 아직 바로잡지 않은 계약인지
 function needsRepair(c) {
   const h = (c.history || []).map((x) => x.action || '');
   const last = h.findLastIndex((a) => a.startsWith(OLD_SYNC_MARK));
   return last >= 0 && !h.slice(last + 1).some((a) => a.startsWith(FIX_MARK));
 }
+// 예전 프로그램 파일 한 줄로 이 계약의 일정·기사·상태 맞추기
 function syncFromLegacy(db, user, c, r, engineerFor) {
   const exact = needsRepair(c);
   const changes = [];
@@ -2150,6 +2213,7 @@ function importOnly(db, c) {
   );
 }
 
+// 가져오기 중 새 기사 만들기 (구분은 이름에서 짐작)
 function newEngineer(db, user, { name, loginId = '', phone = '', categories }) {
   const cats = categories && categories.length ? categories : categoriesFromName(name);
   const e = {
@@ -2175,6 +2239,7 @@ function newEngineer(db, user, { name, loginId = '', phone = '', categories }) {
 }
 
 export const imports = {
+  // 기사 목록 가져오기 (같은 이름은 건너뜀)
   async engineers(list = []) {
     const { db, user } = authorizeImport(await authorize('settings.manage'));
     const result = { created: 0, skipped: 0, errors: [] };

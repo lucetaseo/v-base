@@ -1,3 +1,4 @@
+// 입금 영수증 사진 칸 — 계약 수정 화면의 입금 줄마다
 import React, { useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import { contracts as contractApi } from '../api/index.js';
@@ -13,11 +14,13 @@ export const MAX_PHOTOS = 5; // 입금 1건당 영수증 사진 최대 장수 (�
 export default function PaymentPhotos({ contractId, payment, onChange }) {
   const [view, setView] = useState(null);
   const [loading, setLoading] = useState(false);
+  // 지금 보일 사진 수 = 저장된 것(지울 것 빼고) + 새로 고른 것
   const saved = (payment._saved || []).filter((r) => !(payment._remove || []).includes(r.id));
   const added = payment._add || [];
   const savedCount = payment._saved ? saved.length : Math.max(0, (payment.receiptCount || (payment.hasReceipt ? 1 : 0)) - (payment._remove || []).length);
   const total = savedCount + added.length;
 
+  // [저장된 사진]을 누르면 그때 서버에서 불러옴
   const loadSaved = async () => {
     setLoading(true);
     try {
@@ -30,6 +33,7 @@ export default function PaymentPhotos({ contractId, payment, onChange }) {
     }
   };
 
+  // 사진 고르기: 줄여서(압축) 새로 고른 목록에 넣음 — 최대 장수까지만
   const pick = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';

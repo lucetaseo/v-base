@@ -14,14 +14,17 @@ const FILE_MAX = CONTRACT_FILE_MAX_MB * 1024 * 1024;
 const FILES_PER_CONTRACT = 50; // 세대 파일 (아르떼 요청으로 20 → 50)
 const PENDING_HOURS = 6; // 올리다 멈춘 자리는 이 시간 뒤 정리
 
+// 다 올라간 파일만
 const readyFiles = (c) => (c.contractFiles || []).filter((f) => f.ready);
 
+// 고객에게 보여 줄 문서 설정 (지금 있는 파일만)
 export function customerDocsOf(c) {
   const d = c.customerDocs || {};
   const ids = new Set(readyFiles(c).map((f) => f.id));
   return { contract: !!d.contract, drawings: !!d.drawings, statement: !!d.statement, fileIds: (d.fileIds || []).filter((id) => ids.has(id)) };
 }
 
+// 고객에게 보여 줄 문서 저장 (없는 파일 번호는 버림)
 export function setCustomerDocs(c, docs = {}) {
   const ids = new Set(readyFiles(c).map((f) => f.id));
   const fileIds = [...new Set((Array.isArray(docs.fileIds) ? docs.fileIds : []).map(Number))].filter((id) => ids.has(id));
@@ -29,12 +32,14 @@ export function setCustomerDocs(c, docs = {}) {
   c.updatedAt = nowIso();
 }
 
+// 파일 저장소 (연결 안 됐으면 오류)
 function store() {
   const s = fileStore();
   if (!s || !s.configured()) throw new ApiError('파일 저장소가 연결되어 있지 않습니다. 운영자에게 문의해 주세요.');
   return s;
 }
 
+// 화면용 파일 모양
 const fileView = (f) => ({ id: f.id, name: f.name, size: f.size, type: f.type, byName: f.byName || '', createdAt: f.createdAt });
 
 // 올린 파일 목록 + 내려받기 주소 (only: 이 번호들만)
@@ -64,6 +69,7 @@ export async function addContractFile(user, c, { name, size, type } = {}) {
   return { fileId: id, uploadUrl: await s.uploadUrl(path) };
 }
 
+// 올리기 끝난 파일 표시
 export function confirmContractFile(c, fileId) {
   const f = (c.contractFiles || []).find((x) => x.id === Number(fileId));
   if (!f) throw new ApiError('파일을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -72,6 +78,7 @@ export function confirmContractFile(c, fileId) {
   return f;
 }
 
+// 파일 지우기 (저장소에서도)
 export async function removeContractFile(c, fileId) {
   const f = (c.contractFiles || []).find((x) => x.id === Number(fileId));
   if (!f) throw new ApiError('파일을 찾을 수 없습니다.', 'NOT_FOUND');

@@ -25,6 +25,7 @@ import { COOKIE_NAME, decodeSession, encodeSession, parseCookies, sessionCookie 
 import { APP_HEADER, CO_HEADER, DEVICE_HEADER, appOf, mergeSession, viewSession } from '../frontend/src/api/sessionSlots.js';
 
 const store = new AsyncLocalStorage();
+// 깊은 복사
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 // 업무 코드가 쓰는 저장/세션/암호화 기능을 서버용으로 연결
@@ -290,6 +291,7 @@ const FOCUS_CALLS = new Set([
   'contracts.saveDrawing',
   'contracts.removeDrawing',
 ]);
+// 이 요청이 다루는 계약 번호들 (필요한 계약만 읽기용)
 const focusOf = (name, args) => (name === 'contracts.create' ? [] : [].concat(args[0]).map(Number).filter((x) => Number.isSafeInteger(x)));
 
 const STATUS = { UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404 };
@@ -298,6 +300,7 @@ const LOCK_TIMEOUT = () => (/^\d{1,5}(ms|s)$/.test(String(process.env.DB_LOCK_TI
 
 // 서버 인스턴스마다 첫 요청 때 한 번 DB 준비 (표 생성 / 최초 운영자 계정)
 let ready = null;
+// 첫 요청 때 한 번: 표 만들기·운영자 계정
 function ensureReady() {
   if (!ready) {
     ready = (async () => {
@@ -346,6 +349,7 @@ async function writeAuditLog(client, { name, args, session, db, scope, changes }
   }
 }
 
+// 로그인 상태 바꾸기 + 쿠키 만들기
 function writeSession(ctx, full) {
   ctx.fullSession = full;
   ctx.session = viewSession(full, ctx.app, ctx.co);
@@ -409,6 +413,7 @@ export async function handleRpc(req) {
   }
 }
 
+// 요청 하나 처리: 로그인·잠금 → DB 읽기 → 업무 함수 실행 → 바뀐 것만 저장 → 수정로그
 async function handleRpcOnce(req, attempt) {
   const { body, headers } = req;
   const { service, method, args = [] } = body || {};
@@ -593,6 +598,7 @@ async function handleRpcOnce(req, attempt) {
   }
 }
 
+// 업체 정보 한 줄 읽기
 async function companyRow(client, companyId) {
   const r = await client.query(`SELECT data FROM companies WHERE id = $1`, [companyId]);
   return r.rows[0]?.data || null;
@@ -638,6 +644,7 @@ async function verifyFast({ slimIds, client, fullScope, fn, args, ctx, sessionAt
   if (problems.length) throw new Error(`[빠른 읽기 비교] ${name}: ${problems.join(', ')}`);
 }
 
+// JSON 응답 만들기
 function json(status, body, headers = {}) {
   return { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }, body: JSON.stringify(body) };
 }

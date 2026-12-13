@@ -1,3 +1,4 @@
+// 자재요청 화면 (상단 메뉴 [자재요청])
 import React, { useCallback, useEffect, useState } from 'react';
 import { materials } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -22,15 +23,18 @@ export default function MaterialPage({ onCount }) {
       setRows([]);
     }
   }, [state, handleError, onCount]);
+  // 처음 열 때 목록 불러오기 (화면으로 돌아오면 다시)
   useEffect(() => {
     load();
   }, [load]);
   useRefreshOnReturn(load);
 
+  // 요청 상태 바꾸기 (준비 중 · 발송 완료 · 불가 등) → 목록 다시 읽기
   const update = async (r, patch) => {
     await materials.update(r.contractId, r.id, patch);
     load();
   };
+  // 지금 목록을 엑셀로 내려받기
   const excel = () =>
     downloadExcel(
       (rows || []).map((r) => ({

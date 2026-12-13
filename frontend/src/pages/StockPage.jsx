@@ -1,3 +1,4 @@
+// 통계정보 > 재고체크 화면
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { stocks } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -11,11 +12,16 @@ const MOVE_TYPES = [
   ['사용', '쓴 수량 (−)'],
   ['실사', '실제로 세어 본 남은 수량 (그 수량으로 맞춤)'],
 ];
+// 수량을 읽기 쉽게 (1,234.5)
 const num = (n) => (Number(n) || 0).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+// 수량 입력에서 숫자·소수점만 남기기
 const cleanQty = (v) => v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
+// 최소 수량 이하인지 (부족 표시)
 const low = (r) => r.minQty > 0 && r.qty <= r.minQty;
 
+// 새 품목 입력 양식
 const emptyItem = () => ({ name: '', category: '공통', spec: '', unit: '통', minQty: '', startQty: '', memo: '' });
+// 새 입고·사용·실사 기록 입력 양식
 const emptyMove = () => ({ itemId: '', date: today(), type: '사용', qty: '', memo: '' });
 
 // 기록마다 그 시점의 재고 (최근 기록이 위로)
@@ -30,6 +36,7 @@ function withBalance(moves = []) {
     .reverse();
 }
 
+// 재고체크 화면: 품목 목록 · 물품 사용/입고/실사 · 품목 등록
 export default function StockPage() {
   const { can, handleError } = useAuth();
   const [rows, setRows] = useState([]);
@@ -56,12 +63,14 @@ export default function StockPage() {
         .catch(handleError),
     [handleError],
   );
+  // 처음 열 때 불러오기 (품목이 없으면 품목 등록 화면부터)
   useEffect(() => {
     load().then((list) => {
       if (list && !list.some((r) => r.active !== false)) setMode('item'); // 품목이 없으면 등록부터
     });
   }, [load]);
 
+  // 저장·삭제 공통: 처리 중 표시 → 목록 다시 읽기
   const run = async (fn) => {
     setSaving(true);
     try {
@@ -74,6 +83,7 @@ export default function StockPage() {
     }
   };
 
+  // 검색어·구분·부족만·사용 안 함 보기 조건에 맞는 품목만
   const shown = useMemo(() => {
     const q = query.trim();
     return rows.filter(
@@ -98,6 +108,7 @@ export default function StockPage() {
   };
   const lowCount = rows.filter((r) => r.active !== false && low(r)).length;
 
+  // 품목 저장 (새로 / 수정)
   const saveItem = (e) => {
     e.preventDefault();
     run(async () => {
@@ -110,6 +121,7 @@ export default function StockPage() {
     });
   };
 
+  // 품목 지우기 (기록이 있으면 '사용 안 함'으로만)
   const removeItem = (r) => {
     const msg = r.moves?.length ? `[${r.name}] 입출고 기록이 있어 '사용 안 함'으로 바꿉니다. 계속할까요?` : `[${r.name}] 품목을 삭제할까요?`;
     if (!window.confirm(msg)) return;
@@ -119,6 +131,7 @@ export default function StockPage() {
     });
   };
 
+  // 입고·사용·실사 기록 저장
   const addMove = (e) => {
     e.preventDefault();
     run(async () => {
@@ -128,6 +141,7 @@ export default function StockPage() {
     });
   };
 
+  // 기록 하나 지우기 (한 번 묻고)
   const removeMove = (m) => {
     if (!window.confirm(`${m.date} ${m.type} ${num(m.qty)}${picked.unit} 기록을 삭제할까요?`)) return;
     run(() => stocks.removeMove(picked.id, m.id));

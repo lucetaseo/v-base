@@ -13,9 +13,11 @@ export const STEP_PHOTOS_MAX = 30; // 회차 하나 최대 (평균 10장 — 넉
 export const STEP_PHOTOS_PER_SEND = 5; // 한 번에 보내는 장수 (요청 용량 한도)
 const IMAGE_MAX = 3 * 1024 * 1024; // 1장 최대 약 3MB (화면에서 줄여서 올림)
 
+// 계약(·회차)의 시공 사진들
 const rowsOf = (db, c, stepIndex) =>
   (db.paymentReceipts || []).filter((r) => r.contractId === c.id && r.kind === STEP_KIND && (stepIndex === null || Number(r.stepIndex) === stepIndex));
 
+// 회차 번호 검사 (없는 회차면 오류)
 export function stepIndexOf(c, stepIndex) {
   const i = Number(stepIndex);
   if (!Number.isInteger(i) || i < 0 || !c.schedules?.[i]) throw new ApiError('시공 회차를 찾을 수 없습니다.', 'NOT_FOUND');
@@ -88,7 +90,9 @@ export function lineKeysOf(c) {
   });
 }
 
+// ISO 시각 형식인지
 const isIso = (v) => /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || ''));
+// 사진 설명 정리 (품목·공간·특이사항 길이 제한)
 const noteOf = (p) => ({ item: String(p?.item || '').trim().slice(0, 50), space: String(p?.space || '').trim().slice(0, 30), memo: String(p?.memo || '').trim().slice(0, 500) });
 
 // 사진의 품목·공간·특이사항 고치기 — onlyMine: 기사는 본인이 올린 사진만

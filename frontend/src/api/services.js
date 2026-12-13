@@ -58,6 +58,7 @@ export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from '.
 //   데모 모드(브라우저)에서는 기록하지 않음
 // ============================================================
 export const auditLogs = {
+  // 수정로그 목록 (업체 관리자만, 기간·누가·검색어로 거르기)
   async list({ from = '', to = '', actor = '', q = '' } = {}) {
     const { db, user } = await session();
     if (user.role !== ROLES.ADMIN) throw new ApiError('업체 관리자만 볼 수 있습니다.', 'FORBIDDEN');
@@ -143,6 +144,7 @@ export const auditLogs = {
 // 비밀번호 확인 — 연속으로 틀려도 잠그지 않음 (업체 요청으로 로그인 잠김 기능 없앰)
 const LOGIN_FAIL_MSG = '아이디 또는 비밀번호가 올바르지 않습니다.';
 
+// 비밀번호가 맞는지 (틀리면 같은 안내 문구로 오류)
 async function checkPassword(db, rec, password) {
   if (await verifyPassword(password, rec.passwordHash)) return;
   throw new ApiError(LOGIN_FAIL_MSG);
@@ -186,10 +188,12 @@ export const auth = {
     return auth.me();
   },
 
+  // 로그아웃
   async logout() {
     await clearSession();
   },
 
+  // 로그인한 계정·업체 정보 (화면 첫 불러오기)
   async me() {
     const { db, user } = await session();
     const company = db.companies.find((c) => c.id === user.companyId) || null;
@@ -201,6 +205,7 @@ export const auth = {
     return { user: publicUser(user), company: company && clone(co) };
   },
 
+  // 비밀번호 바꾸기 (지금 비밀번호 확인 후, 기사는 기사 정보에 저장)
   async changePassword(currentPassword, newPassword) {
     const { db, user } = await session();
     const record = user.role === ROLES.ENGINEER ? db.engineers.find((e) => e.id === user.engineerId) : user;
@@ -219,6 +224,7 @@ export const auth = {
 
 // 업체 주소 코드: veritybase.vercel.app/{코드}  (영문 소문자로 시작, 영문 소문자·숫자·-, 2~20자)
 export const RESERVED_CODES = ['admin', 'api', 'sign', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'settings', 'me', 'engineer', 'assets', 'login', 'uffice', 'www', 'c', 'e', 'm'];
+// 업체 주소 코드 검사 (영문 소문자로 시작, 다른 업체와 겹치면 안 됨)
 function normalizeCode(db, code, exceptId) {
   const v = String(code || '').trim().toLowerCase();
   if (!/^[a-z][a-z0-9-]{1,19}$/.test(v)) throw new ApiError('업체 주소 코드는 영문 소문자로 시작하는 영문·숫자·- 2~20자로 입력해 주세요. (예: thegood)');
@@ -235,6 +241,7 @@ export const companies = {
     return c ? { code: c.code, name: c.name, periodStart: c.periodStart || '', periodEnd: c.periodEnd || '', linkOnly: hasFeature(c, 'customerLinkOnly') } : null;
   },
 
+  // 업체 목록 (운영자만)
   async list() {
     const { db, user } = await session();
     if (user.role !== ROLES.SUPER) throw new ApiError('권한이 없습니다.', 'FORBIDDEN');
@@ -281,6 +288,7 @@ export const companies = {
     return clone(newCompany);
   },
 
+  // 업체 정보 수정 (운영자 — 이름·사용 기간·기능 스위치 등)
   async update(id, patch) {
     const { db, user } = await session();
     if (user.role !== ROLES.SUPER) throw new ApiError('권한이 없습니다.', 'FORBIDDEN');
@@ -367,6 +375,7 @@ export const companies = {
 // 계정 (운영자: 업체 관리자 / 관리자: 실장)   GET/POST/PATCH /api/users
 // ============================================================
 
+// 새 계정 모양 만들기 (아이디·비밀번호 검사 + 비밀번호 암호화)
 async function buildUser(db, data) {
   const loginId = (data.loginId || '').trim();
   if (!/^[a-zA-Z0-9_.-]{3,20}$/.test(loginId)) throw new ApiError('아이디는 영문/숫자 3~20자로 입력해 주세요.');
@@ -407,6 +416,7 @@ function sanitizePermissions(actor, permissions = []) {
 }
 
 export const users = {
+  // 계정 목록 (운영자: 업체 관리자들 / 업체 관리자: 우리 업체 계정들)
   async list() {
     const { db, user } = await session();
     if (user.role === ROLES.SUPER) return db.users.filter((u) => u.role === ROLES.ADMIN).map(publicUser);
@@ -440,6 +450,7 @@ export const users = {
     return publicUser(newUser);
   },
 
+  // 계정 수정 (이름·권한·비밀번호 다시 정하기 등)
   async update(id, patch) {
     const { db, user } = await session();
     const target = db.users.find((u) => u.id === id);
@@ -481,6 +492,7 @@ export const users = {
 //   조회는 업체 내 모든 계정 가능(계약 등록 화면에서 사용), 변경은 settings.manage 권한
 // ============================================================
 
+// 기사·팀·상품·아파트 같은 기본 목록 공통 틀 (목록·저장·삭제)
 function masterTable(table, { normalize, sort, beforeRemove, present = (r) => r }) {
   return {
     async list({ includeInactive = false } = {}) {
@@ -527,6 +539,7 @@ function masterTable(table, { normalize, sort, beforeRemove, present = (r) => r 
 // 예전 기사 데이터는 담당시공이 하나(category)뿐이라, 없으면 그것으로 채움
 const categoriesOf = (e) => (Array.isArray(e.categories) ? e.categories : CATEGORIES.filter((c) => c === e.category));
 
+// 꼭 넣어야 하는 칸 검사 (비었으면 오류)
 const required = (v, msg) => {
   if (!String(v ?? '').trim()) throw new ApiError(msg);
   return String(v).trim();
@@ -650,11 +663,13 @@ const productTable = masterTable('products', {
 //   사진은 사진 표(paymentReceipts)에 kind 'productPhoto', productId 로 (사진 저장소를 켜면 저장소로), 상품에는 hasPhoto 만
 export const products = {
   ...productTable,
+  // 상품 사진 보기
   async photo(id) {
     const { db, user } = await session();
     const row = (db.paymentReceipts || []).find((r) => r.kind === 'productPhoto' && r.productId === Number(id) && r.companyId === user.companyId);
     return { image: row?.image || '' };
   },
+  // 상품 사진 저장 (빈 값이면 지우기)
   async setPhoto(id, image) {
     const { db, user } = await authorize('settings.manage');
     const p = db.products.find((x) => x.id === Number(id) && x.companyId === user.companyId);
@@ -670,6 +685,7 @@ export const products = {
   },
 };
 
+// 우리 업체 아파트 찾기 (없으면 오류)
 const findApt = (db, user, id) => {
   const a = db.apartments.find((x) => x.id === Number(id) && x.companyId === user.companyId);
   if (!a) throw new ApiError('아파트를 찾을 수 없습니다.', 'NOT_FOUND');
@@ -702,6 +718,7 @@ export const apartments = {
     saveDb(db);
     return out;
   },
+  // 아파트 타입에 기본 도면 추가
   async addPlan(id, typeId, data = {}) {
     const { db, user } = await authorize('settings.manage');
     requireFeature(db, user, 'aptTypePlans');
@@ -709,6 +726,7 @@ export const apartments = {
     saveDb(db);
     return p;
   },
+  // 기본 도면 이름 바꾸기
   async renamePlan(id, typeId, planId, name) {
     const { db, user } = await authorize('settings.manage');
     requireFeature(db, user, 'aptTypePlans');
@@ -716,6 +734,7 @@ export const apartments = {
     saveDb(db);
     return p;
   },
+  // 기본 도면 지우기
   async removePlan(id, typeId, planId) {
     const { db, user } = await authorize('settings.manage');
     requireFeature(db, user, 'aptTypePlans');
@@ -784,6 +803,7 @@ function findPurchase(db, user, id) {
 }
 
 export const purchases = {
+  // 매입·매출 목록 (기간)
   async list({ from = '', to = '' } = {}) {
     const { db, user } = await authorize('purchase.manage');
     requireFeature(db, user, 'purchases');
@@ -827,6 +847,7 @@ export const purchases = {
     return clone(row);
   },
 
+  // 매입·매출 한 건 지우기 (재고에 넣은 것도 빼기)
   async remove(id) {
     const { db, user } = await authorize('purchase.manage');
     requireFeature(db, user, 'purchases');
@@ -844,20 +865,24 @@ export const purchases = {
 // ============================================================
 export const STOCK_MOVE_TYPES = ['입고', '사용', '실사'];
 
+// 수량 칸 검사 (소수 둘째 자리까지, 0 이상)
 const qtyOf = (v, msg) => {
   const n = Math.round(Number(String(v ?? '').replace(/,/g, '')) * 100) / 100; // 소수 둘째 자리까지 (예: 0.5통)
   if (!Number.isFinite(n) || n < 0) throw new ApiError(msg);
   return n;
 };
 
+// 재고 수량 계산: 날짜 순으로 입고는 더하고 출고는 빼고, 실사는 그 수로 맞춤
 export function stockQty(item) {
   return [...(item.moves || [])]
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
     .reduce((q, m) => (m.type === '실사' ? m.qty : m.type === '입고' ? q + m.qty : q - m.qty), 0);
 }
 
+// 화면용 재고 모양 (지금 수량 포함)
 const presentStock = (item) => ({ ...item, qty: Math.round(stockQty(item) * 100) / 100 });
 
+// 우리 업체 재고 품목 찾기 (없으면 오류)
 function findStock(db, user, id) {
   const item = db.stocks.find((r) => r.id === Number(id) && r.companyId === user.companyId);
   if (!item) throw new ApiError('재고 품목을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -865,11 +890,13 @@ function findStock(db, user, id) {
   return item;
 }
 
+// 매입을 재고에서 빼기 (입고 기록 지우기)
 function unlinkPurchaseStock(db, user, purchase) {
   const item = db.stocks.find((r) => r.id === purchase.stockItemId && r.companyId === user.companyId);
   if (item) item.moves = (item.moves || []).filter((m) => m.purchaseId !== purchase.id);
 }
 
+// 매입을 재고 품목에 입고로 넣기 (다른 품목이었으면 먼저 빼기)
 function linkPurchaseStock(db, user, purchase, d) {
   const itemId = Number(d.stockItemId) || null;
   if (purchase.stockItemId) unlinkPurchaseStock(db, user, purchase);
@@ -887,6 +914,7 @@ function linkPurchaseStock(db, user, purchase, d) {
 }
 
 export const stocks = {
+  // 재고 품목 목록
   async list({ includeInactive = false } = {}) {
     const { db, user } = await authorize('stock.manage');
     requireFeature(db, user, 'stocks');
@@ -898,6 +926,7 @@ export const stocks = {
     );
   },
 
+  // 재고 품목 등록·수정
   async saveItem(d = {}) {
     const { db, user } = await authorize('stock.manage');
     requireFeature(db, user, 'stocks');
@@ -937,6 +966,7 @@ export const stocks = {
     saveDb(db);
   },
 
+  // 재고 입고·출고·실사 기록 추가
   async addMove(itemId, d = {}) {
     const { db, user } = await authorize('stock.manage');
     requireFeature(db, user, 'stocks');
@@ -979,6 +1009,7 @@ function findCallLog(db, user, id) {
 }
 
 export const callLogs = {
+  // 상담내역 목록 (이름·전화·내용 검색)
   async list({ q = '' } = {}) {
     const { db, user } = await authorize('calllog.manage');
     requireFeature(db, user, 'callLog');
@@ -995,6 +1026,7 @@ export const callLogs = {
       .map((r) => ({ ...clone(r), writerName: names.get(r.createdBy) || '' }));
   },
 
+  // 상담내역 저장 (새로 / 고치기)
   async save(d = {}) {
     const { db, user } = await authorize('calllog.manage');
     requireFeature(db, user, 'callLog');
@@ -1017,6 +1049,7 @@ export const callLogs = {
     return clone(row);
   },
 
+  // 상담내역 지우기
   async remove(id) {
     const { db, user } = await authorize('calllog.manage');
     requireFeature(db, user, 'callLog');
@@ -1031,6 +1064,7 @@ export const callLogs = {
 // ============================================================
 
 export const customers = {
+  // 계약자 목록 (이름·전화 검색)
   async list(query = '') {
     const { db, user } = await authorize('customer.view');
     const q = query.trim();
@@ -1068,6 +1102,7 @@ export const customers = {
       });
   },
 
+  // 전화번호로 계약자 찾기 (10자리 이상일 때)
   async findByPhone(phone) {
     const { db, user } = await authorize('customer.view');
     const d = digitsOnly(phone);
@@ -1079,6 +1114,7 @@ export const customers = {
     );
   },
 
+  // 계약자 저장 (새로 / 고치기)
   async save(data) {
     const { db, user } = await authorize('customer.edit');
     if (!data.name?.trim()) throw new ApiError('이름을 입력해 주세요.');
@@ -1113,6 +1149,7 @@ export const customers = {
     return clone(target);
   },
 
+  // 계약자 지우기 (계약이 남아 있으면 안 됨)
   async remove(id) {
     const { db, user } = await authorize('customer.edit');
     const linked = db.contracts.filter((c) => c.customerId === id && !c.deletedAt).length;

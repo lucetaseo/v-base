@@ -1,3 +1,5 @@
+// 일정 달력 화면 (상단 메뉴 [일정관리])
+// 달력(담당별 건수) + 고른 날짜의 상세일정 · 기사 배정 · 휴무 · 박람회 · 엑셀 내려받기
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   contracts as contractApi,
@@ -22,6 +24,7 @@ import { backdrop } from '../utils/backdrop.js';
 import { navigateForward } from '../router.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 
+// 달력 칸에 붙이는 시공 구분 한 글자 (줄눈 → '줄)')
 const CATEGORY_SHORT = { 청소: '청', 줄눈: '줄', 나노코팅: '나', 탄성: '탄', 새집증후군: '새', 페인트: '페', 기타: '기' };
 const short = (category) => (CATEGORY_SHORT[category] ? `${CATEGORY_SHORT[category]})` : '');
 // 이름 앞에 이미 "줄)"·"탄,줄)" 같은 표시가 있으면 구분 표시를 또 붙이지 않음 ("줄)줄)공두환" 방지)
@@ -33,6 +36,7 @@ const FAIR_ONLY = '__fair'; // 첫 칸 '박람회' (박람회 일정만 보기)
 // 고른 거르기(구분·기사·상태)는 이 탭에서 기억 — 배정하러 계약 화면에 갔다 와도 '전체'로 풀리지 않게
 const FILTER_KEY = 'vb.scheduleFilter';
 const EMPTY_FILTER = { category: '', engineerId: '', status: '', view: '' };
+// 이 탭에 기억해 둔 거르기 읽기 (없으면 빈 값)
 function savedFilter() {
   try {
     const v = JSON.parse(window.sessionStorage.getItem(FILTER_KEY) || 'null');
@@ -42,6 +46,7 @@ function savedFilter() {
   }
 }
 
+// 일정관리 화면 본체
 export default function ScheduleManagement() {
   const { company, can, handleError } = useAuth();
   const showAmount = can('contract.amount');
@@ -121,6 +126,7 @@ export default function ScheduleManagement() {
     teamApi.list().then((t) => setCrewTeams(t.filter((x) => x.kind === '시공팀'))).catch(() => {});
   }, []);
 
+  // 달 넘기기
   const moveMonth = (delta) => {
     const d = new Date(year, month - 1 + delta, 1);
     setYear(d.getFullYear());
@@ -128,6 +134,7 @@ export default function ScheduleManagement() {
     setSelectedDate(null);
   };
 
+  // 오늘 날짜로
   const goToday = () => {
     setYear(now.getFullYear());
     setMonth(now.getMonth() + 1);
@@ -164,6 +171,7 @@ export default function ScheduleManagement() {
   const teamById = useMemo(() => Object.fromEntries(crewTeams.map((t) => [t.id, t])), [crewTeams]);
   const engById = useMemo(() => Object.fromEntries(engineers.map((e) => [e.id, e])), [engineers]);
   const whoKey = (it) => (!it.assigneeName ? 'none' : it.assignType === 'team' ? `t${it.teamId}` : `e${it.engineerId}`);
+  // 일정 한 건의 색 (담당별)
   const colorOf = (it) => {
     if (!it.assigneeName) return '#9ca3af';
     if (it.assignType === 'team') return teamColor(teamById[it.teamId] || { id: it.teamId });
@@ -209,6 +217,7 @@ export default function ScheduleManagement() {
     return [...m.values()].sort((a, b) => (a.key === 'none' ? -1 : b.key === 'none' ? 1 : a.name.localeCompare(b.name)));
   }, [dayAll, teamById, engById]); // eslint-disable-line react-hooks/exhaustive-deps
   const details = whoOn && who ? dayAll.filter((it) => whoKey(it) === who) : dayAll;
+  // 일정 메모 저장
   const saveMemo = async () => {
     try {
       await contractApi.setScheduleMemo(memoEdit.contractId, memoEdit.text);
@@ -232,6 +241,7 @@ export default function ScheduleManagement() {
     }
     openAssign(row);
   };
+  // 배정 바꾸기 창 열기
   const openAssign = (row) =>
     setEditItem({
       ...row,
@@ -240,6 +250,7 @@ export default function ScheduleManagement() {
     });
   // 상세일정의 시공자 칸에서 바로 기사·팀 변경 (수정 버튼 없이 고르면 바로 저장, PC·모바일 공통)
   const rowKey = (row) => `${row.contract.id}-${row.stepIndex}`;
+  // 배정 고르기 칸의 현재 값 (e번호=기사, t번호=팀)
   const assignValueOf = (row) =>
     row.assignType === ASSIGN_TYPES.TEAM && row.teamId ? `t:${row.teamId}` : row.engineerId ? `e:${row.engineerId}` : '';
   const [assigning, setAssigning] = useState('');
@@ -259,6 +270,7 @@ export default function ScheduleManagement() {
       setAssigning('');
     }
   };
+  // 수정 중인 일정 날짜에 그 기사가 휴무인지
   const editOffOf = (engineerId) => offs.find((o) => String(o.engineerId) === String(engineerId) && o.date === editItem?.date);
   const [editOffs, setEditOffs] = useState([]); // 수정 중인 날짜가 다른 달일 수 있어 별도 조회
   useEffect(() => {
@@ -271,6 +283,7 @@ export default function ScheduleManagement() {
   const offForEdit = (engineerId) =>
     editOffs.find((o) => String(o.engineerId) === String(engineerId)) || editOffOf(engineerId);
 
+  // 일정 수정 창 저장 (날짜·시간·배정)
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     try {
@@ -299,12 +312,14 @@ export default function ScheduleManagement() {
     load();
   };
 
+  // 기사 휴무 취소
   const cancelOff = async (engineerId) => {
     await offApi.remove({ engineerId, date: offTarget.date });
     setOffTarget(null);
     load();
   };
 
+  // 고른 날짜 일정을 엑셀로 내려받기
   const exportDay = () =>
     downloadExcel(
       [
@@ -787,6 +802,7 @@ export default function ScheduleManagement() {
 // 상세일정 › 세대 정보 펼치기 (기능 scheduleBoard): 그 집 정보 한눈에 + 일정 메모 바로 고치기
 function HouseholdInfo({ row, memoOn = true, canMemo, memoEdit, onMemoStart, onMemoChange, onMemoSave, onMemoCancel, onOpen }) {
   const c = row.contract;
+  // 날짜가 있는 시공 회차만
   const steps = (c.schedules || []).map((s, i) => ({ s, i })).filter(({ s }) => s.date);
   return (
     <div className="household-info">

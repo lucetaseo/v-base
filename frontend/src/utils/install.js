@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 let deferred = null;
 let installed = false;
 const listeners = new Set();
+// 설치 가능 상태가 바뀌면 화면에 알림
 const notify = () => listeners.forEach((fn) => fn());
 
 if (typeof window !== 'undefined') {
@@ -24,6 +25,7 @@ if (typeof window !== 'undefined') {
 }
 
 const WEB_KEY = 'vb.web';
+// ?web=1 로 들어오면 설치 안내를 숨김 (이 탭에서 기억)
 function webMode() {
   try {
     if (new URLSearchParams(window.location.search).get('web') === '1') window.sessionStorage.setItem(WEB_KEY, '1');
@@ -33,6 +35,7 @@ function webMode() {
   }
 }
 
+// 설치된 앱으로 열었는지
 export const isStandalone = () =>
   typeof window !== 'undefined' && (!!window.matchMedia?.('(display-mode: standalone)').matches || !!window.matchMedia?.('(display-mode: window-controls-overlay)').matches || window.navigator.standalone === true);
 
@@ -57,6 +60,7 @@ export function appUrl(code, app, web = false) {
   return `${window.location.origin}/${code}${kind ? `/${kind}` : ''}${web ? '?web=1' : ''}`;
 }
 
+// 기기 종류 (ios / android / pc)
 export function deviceType() {
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
@@ -65,6 +69,7 @@ export function deviceType() {
   return 'pc';
 }
 
+// 설치 상태를 쓰는 화면용 훅
 export function useInstall() {
   const [, tick] = useState(0);
   useEffect(() => {

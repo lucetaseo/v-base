@@ -1,3 +1,4 @@
+// 설정 > 전체 자료 내려받기 화면
 import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { strToU8, zipSync } from 'fflate';
@@ -27,8 +28,10 @@ const TABLE_LABEL = {
 
 // 엑셀 한 칸에 넣기 좋게: 글자·숫자·참거짓만, 목록·묶음은 글자로
 const cell = (v) => (v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : v);
+// 한 줄의 모든 칸을 엑셀에 넣기 좋게
 const flat = (row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, cell(v)]));
 
+// 계약 자료 → 엑셀 시트 3개 (계약 · 입금 · 시공 회차), 기사·직원은 번호 대신 이름으로
 function contractSheets(contracts, engineers, users) {
   const engName = new Map(engineers.map((e) => [e.id, e.name]));
   const userName = new Map(users.map((u) => [u.id, u.name]));
@@ -77,16 +80,19 @@ function contractSheets(contracts, engineers, users) {
   return { main, pays, steps };
 }
 
+// 내려받기 화면: [전체 자료 내려받기] → ZIP 한 개
 export default function BackupPage() {
   const { handleError } = useAuth();
   const [info, setInfo] = useState(null);
   const [busy, setBusy] = useState('');
   const [done, setDone] = useState('');
 
+  // 처음 열 때: 업체 이름과 표마다 몇 건인지(나눠 받을 크기) 미리 받아 둠
   useEffect(() => {
     backup.info().then(setInfo, handleError);
   }, [handleError]);
 
+  // 표마다 차례로 받아서 엑셀·JSON 을 만들고 ZIP 으로 묶어 저장
   const run = async () => {
     try {
       setDone('');

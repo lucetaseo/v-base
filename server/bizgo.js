@@ -14,6 +14,7 @@
 const DEFAULT_BASE = 'https://mars.ibapi.kr';
 const TIMEOUT_MS = 20000;
 
+// 비즈고 API Key·주소 (Vercel 환경변수)
 const apiKey = () => String(process.env.BIZGO_API_KEY || '').trim();
 const baseUrl = () => String(process.env.BIZGO_BASE_URL || DEFAULT_BASE).replace(/\/+$/, '');
 
@@ -24,6 +25,7 @@ export class BizgoError extends Error {
   }
 }
 
+// 비즈고 API 호출 한 번 (키가 없으면 오류)
 async function request(method, path, { query, body } = {}) {
   const key = apiKey();
   if (!key) throw new BizgoError('비즈고 API Key 가 없습니다. Vercel 환경변수 BIZGO_API_KEY 를 확인해 주세요.', 'NO_KEY');
@@ -135,4 +137,5 @@ export async function inquiryReport(msgKey) {
   }));
 }
 
+// 알림톡 연결이 설정됐는지
 export const bizgoConfigured = () => !!apiKey();

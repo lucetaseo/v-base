@@ -25,7 +25,9 @@ const FEATURE = 'engineerSettle';
 // 한국 날짜 (서버는 UTC 로 돌 수 있어 9시간 더함)
 export const kstDate = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10) : '');
 
+// 내 일정인지 (팀 배정이면 내 팀)
 const isMine = (me, s) => (s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId);
+// 품목의 도급가 (상품관리 contractPrice)
 const priceOf = (db, c, l) => {
   const p = l.productId && db.products.find((x) => x.id === l.productId && x.companyId === c.companyId);
   return Math.max(0, Number(p?.contractPrice) || 0);
@@ -75,12 +77,14 @@ export function settleRowsOf(db, c) {
   });
 }
 
+// 정산 줄이 기간 안인지 (완료일 기준, 기간이 없으면 진행 중도)
 const inPeriod = (r, from, to) => {
   if (!from && !to) return true;
   if (!r.finishedDate) return false; // 진행 중은 기간 지정 없을 때만
   return (!from || r.finishedDate >= from) && (!to || r.finishedDate <= to);
 };
 
+// 업체 전체 정산 줄 (기간·상태·기사로 거르기)
 function allRows(db, companyId, { from, to, state, engineerId } = {}) {
   const f = isDateKey(from) ? from : '';
   const t = isDateKey(to) ? to : '';
@@ -99,6 +103,7 @@ function allRows(db, companyId, { from, to, state, engineerId } = {}) {
   return out.sort((a, b) => (b.finishedDate || '9').localeCompare(a.finishedDate || '9') || b.contractId - a.contractId);
 }
 
+// 정산할 계약 찾기 (없으면 오류)
 const findSettleContract = (db, user, id) => {
   const c = db.contracts.find((x) => x.id === Number(id) && x.companyId === user.companyId && !x.deletedAt);
   if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');

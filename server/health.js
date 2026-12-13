@@ -2,6 +2,7 @@
 //   비밀값 자체는 절대 보여주지 않고, "있음/없음"과 연결 결과만 알려줍니다.
 import { getPool } from './pg.js';
 
+// 환경변수가 설정됐는지
 const has = (k) => !!String(process.env[k] || '').trim();
 
 // DB 연결 오류를 이해하기 쉬운 말로 (오류 원문에는 주소가 들어 있을 수 있어 그대로 내보내지 않음)
@@ -15,6 +16,7 @@ function explain(e) {
   return `DB 연결 실패 (${e?.code || '원인 미상'})`;
 }
 
+// 점검 결과 (환경변수가 설정됐는지·DB 연결 상태)
 export async function healthReport() {
   const secretLen = String(process.env.SESSION_SECRET || '').length;
   const mode = String(process.env.VITE_API_MODE || '').trim().toLowerCase();

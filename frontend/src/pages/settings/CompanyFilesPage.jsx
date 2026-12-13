@@ -1,3 +1,4 @@
+// 설정 > 회사 자료 백업 화면
 import React, { useEffect, useRef, useState } from 'react';
 import { API_MODE, companyFiles } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -7,6 +8,7 @@ import { FILE_MAX_MB } from '../../api/files.js';
 // 설정 > 회사 자료 백업: PDF · PPT · 엑셀 등 회사 자료를 올려 두고 어디서든 내려받기
 //   보기·내려받기: 관리자 · 실장 / 올리기·지우기: 관리자 또는 '기초설정' 권한
 const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
+// 파일 이름 끝(확장자)으로 아이콘 고르기
 const icon = (name) => {
   const ext = (/\.([a-z0-9]+)$/i.exec(name)?.[1] || '').toLowerCase();
   if (ext === 'pdf') return '📕';
@@ -32,6 +34,7 @@ function putFile(url, file, onProgress) {
   });
 }
 
+// 회사 자료 목록 · 올리기 · 지우기
 export default function CompanyFilesPage() {
   const { user, can, handleError } = useAuth();
   const manage = user.role === ROLES.ADMIN || can('settings.manage');
@@ -41,6 +44,7 @@ export default function CompanyFilesPage() {
   const [busy, setBusy] = useState('');
   const inputRef = useRef(null);
 
+  // 자료 목록 불러오기
   const load = () =>
     companyFiles
       .list()
@@ -49,10 +53,12 @@ export default function CompanyFilesPage() {
         setList([]);
         handleError(e);
       });
+  // 처음 열 때 목록 불러오기
   useEffect(() => {
     load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 파일 올리기: 크기 한도 확인 → 목록에 먼저 등록하고 올릴 주소 받기 → 저장소로 직접 올림 → 다 올라가면 확정
   const upload = async (files) => {
     const picked = [...files];
     if (!picked.length) return;
@@ -87,6 +93,7 @@ export default function CompanyFilesPage() {
     }
   };
 
+  // 자료 지우기 (되돌릴 수 없음 — 한 번 묻고)
   const remove = async (f) => {
     if (!window.confirm(`'${f.name}' 자료를 지울까요?\n지우면 되돌릴 수 없습니다.`)) return;
     try {
@@ -98,6 +105,7 @@ export default function CompanyFilesPage() {
   };
 
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // 검색어(이름·메모·올린 사람)에 맞는 자료만
   const shown = (list || []).filter((f) => words.every((w) => `${f.name} ${f.memo} ${f.byName}`.toLowerCase().includes(w)));
 
   return (

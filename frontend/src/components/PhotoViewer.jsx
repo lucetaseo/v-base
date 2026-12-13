@@ -1,3 +1,4 @@
+// 사진 크게 보기 창 (여러 화면 공통)
 import React, { useEffect, useRef, useState } from 'react';
 import { backdrop } from '../utils/backdrop.js';
 
@@ -7,8 +8,10 @@ export default function PhotoViewer({ images, start = 0, title = '사진', onClo
   const [i, setI] = useState(start);
   const touch = useRef(null);
   const n = images.length;
+  // d 장만큼 앞·뒤로 (끝에서 넘기면 처음으로 돌아감)
   const go = (d) => setI((x) => (x + d + n) % n);
 
+  // 키보드: ← → 넘기기, Esc 닫기
   useEffect(() => {
     const key = (e) => {
       if (e.key === 'ArrowLeft') go(-1);

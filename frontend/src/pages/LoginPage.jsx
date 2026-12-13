@@ -1,3 +1,4 @@
+// 로그인 화면 (업체 주소별 · 일반 / 상담실장 / 기사모바일)
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { API_MODE, companies } from '../api/index.js';
@@ -25,6 +26,7 @@ try {
 // 이 탭이 어느 로그인 주소로 들어왔는지 (일반 / 상담실장 /t / 기사모바일 /m) — 탭마다 따로 (sessionSlots.js)
 //   상담실장 화면 메뉴, 로그아웃 뒤 돌아갈 로그인 화면, 서버에 보낼 로그인 칸에 씀
 export const setLoginEntry = (kind) => setTabApp(kind);
+// 이 탭의 로그인 종류 (일반 · 상담실장 · 기사모바일)
 export const loginEntry = () => tabApp();
 
 // signedInAs: 다른 업체 계정으로 로그인된 채 이 업체 주소로 들어온 경우 (onStay: 원래 계정 화면으로)
@@ -32,6 +34,7 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
   const { label, sub: subText } = KINDS[kind] || KINDS.staff;
   const { login } = useAuth();
   const [company, setCompany] = useState(undefined); // undefined: 확인 중, null: 없는 주소
+  // 업체 주소로 들어오면 그 업체의 공개 정보(이름 등)를 불러와 보여 줌
   useEffect(() => {
     if (!companyCode) return;
     companies.publicInfo(companyCode).then(setCompany).catch(() => setCompany(null));
@@ -43,6 +46,7 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  // [로그인]: 아이디·비밀번호 확인 → 서버 로그인 → 실패하면 화면에 이유 표시
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!loginId.trim() || !password) {

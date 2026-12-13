@@ -1,3 +1,4 @@
+// 지도 버튼 조각 (계약 상세·기사모바일의 현장 주소 옆)
 import React from 'react';
 import { currentHasFeature } from '../constants.js';
 

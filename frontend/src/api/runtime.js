@@ -12,10 +12,12 @@ import { browserAdapter } from './browserAdapter.js';
 
 let adapter = browserAdapter;
 
+// 어댑터 정하기 (브라우저 데모 / 서버 시작 때 한 번)
 export function setRuntimeAdapter(next) {
   adapter = next;
 }
 
+// 아래는 모두 지금 어댑터에 그대로 넘김: 자료 읽기·저장, 비밀번호 암호화·확인, 로그인 상태, 주소, 데모 초기화
 export const loadDb = () => adapter.loadDb();
 export const saveDb = (db) => adapter.saveDb(db);
 export const hashPassword = (password) => adapter.hashPassword(password);

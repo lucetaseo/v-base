@@ -1,3 +1,4 @@
+// 계정관리 화면 — 운영자: 업체·업체 관리자·기능 스위치 / 업체 관리자: 실장 계정·권한
 import React, { useCallback, useEffect, useState } from 'react';
 import { companies as companyApi, contracts as contractApi, teams as teamApi, users as userApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -18,6 +19,7 @@ import { addDays, today } from '../utils/date.js';
 import { formatPhone } from '../utils/format.js';
 import { backdrop } from '../utils/backdrop.js';
 
+// 로그인한 사람에 따라 운영자 화면 또는 실장 계정 화면
 export default function AccountManagement() {
   const { user } = useAuth();
   return user.role === ROLES.SUPER ? <SuperAdminView /> : <ManagerAccountsView />;
@@ -50,6 +52,7 @@ function SuperAdminView() {
       setSampleBusy(null);
     }
   };
+  // 시연용 샘플 계약 지우기 (직접 등록한 계약은 그대로)
   const clearSample = async (c) => {
     if (!window.confirm(`[${c.name}] 의 샘플 계약을 모두 지울까요?\n직접 등록한 계약은 지우지 않습니다.`)) return;
     setSampleBusy(c.id);
@@ -63,10 +66,12 @@ function SuperAdminView() {
       setSampleBusy(null);
     }
   };
+  // 처음 열 때 업체·계정 목록 불러오기
   useEffect(() => {
     load();
   }, [load]);
 
+  // [업체 등록] 창 열기 (빈 양식)
   const openNewCompany = () =>
     setCompanyForm({
       id: null,
@@ -93,6 +98,7 @@ function SuperAdminView() {
       adminPhone: '',
     });
 
+  // 업체 저장 (새로 / 수정·연장)
   const saveCompany = async (e) => {
     e.preventDefault();
     const f = companyForm;
@@ -132,6 +138,7 @@ function SuperAdminView() {
     }
   };
 
+  // 업체 사용정지 ↔ 사용재개
   const toggleCompany = async (c) => {
     if (!window.confirm(`[${c.name}] 업체를 ${c.active ? '사용정지' : '사용재개'} 하시겠습니까?`)) return;
     try {
@@ -142,6 +149,7 @@ function SuperAdminView() {
     }
   };
 
+  // 업체 관리자 계정 저장 (새로 / 수정)
   const saveAdmin = async (e) => {
     e.preventDefault();
     try {
@@ -157,6 +165,7 @@ function SuperAdminView() {
     }
   };
 
+  // 관리자 계정 사용 ↔ 정지
   const toggleAdmin = async (a) => {
     try {
       await userApi.update(a.id, { active: !a.active });
@@ -166,6 +175,7 @@ function SuperAdminView() {
     }
   };
 
+  // 업체 로그인 주소 복사
   const copyUrl = (code) => {
     const url = `${window.location.origin}/${code}`;
     navigator.clipboard?.writeText(url).then(() => alert(`복사했습니다: ${url}`), () => prompt('주소를 복사하세요', url));
@@ -413,16 +423,19 @@ function ManagerAccountsView() {
   const grantable = permissionsOf(user);
 
   const load = useCallback(() => userApi.list().then(setList).catch(handleError), [handleError]);
+  // 실장 목록 · 팀 목록 불러오기
   useEffect(() => {
     load();
     teamApi.list().then(setTeamList).catch(() => {});
   }, [load]);
 
+  // 팀 번호 → 이름
   const teamName = (id) => teamList.find((t) => t.id === id)?.name || '';
   // 번호: 등록 순서대로 1, 2, 3 … (목록은 최신 번호가 위)
   const seq = new Map([...list].sort((a, b) => a.id - b.id).map((m, i) => [m.id, i + 1]));
   const shown = [...list].sort((a, b) => b.id - a.id).filter((m) => !query || m.name.includes(query) || m.loginId.includes(query));
 
+  // [실장 등록] 창 열기 (기본 권한 체크)
   const openNew = () =>
     setForm({
       id: null,
@@ -437,12 +450,14 @@ function ManagerAccountsView() {
       position: '실장',
     });
 
+  // 권한 하나 체크·해제
   const togglePerm = (key) =>
     setForm((prev) => ({
       ...prev,
       permissions: prev.permissions.includes(key) ? prev.permissions.filter((p) => p !== key) : [...prev.permissions, key],
     }));
 
+  // 실장 계정 저장 (새로 / 수정)
   const save = async (e) => {
     e.preventDefault();
     try {
@@ -467,6 +482,7 @@ function ManagerAccountsView() {
     }
   };
 
+  // 실장 계정 사용 ↔ 정지
   const toggleActive = async (m) => {
     if (!window.confirm(`[${m.name}] 계정을 ${m.active ? '사용중지' : '사용재개'} 하시겠습니까?`)) return;
     try {
@@ -621,6 +637,7 @@ function ManagerAccountsView() {
   );
 }
 
+// 공통 입력 창 틀 (제목 · 내용 · 저장/취소)
 function FormModal({ title, onClose, onSubmit, children }) {
   return (
     <div className="modal-overlay" {...backdrop(onClose)}>
@@ -643,6 +660,7 @@ function FormModal({ title, onClose, onSubmit, children }) {
   );
 }
 
+// 입력 창 한 줄 (이름표 + 칸)
 function Row({ label, children }) {
   return (
     <tr>
@@ -656,6 +674,7 @@ function Row({ label, children }) {
 //   빼도 예전 계약의 구분은 그대로 남고 보입니다. '기타'는 기사 담당시공·상품 구분에는 나오지 않습니다.
 function CategoryEditor({ value, onChange }) {
   const [draft, setDraft] = useState('');
+  // i번째 구분을 위·아래로
   const move = (i, d) => {
     const next = [...value];
     const j = i + d;
@@ -663,6 +682,7 @@ function CategoryEditor({ value, onChange }) {
     [next[i], next[j]] = [next[j], next[i]];
     onChange(next);
   };
+  // 새 구분 넣기
   const add = () => {
     const name = draft.trim().replace(/[[\]]/g, '').slice(0, 20);
     if (!name || value.includes(name)) return;
@@ -715,7 +735,9 @@ function FeatureSwitches({ value, onChange }) {
   // 묶음 켜기·끄기: 큰 기능과 그 세부 기능까지 함께
   const setAll = (list, on) => onChange({ ...value, ...Object.fromEntries(list.flatMap((f) => [f, ...kids(f)]).map((f) => [f.key, on])) });
   const word = q.trim();
+  // 검색어가 이름이나 키에 들어 있는지
   const hit = (f) => f.label.includes(word) || f.key.toLowerCase().includes(word.toLowerCase());
+  // 검색 중이면 맞는 기능(또는 맞는 세부 기능이 있는 큰 기능)만
   const shown = (f) => !word || hit(f) || kids(f).some(hit);
   const top = FEATURES.filter((f) => !f.parent);
   const onCount = top.filter((f) => value[f.key]).length;

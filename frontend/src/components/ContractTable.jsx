@@ -1,14 +1,17 @@
+// 계약 목록 표 (계약관리 · AS관리) — PC 는 표, 휴대폰은 카드 (자세히 / 간단히)
 import React, { useState } from 'react';
 import PaperChip from './PaperChip.jsx';
 import { calcAmounts, itemsSummary, kindBreakdown, timeLabel } from '../utils/contract.js';
 import { formatAddress, won } from '../utils/format.js';
 import { ESIGN_STATUS } from '../constants.js';
 
+// 시공 회차 번호 표시 (①②③④)
 const CIRCLED = ['①', '②', '③', '④'];
 
 // AS 최근 회차 (AS관리 목록 표시)
 const asLast = (c) => c.asLogs?.at(-1) || c.asInfo || null;
 
+// 진행 상태 → 글자 색
 const STATUS_CLASS = {
   미정: 'st-gray',
   해피콜완료: 'st-blue',
@@ -19,6 +22,7 @@ const STATUS_CLASS = {
 };
 
 
+// 서명 상태 → 글자 색
 const ESIGN_CLASS = {
   [ESIGN_STATUS.NONE]: 'es-none',
   [ESIGN_STATUS.WAITING]: 'es-wait',
@@ -27,6 +31,7 @@ const ESIGN_CLASS = {
 
 // 휴대폰 목록 보기: 'full' 자세히(카드에 모든 항목) / 'compact' 간단히(이름·아파트·계약금액 한 줄) — 기기에 기억
 const VIEW_KEY = 'uffice.mobileListView';
+// 휴대폰 목록 보기 방식을 기억해 둔 값 (없으면 자세히)
 const savedView = () => {
   try {
     return localStorage.getItem(VIEW_KEY) === 'compact' ? 'compact' : 'full';
@@ -38,6 +43,7 @@ const savedView = () => {
 // onOpen 이 있으면 줄에 마우스를 올렸을 때 강조되고, 누르면 계약 상세로 이동
 export default function ContractTable(props) {
   const [view, setViewState] = useState(savedView);
+  // 보기 방식 바꾸고 기억
   const setView = (v) => {
     setViewState(v);
     try {
@@ -75,6 +81,7 @@ export default function ContractTable(props) {
   );
 }
 
+// PC 표: 체크 칸 · 계약 정보 칸들 · 금액(볼 수 있는 사람만) · 줄 끝 버튼
 function FullTable({ contracts, selectedIds, onToggle, onToggleAll, showAmount, renderActions, onOpen }) {
   const allChecked = contracts.length > 0 && contracts.every((c) => selectedIds.has(c.id));
   const colCount = showAmount ? 13 : 11;

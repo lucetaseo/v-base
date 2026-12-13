@@ -1,3 +1,5 @@
+// 설정 > 기초코드 화면들 — 기사 · 팀 · 상품 · 아파트 · 일정 설정
+//   공통 틀 MasterPage(목록·검색·등록/수정 창) 위에 화면마다 칸만 다르게
 import React, { useCallback, useEffect, useState } from 'react';
 import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -14,6 +16,7 @@ import { resetAptCache } from '../../components/AptSearchInput.jsx';
 import { compressImage } from '../../utils/image.js';
 import { AptTypesModal, aptTypeSummary } from '../../components/AptTypePlans.jsx';
 
+// 한 쪽에 보일 줄 수
 const PAGE_SIZE = 20;
 
 // ------------------------------------------------------------
@@ -48,12 +51,14 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
         .catch(handleError),
     [api, handleError],
   );
+  // 처음 열 때 목록 불러오기
   useEffect(() => {
     load();
   }, [load]);
 
   // 별도 화면 등록/수정: /settings/products/new, /settings/products/12
   const pageId = pagePath ? (match(`${pagePath}/new`, path) ? 'new' : match(`${pagePath}/:id`, path)?.id) : null;
+  // 시공팀 목록 (기사 목록의 팀 이름 표시용)
   useEffect(() => {
     if (!pageId) return setForm(null);
     if (pageId === 'new') return setForm({ ...emptyForm });
@@ -62,8 +67,11 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
     if (row) setForm({ ...row });
     else navigate(pagePath, { replace: true });
   }, [pageId, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  // [등록]: 별도 화면 또는 창 열기
   const openAdd = () => (pagePath ? navigateForward(`${pagePath}/new`) : onAdd ? onAdd() : setForm({ ...emptyForm }));
+  // 줄을 눌러 수정: 별도 화면 또는 창 열기
   const openEdit = (r) => (pagePath ? navigateForward(`${pagePath}/${r.id}`) : onEdit ? onEdit(r) : setForm({ ...r }));
+  // 창 닫기 (별도 화면이면 목록으로)
   const closeForm = () => (pagePath ? goBack(pagePath) : setForm(null));
 
   // 번호: 업체 안에서 등록 순서대로 1, 2, 3 … (목록은 최신 번호가 위)
@@ -75,6 +83,7 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
   );
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
+  // [저장]: 새로 등록 또는 수정 → 목록 다시 읽기
   const save = async (e) => {
     e.preventDefault();
     try {
@@ -86,6 +95,7 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
     }
   };
 
+  // 줄 지우기 (한 번 묻고)
   const remove = async (row) => {
     if (!window.confirm(removeConfirm ? removeConfirm(row) : `[${row.name}] 을(를) 삭제하시겠습니까?`)) return;
     try {
@@ -96,8 +106,10 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
     }
   };
 
+  // 입력 칸 바꾸기
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
+  // 칸 종류(글·선택·체크 등)에 맞는 입력 칸 그리기
   const renderField = (f) => {
     const value = form[f.key] ?? '';
     switch (f.type) {
@@ -298,8 +310,10 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
   );
 }
 
+// 설정 > 기사관리
 export function EngineerSettings({ path = '' }) {
   const [crewTeams, setCrewTeams] = useState([]);
+  // 저장된 사진 불러오기
   useEffect(() => {
     teams.list().then((t) => setCrewTeams(t.filter((x) => x.kind === '시공팀'))).catch(() => {});
   }, []);
@@ -308,6 +322,7 @@ export function EngineerSettings({ path = '' }) {
   const edit = match('/settings/engineers/:id', path);
   if (edit) return <EngineerForm key={edit.id} engineerId={edit.id} />;
 
+  // 팀 번호 → 이름
   const teamName = (id) => crewTeams.find((t) => t.id === id)?.name || '-';
   return (
     <MasterPage
@@ -340,6 +355,7 @@ export function EngineerSettings({ path = '' }) {
   );
 }
 
+// 설정 > 팀 관리 (부서 · 시공팀)
 export function TeamSettings() {
   const { handleError } = useAuth();
   return (
@@ -408,6 +424,7 @@ export function TeamSettings() {
 }
 
 
+// 설정 > 상품관리
 export function ProductSettings({ path = '' }) {
   const WORK_CATEGORIES = currentWorkCategories(); // 업체 구분 (운영자가 정한 순서)
   const productInfo = currentHasFeature('drawings') && currentHasFeature('customerDrawings'); // 고객 도면 제품 설명 (사양·사진)
@@ -500,11 +517,13 @@ function ProductPhotoField({ id }) {
   const [image, setImage] = useState(null); // null: 불러오는 중
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  // 저장된 일정 설정 불러오기
   useEffect(() => {
     if (!id) return;
     products.photo(id).then((r) => setImage(r.image || ''), (e) => setError(e.message));
   }, [id]);
   if (!id) return <span className="field-note">ⓘ 상품을 먼저 저장한 뒤 [수정]에서 사진을 올릴 수 있습니다.</span>;
+  // 사진 고르기 → 줄여서 저장
   const upload = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -521,6 +540,7 @@ function ProductPhotoField({ id }) {
       setBusy('');
     }
   };
+  // 사진 지우기
   const remove = async () => {
     if (!window.confirm('제품 사진을 지울까요?')) return;
     try {
@@ -562,6 +582,7 @@ function RegionSelect(form, setField) {
   );
 }
 
+// 아파트 이름 칸 (같은 지역·이름이 이미 있으면 알려 줌)
 function AptNameInput(form, setField, rows) {
   const name = String(form.name || '').trim();
   const dup = name && rows.find((r) => r.id !== form.id && r.name.trim() === name && (r.sido || '') === (form.sido || '') && (r.sigungu || '') === (form.sigungu || ''));
@@ -576,6 +597,7 @@ function AptNameInput(form, setField, rows) {
   );
 }
 
+// 설정 > 아파트관리 (타입·기본 도면 창 포함)
 export function ApartmentSettings({ path = '' }) {
   const { handleError } = useAuth();
   const [typesOf, setTypesOf] = useState(null); // 타입·기본 도면 창 (기능 aptTypePlans)
@@ -663,6 +685,7 @@ export function ApartmentSettings({ path = '' }) {
   );
 }
 
+// 설정 > 일정 설정 (하루 배정 한도 등)
 export function ScheduleSettings() {
   const { handleError, refresh } = useAuth();
   const [form, setForm] = useState(null);
@@ -673,6 +696,7 @@ export function ScheduleSettings() {
 
   if (!form) return <div className="page-card page-loading">불러오는 중...</div>;
 
+  // [저장]: 일정 설정 저장 → 업체 정보 다시 읽기
   const save = async (e) => {
     e.preventDefault();
     try {
@@ -684,6 +708,7 @@ export function ScheduleSettings() {
     }
   };
 
+  // 숫자 입력 칸 하나 그리기
   const f = (key, props = {}) => (
     <input className="input-text" value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} {...props} />
   );

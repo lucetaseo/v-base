@@ -1,3 +1,4 @@
+// 계약서 본문 그리기 (계약서 보기 · 고객 서명 · 인쇄 공통)
 import React from 'react';
 import { calcAmounts, timeLabel } from '../utils/contract.js';
 import { formatAddress, won } from '../utils/format.js';
@@ -12,6 +13,7 @@ const termsOf = (esign, company, brand, categories) =>
 // '제1조(목적)' 처럼 조 제목으로 시작하는 약관 (첫 줄 = 제목)
 const isArticle = (t) => /^제\s*\d+\s*조/.test(t);
 
+// 빈 값·중복 빼기
 const uniq = (arr) => [...new Set(arr.filter(Boolean))];
 
 // 계약서 본문. 내부 조회(ContractViewModal)와 고객 서명 페이지(SignPage)가 함께 사용합니다.
@@ -135,6 +137,7 @@ export default function ContractDocument({ contract, contracts, company, showAmo
 // 시공 한 건(줄눈 / 청소 …)의 내용·일정·금액
 function Part({ c, multi, amountOn, site }) {
   const a = calcAmounts(c);
+  // 여러 시공을 한 장에 넣을 때는 제목 앞에 시공 구분을 붙임
   const label = (t) => (multi ? `${c.category} ${t}` : t);
   return (
     <>
@@ -252,8 +255,11 @@ export function ContractTerms({ terms }) {
   );
 }
 
+// 체크 상자 글자 ☑ / ☐
 const box = (on) => (on ? '☑' : '☐');
+// 금액을 만원 단위로
 const manwon = (n) => `${won(n / 10000)}만원`;
+// 결제 방법 짧은 이름
 const METHOD_LABEL = { 현금: '현금', 계좌이체: '이체', 카드: '카드' };
 
 // 신화탄성 탄성·페인트 계약서 (신화탄성 종이 계약서 양식, v-base 에서 가져옴)

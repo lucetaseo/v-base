@@ -1,3 +1,4 @@
+// 휴무 등록/취소 창
 import React, { useState } from 'react';
 import { OFF_PERIODS } from '../constants.js';
 import { formatKoreanDate } from '../utils/date.js';
@@ -18,6 +19,7 @@ export default function OffModal({ date, engineers, initialEngineerId = '', exis
   const [confirmCancel, setConfirmCancel] = useState(false);
   const { handleError } = useAuth();
 
+  // 기사를 바꾸면 입력 칸·오류·취소 확인을 처음으로
   const changeEngineer = (id) => {
     setEngineerId(id);
     setError('');
@@ -27,6 +29,7 @@ export default function OffModal({ date, engineers, initialEngineerId = '', exis
     setReason(ex?.reason || '');
   };
 
+  // 저장·취소 공통: 처리 중 표시 → 실패하면 창 안에 오류 글
   const run = async (fn) => {
     setSaving(true);
     setError('');
@@ -40,6 +43,7 @@ export default function OffModal({ date, engineers, initialEngineerId = '', exis
     }
   };
 
+  // 휴무 등록: 기사·사유 확인 후 저장
   const save = () => {
     if (engineers && !engineerId) return setError('기사를 선택해 주세요.');
     if (!reason.trim()) return setError('휴가사유를 입력해 주세요.');

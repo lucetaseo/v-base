@@ -1,3 +1,4 @@
+// 고객 확인 화면 (고객모바일) — 내 계약·시공 일정·도면·문서·영수증 요청
 import React, { useEffect, useState } from 'react';
 import { usePageTitle } from '../utils/title.js';
 import { companies as companyApi, customerApp } from '../api/index.js';
@@ -14,7 +15,9 @@ import { compressImage } from '../utils/image.js';
 //   - 링크로 들어오면 입력 없이 바로 로그인
 //   - 직접 들어오면 이름 + 휴대폰번호 (아이디저장 / 자동로그인은 이 기기에만 저장)
 const CIRCLED = ['①', '②', '③', '④'];
+// 이 기기에 저장해 둘 이름 (업체마다)
 const memKey = (code) => `vb.customer.${code}`;
+// 이 기기에 저장해 둔 이름·자동로그인 꺼내기
 const readMem = (code) => {
   try {
     return JSON.parse(localStorage.getItem(memKey(code)) || '{}');
@@ -22,6 +25,7 @@ const readMem = (code) => {
     return {};
   }
 };
+// 이 기기에 저장 (v 가 없으면 지움)
 const writeMem = (code, v) => {
   try {
     if (v) localStorage.setItem(memKey(code), JSON.stringify(v));
@@ -31,6 +35,7 @@ const writeMem = (code, v) => {
   }
 };
 
+// 고객 화면 (token: 알림톡·문자 링크의 고유값)
 export default function CustomerApp({ companyCode, token }) {
   const [data, setData] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -38,6 +43,7 @@ export default function CustomerApp({ companyCode, token }) {
   const [linkOnly, setLinkOnly] = useState(false); // 기능 customerLinkOnly: 이름·전화번호 로그인 없음 (받은 링크로만)
   const [error, setError] = useState('');
 
+  // 업체 이름·안내 등 공개 정보 불러오기
   useEffect(() => {
     companyApi
       .publicInfo(companyCode)
@@ -48,6 +54,7 @@ export default function CustomerApp({ companyCode, token }) {
       .catch(() => {});
   }, [companyCode]);
 
+  // 들어올 때 로그인: 링크 고유값 → 이미 로그인된 상태 → 이 기기 자동로그인 순으로 확인
   useEffect(() => {
     let alive = true;
     const done = (d) => alive && (setData(d), setChecking(false));
@@ -82,6 +89,7 @@ export default function CustomerApp({ companyCode, token }) {
     };
   }, [companyCode, token]);
 
+  // 로그아웃 (아이디 저장만 켜 두었으면 이름은 남김)
   const logout = async () => {
     await customerApp.logout().catch(() => {});
     const mem = readMem(companyCode);
@@ -132,6 +140,7 @@ function LinkOnlyNotice({ notice }) {
   );
 }
 
+// 이름 + 휴대폰번호 로그인 칸
 function CustomerLogin({ companyCode, notice, onLogin }) {
   const mem = readMem(companyCode);
   const [name, setName] = useState(mem.saveName || mem.auto ? mem.name || '' : '');
@@ -141,6 +150,7 @@ function CustomerLogin({ companyCode, notice, onLogin }) {
   const [error, setError] = useState(notice);
   const [busy, setBusy] = useState(false);
 
+  // [확인]: 이름·번호로 로그인 (아이디 저장·자동로그인 기억)
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -184,8 +194,10 @@ function CustomerLogin({ companyCode, notice, onLogin }) {
   );
 }
 
+// 고객에게 보일 진행 단계 이름
 const STEP_LABEL = (c) => (c.status === '취소' ? '취소' : c.status === '시공완료' ? '시공완료' : c.schedules.some((s) => s.assigneeName) ? '기사배정' : '접수');
 
+// 내 계약 카드들 (계약마다 일정·금액·도면·문서·영수증 요청)
 function MyContracts({ data, onChanged }) {
   if (!data.contracts.length) return <p className="no-data">확인할 계약이 없습니다.</p>;
   return (
@@ -308,6 +320,7 @@ function CustTax({ contract, onSaved }) {
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // 사업자등록증 사진 고르기 (줄여서)
   const pick = async (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
@@ -318,6 +331,7 @@ function CustTax({ contract, onSaved }) {
       setError(err.message);
     }
   };
+  // [요청하기]: 종류·번호·이메일 확인 → 업체에 요청
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -402,6 +416,7 @@ function CustDocs({ contractId, count }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [statement, setStatement] = useState(false);
+  // 펼칠 때 처음 한 번만 문서 목록 불러오기
   const toggle = async () => {
     if (!open && !data) {
       try {
@@ -414,6 +429,7 @@ function CustDocs({ contractId, count }) {
     }
     setOpen((v) => !v);
   };
+  // 확정 도면을 그림 파일로 저장
   const saveDrawing = async (d) => {
     try {
       setBusy(d.name);
@@ -468,6 +484,7 @@ function CustDrawings({ contractId, count }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
+  // 펼칠 때 처음 한 번만 도면 불러오기
   const toggle = async () => {
     if (!open && !data) {
       try {
@@ -502,6 +519,7 @@ function CustDrawings({ contractId, count }) {
   );
 }
 
+// 제품 카드 (사진 누르면 크게)
 function ProductCard({ icon, line }) {
   const [big, setBig] = useState(false);
   return (
@@ -528,6 +546,7 @@ function CustCalendar({ contracts }) {
   const next = days.map((d) => d.date).filter((d) => d >= todayKey).sort()[0] || todayKey;
   const [ym, setYm] = useState(() => next.slice(0, 7));
   const [y, m] = ym.split('-').map(Number);
+  // 이전·다음 달
   const move = (d) => {
     const dt = new Date(y, m - 1 + d, 1);
     setYm(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`);
@@ -535,6 +554,7 @@ function CustCalendar({ contracts }) {
   const first = new Date(y, m - 1, 1).getDay();
   const last = new Date(y, m, 0).getDate();
   const cells = [...Array(first).fill(null), ...Array.from({ length: last }, (_, i) => i + 1)];
+  // 그 달 d 일의 날짜 글자 (2026-12-13)
   const keyOf = (d) => `${ym}-${String(d).padStart(2, '0')}`;
   const inMonth = days.filter((d) => d.date.startsWith(ym)).sort((a, b) => a.date.localeCompare(b.date));
   return (

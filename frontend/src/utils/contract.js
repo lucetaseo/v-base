@@ -5,8 +5,10 @@
 //   환불       = 입금 내역 중 '환불' 합계
 //   남은금액   = (실계약금 - 매출취소) - (입금 - 환불)
 
+// 환불 입금인지
 export const isRefund = (p) => p.kind === '환불';
 
+// 계약 금액 계산: 실계약금·입금·환불·잔금 등
 export function calcAmounts(c) {
   const total = Number(c.totalAmount) || 0;
   const discount = Number(c.discount) || 0;
@@ -31,6 +33,7 @@ export function calcAmounts(c) {
   return { total, discount, voucher, actual, canceled, paid, refund, paidBy, byKind, balance: actual - canceled - (paid - refund) };
 }
 
+// 계약 여러 건 합계 (건수·금액)
 export function summarize(contracts) {
   const sum = {
     count: contracts.length,
@@ -90,11 +93,13 @@ export function timeOptions(settings) {
 
 // select 값 <-> 일정 필드 변환 ('' | 'AM' | 'PM' | 'ANY'(무관) | 'HH:mm')
 export const timeValueOf = (s) => s.time || s.ampm || '';
+// 시간 고르기 값 → 저장 칸 (시각 또는 오전·오후·무관)
 export const timeFieldsOf = (value) =>
   value === 'AM' || value === 'PM' || value === 'ANY' ? { time: '', ampm: value } : { time: value || '', ampm: '' };
 
 // 시간 표시 ('' 이면 시간 미정) — 무관 = 아무 시간이나 괜찮음
 export const AMPM_LABEL = { AM: '오전', PM: '오후', ANY: '무관' };
+// 시간 표시 (시각이 있으면 시각, 아니면 오전·오후)
 export function timeLabel(s) {
   if (s.time) return s.time;
   return AMPM_LABEL[s.ampm] || '';
@@ -106,6 +111,7 @@ export function slotOf(s, settings) {
   if (s.ampm === 'AM' || s.ampm === 'PM') return s.ampm;
   return null;
 }
+// 휴무가 그 시간대 일정을 막는지 (종일이거나 시간대가 겹치면)
 export const offBlocks = (period, slot) => period === 'DAY' || slot === null || slot === period;
 
 // 팀배정용: 해당 시간대에 팀원 몇 명이 휴무인지 (전원 휴무일 때만 배정 불가 — 서버 규칙과 동일)
@@ -180,6 +186,7 @@ export function kindBreakdown(byKind, fmt) {
 //   상품 줄마다 상세품목을 '+'·줄바꿈으로 나눠 한 칸씩 (예: '욕실2곳 바닥(빅라이언)' / '현관s.v(폴리)')
 //   상세품목 앞의 '상품명 :' 머리는 뺌, 상세품목이 없으면 상품명 한 칸, '추가 시공내용' 글도 줄마다 한 칸
 const squash = (t) => String(t || '').replace(/\s+/g, '');
+// 품목 줄 → 시공 범위 묶음 (상세 내용의 '머리말:' 로 나눔)
 export function scopeOf(c) {
   const groups = (c.lineItems || []).map((l) => {
     let detail = String(l.detail || '');

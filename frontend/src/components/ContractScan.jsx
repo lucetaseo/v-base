@@ -1,3 +1,4 @@
+// 계약서 스캔 칸 (종이 계약서 사진 → AI 로 읽어 양식 채우기)
 import React, { useEffect, useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import { contracts as contractApi } from '../api/index.js';
@@ -29,10 +30,12 @@ export default function ContractScan({ onApply, onError }) {
   const [result, setResult] = useState(null);
   const [attach, setAttach] = useState(true);
 
+  // 서버에 AI 키가 설정돼 있는지 확인 (없으면 안내만)
   useEffect(() => {
     contractApi.scanStatus().then(setStatus, () => setStatus({ configured: false }));
   }, []);
 
+  // 사진 고르기 → 줄여서 서버로 보내 AI 가 읽은 값 받기
   const pick = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -51,9 +54,12 @@ export default function ContractScan({ onApply, onError }) {
     }
   };
 
+  // 읽은 값 고치기 (고치면 '확인 필요' 표시가 사라짐)
   const set = (k, v) => setResult((r) => ({ ...r, [k]: v, uncertain: r.uncertain.filter((x) => x !== k) }));
+  // 읽은 품목 i번째 줄 고치기
   const setLine = (i, patch) => setResult((r) => ({ ...r, lineItems: r.lineItems.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
 
+  // [양식에 넣기]: 확인한 값을 계약 등록 양식에 넣음 (사진도 함께 올릴지 선택)
   const apply = () => {
     onApply(result, attach ? image : '');
     setResult(null);
@@ -63,6 +69,7 @@ export default function ContractScan({ onApply, onError }) {
   if (status && !status.configured) {
     return <p className="info-guide">ⓘ 계약서 스캔: 아직 연결되지 않았습니다. (운영자가 서버에 AI 키를 넣으면 사용할 수 있습니다)</p>;
   }
+  // AI 가 확실하지 않다고 한 칸인지
   const unsure = (k) => result?.uncertain?.includes(k);
   return (
     <div className="scan-box">

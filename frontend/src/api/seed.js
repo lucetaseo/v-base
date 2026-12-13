@@ -30,6 +30,7 @@ export const TABLES = [
   'stocks', // 재고 품목 + 입출고 기록 (통계정보 > 재고체크)
 ];
 
+// 빈 자료 (표마다 빈 목록)
 export function emptyDb() {
   const db = { version: 1, seq: {} };
   TABLES.forEach((t) => {
@@ -38,6 +39,7 @@ export function emptyDb() {
   return db;
 }
 
+// 표의 다음 번호
 export function nextId(db, table) {
   db.seq[table] = (db.seq[table] || 0) + 1;
   return db.seq[table];
@@ -211,6 +213,7 @@ const ITEMS = {
   기타: '',
 };
 
+// 데모용 처음 자료 만들기 (업체·계정·기사·계약 등)
 export async function buildSeed(hashPassword) {
   const db = emptyDb();
   const now = new Date().toISOString();

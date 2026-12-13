@@ -1,3 +1,4 @@
+// 시공 사진 칸 (회차별)
 import React, { useEffect, useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
@@ -11,6 +12,7 @@ import { compressImage } from '../utils/image.js';
 //   archived: 설정 > 시공 사진 정리로 내려받아 서버에서 지운 기록 { at, count }
 const PER_SEND = 5; // 서버가 한 번에 받는 장수 (stepPhotos.js STEP_PHOTOS_PER_SEND)
 
+// 시공 사진 회차 하나: [사진 보기 n장] · 올리기 · 메모 · 지우기
 export default function StepPhotos({ api, stepIndex, label, count = 0, archived = null, canUpload = false, canDelete = () => false, onCount, onError }) {
   const [photos, setPhotos] = useState(null); // null: 아직 안 불러옴
   const [open, setOpen] = useState(false);
@@ -18,8 +20,10 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
   const [view, setView] = useState(null);
   const [noteFor, setNoteFor] = useState(null); // 품목·공간·특이사항 고치는 사진 { id, item, space, memo }
   const [n, setN] = useState(count);
+  // 밖에서 장수가 바뀌면 따라감
   useEffect(() => setN(count), [count]);
 
+  // 이 회차 사진 불러오기
   const load = async () => {
     try {
       const list = await api.list(stepIndex);
@@ -30,11 +34,13 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
       onError?.(e);
     }
   };
+  // [사진 보기] 펼치기·접기 (처음 펼칠 때만 불러옴)
   const toggle = () => {
     if (!open && photos === null) load();
     setOpen((v) => !v);
   };
 
+  // 사진 올리기: 줄이고 촬영 시각을 읽어 서버로 (여러 장이면 나눠서)
   const upload = async (e) => {
     const files = [...(e.target.files || [])];
     e.target.value = '';
@@ -61,6 +67,7 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
     }
   };
 
+  // 사진 메모(품목·공간·특이사항) 저장
   const saveNote = async (e) => {
     e.preventDefault();
     try {
@@ -72,6 +79,7 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
     }
   };
 
+  // 사진 지우기 (한 번 묻고)
   const remove = async (p) => {
     if (!window.confirm('이 사진을 지울까요?')) return;
     try {

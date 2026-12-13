@@ -1,3 +1,4 @@
+// 현장 서명 창 (계약 등록 직후 · 계약서 보기에서)
 import React, { useEffect, useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import SignPage from '../pages/SignPage.jsx';
@@ -16,6 +17,7 @@ export default function OnSiteSign({ ids, first = null, onClose }) {
   const [talkOpen, setTalkOpen] = useState(false);
   const [error, setError] = useState('');
 
+  // 다음 서명 시작: 남은 계약 중 한 장으로 서명할 묶음을 골라 서명 링크를 만들고 화면에 띄움
   const start = async (queue) => {
     setDone(false);
     setTalk(null);
@@ -31,6 +33,7 @@ export default function OnSiteSign({ ids, first = null, onClose }) {
     }
   };
 
+  // 처음 열 때: 이미 받은 서명 링크가 있으면 그것부터, 아니면 첫 묶음부터
   useEffect(() => {
     if (first?.token) {
       setCur({ token: first.token, ids: first.ids });
@@ -49,6 +52,7 @@ export default function OnSiteSign({ ids, first = null, onClose }) {
     }
   };
 
+  // 다음 묶음으로 (남은 게 없으면 창 닫기)
   const next = () => (left.length ? start(left) : onClose());
 
   return (

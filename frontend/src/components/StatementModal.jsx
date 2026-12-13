@@ -1,3 +1,4 @@
+// 거래명세서 창 (인쇄 / PDF 저장)
 import React, { useState } from 'react';
 import { backdrop } from '../utils/backdrop.js';
 import { formatAddress, won } from '../utils/format.js';
@@ -10,8 +11,10 @@ import { today } from '../utils/date.js';
 //   부가세: 기본은 '금액에 부가세 포함'(공급가액 = 금액 ÷ 1.1) — 면세·간이과세면 끄기
 //   ※ 기본 틀입니다. 아르떼 양식 샘플을 받으면 칸·문구를 맞춥니다 (docs/ARTE.md)
 const DIGITS = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'];
+// 숫자 → 한글 금액 (예: 1,250,000 → 일백이십오만) 에 쓰는 단위
 const SMALL = ['', '십', '백', '천'];
 const BIG = ['', '만', '억', '조'];
+// 금액을 한글로 (거래명세서의 '금 ○○원정')
 export function koreanWon(n) {
   n = Math.floor(Math.abs(Number(n) || 0));
   if (!n) return '영';
@@ -31,14 +34,17 @@ export function koreanWon(n) {
   return out;
 }
 
+// 거래명세서 창: 작성일·부가세 포함 여부를 고르고 인쇄
 export default function StatementModal({ contract: c, company, onClose }) {
   const [date, setDate] = useState(today());
   const [vatIncluded, setVatIncluded] = useState(true);
   const a = calcAmounts(c);
+  // 명세 줄: 계약 품목 줄 (없으면 시공 한 줄) + 할인은 빼는 줄
   const rows = (c.lineItems || []).length
     ? c.lineItems.map((l) => ({ name: l.name, spec: l.detail || '', qty: Number(l.qty) || 0, price: Number(l.unitPrice) || 0 }))
     : [{ name: `${c.category || ''} 시공`, spec: c.items || '', qty: 1, price: a.total }];
   if (a.discount + a.voucher > 0) rows.push({ name: '할인', spec: c.discountReason || '', qty: 1, price: -(a.discount + a.voucher) });
+  // 한 줄의 금액 → 공급가액·세액 (부가세 포함이면 금액 ÷ 1.1)
   const line = (r) => {
     const amount = r.qty * r.price;
     const supply = vatIncluded ? Math.round(amount / 1.1) : amount;

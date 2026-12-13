@@ -1,3 +1,4 @@
+// 현장(아파트) 검색 입력칸 + 아파트 타입 추천
 import React, { useEffect, useRef, useState } from 'react';
 import { apartments as apartmentApi } from '../api/index.js';
 
@@ -6,11 +7,13 @@ import { apartments as apartmentApi } from '../api/index.js';
 //   - 칸을 누르기만 해도 등록된 현장 목록이 뜸 (스크롤해서 고르기)
 //   - ↑↓ 로 고르고 Enter, 또는 눌러서 선택. 목록에 없는 이름도 그대로 입력 가능
 const norm = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
+// 목록에 한 번에 보일 최대 개수
 const MAX_SHOWN = 50;
 const STALE_MS = 60 * 1000; // 1분 지나면 다시 불러옴 (다른 사람이 새로 등록한 현장 반영)
 let cache = null; // { rows, at } — 화면을 옮겨 다녀도 자주 불러오지 않음
 let loading = null;
 
+// 아파트 목록 불러오기 (1분 안에는 기억해 둔 것, 동시에 여러 번 부르면 한 번만)
 function loadList(force) {
   if (!force && cache && Date.now() - cache.at < STALE_MS) return Promise.resolve(cache.rows);
   loading ||= apartmentApi
@@ -54,6 +57,7 @@ function Highlight({ text, value }) {
     .map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part));
 }
 
+// 검색 입력칸 (onPick: 목록에서 고르면 아파트 정보 전달)
 export default function AptSearchInput({ value, onChange, onPick, className = 'input-text addr-input', placeholder = '현장검색 (아파트명·지역)', required, ...rest }) {
   const [list, setList] = useState(cache?.rows || []);
   const [open, setOpen] = useState(false);
@@ -61,15 +65,18 @@ export default function AptSearchInput({ value, onChange, onPick, className = 'i
   const box = useRef(null);
   const listRef = useRef(null);
 
+  // 목록 다시 읽기
   const refresh = (force) =>
     loadList(force)
       .then(setList)
       .catch(() => {});
 
+  // 처음 열 때 목록 불러오기
   useEffect(() => {
     refresh(false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 칸 밖을 누르면 목록 닫기
   useEffect(() => {
     const close = (e) => box.current && !box.current.contains(e.target) && setOpen(false);
     document.addEventListener('pointerdown', close);
@@ -82,16 +89,19 @@ export default function AptSearchInput({ value, onChange, onPick, className = 'i
   const exact = list.find((a) => norm(a.name) === q);
   const showList = open && matches.length > 0 && !(exact && matches.length === 1);
 
+  // ↑↓ 로 고른 줄이 보이게 스크롤
   useEffect(() => {
     listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
   }, [active]);
 
+  // 목록에서 하나 고르기
   const pick = (a) => {
     onChange(a.name);
     onPick?.(a);
     setOpen(false);
   };
 
+  // 키보드: ↑↓ 고르기, Enter 선택, Esc 닫기
   const onKeyDown = (e) => {
     if (e.key === 'Escape') return setOpen(false);
     if (!matches.length) return;
@@ -178,6 +188,7 @@ export const resetAptCache = () => {
 // 아파트관리에 등록한 그 아파트의 타입 이름들 (기능 aptTypePlans — 계약 등록 타입 칸 추천)
 export function useAptTypes(aptName, on = true) {
   const [types, setTypes] = useState([]);
+  // 아파트 이름이 바뀌면 그 아파트의 타입 목록 찾기
   useEffect(() => {
     if (!on || !norm(aptName)) return setTypes([]);
     let alive = true;

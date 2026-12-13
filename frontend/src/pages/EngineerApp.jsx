@@ -1,3 +1,5 @@
+// 기사모바일 화면 (기사 계정 전용, 휴대폰 기준)
+// 탭: 내 일정(달력·예정·지난) / AS / 휴무 / 자재요청 / 정산 — 일정 카드에서 계약 상세·시공완료 보고
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePageTitle } from '../utils/title.js';
 import { API_MODE, engineerApp } from '../api/index.js';
@@ -30,6 +32,7 @@ export default function EngineerApp({ route }) {
   const settleOn = currentHasFeature('engineerSettle');
   // 자재 요청 빨간 숫자: 사무실이 답했는데 아직 안 본 것
   const [matNew, setMatNew] = useState(0);
+  // 자재요청 새 답글 수 세기 (탭 빨간 숫자)
   useEffect(() => {
     if (!materialOn) return;
     engineerApp
@@ -46,6 +49,7 @@ export default function EngineerApp({ route }) {
       navigate(old, { replace: true });
     }
   }, [route?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 탭 바꾸기 = 주소 바꾸기 (/m, /m/as …)
   const setTab = (t) => navigate(t === 'schedule' ? '/m' : `/m/${t}`);
 
   return (
@@ -137,12 +141,15 @@ function MyAsList({ items, onSaved }) {
   const [photos, setPhotos] = useState(null);
   const [mates, setMates] = useState([]); // 넘길 수 있는 다른 기사님
   useEffect(() => {
+    // 같은 업체 기사 목록 (AS 를 다른 기사에게 넘길 때)
     engineerApp.colleagues().then(setMates).catch(() => {});
   }, []);
   if (!items.length) return <p className="no-data">맡겨진 AS 가 없습니다.</p>;
+  // AS 한 건마다 입력 중인 값(방문일·시간·넘길 기사)을 따로 보관
   const key = (a) => `${a.contractId}-${a.asIndex}`;
   const val = (a) => ({ mode: 'visit', date: a.visitDate || '', time: a.visitTime || '', engineerId: '', ...(draft[key(a)] || {}) });
   const put = (a, patch) => setDraft({ ...draft, [key(a)]: { ...val(a), ...patch } });
+  // 방문일 등록 또는 다른 기사에게 넘기기 저장
   const save = async (a) => {
     const v = val(a);
     try {
@@ -163,6 +170,7 @@ function MyAsList({ items, onSaved }) {
       handleError(e);
     }
   };
+  // AS 요청 사진 불러와 크게 보기
   const showPhotos = async (a) => {
     try {
       const list = await engineerApp.asPhotos(a.contractId, a.asIndex);
@@ -219,6 +227,7 @@ function MyAsList({ items, onSaved }) {
   );
 }
 
+// 내 일정: 달력 / 앞으로 / 지난 일정 + 휴무·박람회 표시 + AS 알림
 function MySchedules() {
   const { handleError } = useAuth();
   const asOn = currentHasFeature('asEngineer') && currentHasFeature('as');
@@ -227,6 +236,7 @@ function MySchedules() {
     if (asOn) engineerApp.myAs().then(setAsItems).catch(() => {});
   }, [asOn]);
   useEffect(() => {
+    // 처음 열 때 AS 목록 불러오기
     loadAs();
   }, [loadAs]);
   useRefreshOnReturn(loadAs);
@@ -240,6 +250,7 @@ function MySchedules() {
   const [year, month] = ym;
 
   useEffect(() => {
+    // 보던 보기·달·날짜를 기억 (계약 상세 갔다 와도 그대로)
     Object.assign(memo, { view, ym, date: picked });
   }, [view, ym, picked]);
 
@@ -261,14 +272,17 @@ function MySchedules() {
   }, [view, year, month, handleError]);
 
   useEffect(() => {
+    // 처음 열 때 일정 불러오기 (화면으로 돌아와도 다시)
     load();
   }, [load]);
   useRefreshOnReturn(load);
 
+  // 달 넘기기
   const move = (delta) => {
     const d = new Date(year, month - 1 + delta, 1);
     setYm([d.getFullYear(), d.getMonth() + 1]);
   };
+  // 오늘로
   const goToday = () => {
     const d = new Date();
     setYm([d.getFullYear(), d.getMonth() + 1]);
@@ -292,6 +306,7 @@ function MySchedules() {
     list.forEach((s) => (m[s.date] = (m[s.date] || 0) + 1));
     return m;
   }, [list]);
+  // 날짜 옆 '오늘'·'내일' 표시
   const dayTag = (date) => (date === today() ? '오늘' : date === addDays(today(), 1) ? '내일' : '');
 
   const tag = (v, label) => (
@@ -439,6 +454,7 @@ function AsReportForm({ s, onReported }) {
   );
 }
 
+// 시공 일정 카드: 위쪽을 누르면 계약 상세, 아래는 현장 보고(ReportForm)
 function ScheduleCard({ s, onReported }) {
   if (s.isAs) return <AsScheduleCard s={s} onReported={onReported} />;
   const open = () => navigateForward(`/m/contract/${s.contractId}?step=${s.stepIndex}`);
@@ -505,6 +521,7 @@ function ReportForm({ contractId, step, onReported }) {
   // 항목마다 자재·작업자 따로 적기 (기본은 접어 두고 공통 자재 한 칸만) — 예전에 항목별로 적은 기록이 있으면 펼쳐서 시작
   const [perItem, setPerItem] = useState(() => (step.workRecord?.items || []).some((x) => x.material || x.color || x.worker));
   useEffect(() => {
+    // 회차가 바뀌면 보고 칸을 저장된 값으로 다시 채움
     setD({ mobileStatus: step.mobileStatus || '', memo: step.mobileMemo || '' });
     setRows(initialRows());
     setMaterial(step.workRecord?.material || '');
@@ -512,6 +529,7 @@ function ReportForm({ contractId, step, onReported }) {
     setHelpers(step.workRecord?.helpers || '');
     setNote(step.workRecord?.note || '');
   }, [step.mobileStatus, step.mobileMemo, step.workRecord]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 항목 한 줄(완료 체크·작업자 등) 고치기
   const setRow = (k, patch) => setRows((prev) => ({ ...prev, [k]: { ...prev[k], ...patch } }));
   const completing = d.mobileStatus === '시공완료' && currentHasFeature('workRecord'); // 기능 꺼진 업체는 기록 칸 없이 상태만 보고 / 상품이 없는 계약도 자재·함께한 사람·직접 적기 칸은 나옴
 
@@ -620,9 +638,12 @@ function ReportForm({ contractId, step, onReported }) {
 
 // 계약 상세 (기사용): 실장 계약 상세와 같은 모양 — 계약정보 / 시공정보 / 상세시공 (보기 전용 + 내 회차 보고)
 const CIRCLED = ['①', '②', '③', '④'];
+// 현장 주소 한 줄 (아파트 동·호)
 const siteText = (c) =>
   [c.aptName, c.dong && `${c.dong}동`, c.ho && `${c.ho}호`, c.aptType && `타입 : ${c.aptType}`, c.area && `평 : ${c.area}`].filter(Boolean).join(' ') || c.address;
+// 일정 한 줄: 날짜(시간)
 const scheduleLine = (s) => (s?.date ? `${s.date}(${timeLabel(s) || '무관'})` : '');
+// 고객 전화번호를 누르면 바로 전화
 const telLinks = (c) =>
   [c.customerPhone, c.customerPhone2].filter(Boolean).map((p) => (
     <div key={p}>
@@ -646,6 +667,7 @@ function ContractView({ id, step }) {
       .catch((e) => (e.code === 'FORBIDDEN' || e.code === 'NOT_FOUND' ? setError(e.message) : handleError(e)));
   }, [id, handleError]);
   useEffect(() => {
+    // 처음 열 때 계약 불러오기 (돌아와도 다시)
     load();
   }, [load]);
   useRefreshOnReturn(load);
@@ -880,6 +902,7 @@ function ContractView({ id, step }) {
   );
 }
 
+// 내 휴무: 달력에서 날짜를 눌러 휴무 신청·취소
 function MyOffs() {
   const { handleError, company } = useAuth();
   const now = new Date();
@@ -905,6 +928,7 @@ function MyOffs() {
   }, [from, to, handleError]);
 
   useEffect(() => {
+    // 처음 열 때 휴무 불러오기 (돌아와도 다시)
     load();
   }, [load]);
   useRefreshOnReturn(load);
@@ -917,6 +941,7 @@ function MyOffs() {
 
   const cells = monthCells(year, month);
 
+  // 그날 내 휴무
   const offOn = (date) => offs.find((o) => o.date === date);
 
   // 오류는 휴무 창(OffModal) 안에 표시됩니다
@@ -926,12 +951,14 @@ function MyOffs() {
     load();
   };
 
+  // 고른 휴무 취소
   const cancel = async () => {
     await engineerApp.cancelMyOff(target);
     setTarget(null);
     load();
   };
 
+  // 날짜를 누르면: 휴무가 있으면 취소 확인, 없으면 신청 창
   const pick = (date) => {
     if (date < today()) {
       setNotice('지난 날짜는 휴무를 등록·취소할 수 없습니다. 오늘 이후 날짜를 눌러 주세요.');
@@ -996,6 +1023,7 @@ function MyOffs() {
 function EngineerPaper({ contract }) {
   const [photos, setPhotos] = useState(null);
   const [view, setView] = useState(null);
+  // 실물 계약서 사진 불러오기
   useEffect(() => {
     engineerApp
       .paperPhotos(contract.id)
@@ -1032,6 +1060,7 @@ function MyMaterials({ onSeen }) {
       });
   }, [handleError, onSeen]);
   useEffect(() => {
+    // 처음 열 때 자재 요청 불러오기 (돌아와도 다시)
     load();
   }, [load]);
   useRefreshOnReturn(load);

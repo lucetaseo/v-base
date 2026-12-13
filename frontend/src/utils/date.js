@@ -3,20 +3,25 @@
 
 const pad = (n) => String(n).padStart(2, '0');
 
+// 날짜 → 'YYYY-MM-DD'
 export const toDateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+// 오늘 'YYYY-MM-DD'
 export const today = () => toDateKey(new Date());
 
+// 며칠 더하기·빼기
 export function addDays(dateKey, days) {
   const [y, m, d] = dateKey.split('-').map(Number);
   return toDateKey(new Date(y, m - 1, d + days));
 }
 
+// 'YYYY-MM-DD' 형식인지
 export const isDateKey = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 // ISO 타임스탬프 → 로컬 'YYYY-MM-DD'
 export const isoToDateKey = (iso) => (iso ? toDateKey(new Date(iso)) : '');
 
+// 날짜가 기간 안인지 (비운 쪽은 제한 없음)
 export function inRange(dateKey, from, to) {
   if (!dateKey) return false;
   if (from && dateKey < from) return false;
@@ -54,6 +59,7 @@ export function presetRange(preset) {
 
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
+// '2026.1.5(월)' 모양
 export function formatKoreanDate(dateKey) {
   if (!dateKey) return '';
   const [y, m, d] = dateKey.split('-').map(Number);

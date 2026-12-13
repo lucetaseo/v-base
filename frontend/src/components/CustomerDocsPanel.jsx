@@ -1,3 +1,4 @@
+// 고객 공개 문서 칸 — 고객에게 보여 줄 문서 고르기 · 파일 올리기
 import React, { useEffect, useRef, useState } from 'react';
 import { API_MODE, contracts as contractApi } from '../api/index.js';
 import { CONTRACT_FILE_MAX_MB } from '../api/customerDocs.js';
@@ -8,6 +9,7 @@ import { ESIGN_STATUS, currentHasFeature } from '../constants.js';
 //   파일은 파일 저장소에 직접 올림 (회사 자료 백업과 같은 방식) — 브라우저 데모 모드에서는 파일 올리기 불가
 const sizeText = (n) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 
+// 파일 저장소 주소(url)로 파일을 직접 올림 (진행률을 onProgress 로 알려 줌)
 function putFile(url, file, onProgress) {
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
@@ -21,6 +23,7 @@ function putFile(url, file, onProgress) {
   });
 }
 
+// 고객 공개 문서 칸 (canEdit: 고를 수 있는 사람인지)
 export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit, onError }) {
   const [data, setData] = useState(null); // { docs, files }
   const [docs, setDocs] = useState(null);
@@ -28,6 +31,7 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
   const [dirty, setDirty] = useState(false);
   const inputRef = useRef(null);
 
+  // 이 계약의 공개 설정·올린 파일 불러오기
   const load = async () => {
     try {
       const r = await contractApi.customerDocs(c.id);
@@ -38,6 +42,7 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
       onError?.(e);
     }
   };
+  // 계약이 바뀌면 다시 불러오기
   useEffect(() => {
     load();
   }, [c.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -45,12 +50,15 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
   if (!data || !docs) return null;
   const signReady = c.esign?.status === ESIGN_STATUS.WAITING || c.esign?.status === ESIGN_STATUS.SIGNED;
   const confirmedCount = drawings.filter((d) => !currentHasFeature('drawingConfirm') || d.confirmedAt).length;
+  // 고른 문서 바꾸기 (저장 전)
   const set = (patch) => {
     setDocs((d) => ({ ...d, ...patch }));
     setDirty(true);
   };
+  // 올린 파일 하나를 공개 / 비공개
   const toggleFile = (id) => set({ fileIds: docs.fileIds.includes(id) ? docs.fileIds.filter((x) => x !== id) : [...docs.fileIds, id] });
 
+  // [저장]: 고른 문서를 서버에 저장
   const save = async () => {
     try {
       setBusy('저장하는 중...');
@@ -63,6 +71,7 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
     }
   };
 
+  // 파일 올리기: 서버에 올릴 주소를 받아 저장소로 직접 올림 → 목록에 기록
   const upload = async (e) => {
     const files = [...(e.target.files || [])];
     e.target.value = '';
@@ -92,6 +101,7 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
     }
   };
 
+  // 올린 파일 지우기 (고객도 못 받게 됨)
   const remove = async (f) => {
     if (!window.confirm(`[${f.name}] 파일을 지울까요? 고객도 더 이상 받을 수 없습니다.`)) return;
     try {
@@ -102,6 +112,7 @@ export default function CustomerDocsPanel({ contract: c, drawings = [], canEdit,
     }
   };
 
+  // 지금 고객에게 보이는 문서 수
   const shown = (docs.contract && signReady ? 1 : 0) + (docs.drawings ? confirmedCount : 0) + (docs.statement && currentHasFeature('statement') ? 1 : 0) + docs.fileIds.length;
   return (
     <>

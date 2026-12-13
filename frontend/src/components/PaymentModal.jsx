@@ -1,3 +1,4 @@
+// 입금 등록/수정 창
 import React, { useEffect, useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import { PAYMENT_KINDS, PAYMENT_METHODS, RECEIPT_TYPES } from '../constants.js';
@@ -7,6 +8,7 @@ import { compressImage } from '../utils/image.js';
 import { contracts as contractApi } from '../api/index.js';
 import MoneyInput from './MoneyInput.jsx';
 
+// 입금 영수증 사진 장수 한도
 const MAX_PHOTOS = 5; // 입금 1건당 영수증 사진 최대 장수 (서버와 같음)
 
 // 입금 등록/수정 창 (계약 상세 > 입금등록)
@@ -34,8 +36,10 @@ export default function PaymentModal({ contract, payment, onSave, onClose }) {
   const [removed, setRemoved] = useState([]);
   const [loadingPhotos, setLoadingPhotos] = useState(!!payment?.hasReceipt);
   const [preview, setPreview] = useState(null);
+  // 입력 칸 바꾸기
   const set = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
 
+  // 고칠 때: 저장된 영수증 사진 불러오기
   useEffect(() => {
     if (!payment?.hasReceipt) return;
     contractApi
@@ -48,6 +52,7 @@ export default function PaymentModal({ contract, payment, onSave, onClose }) {
   const keptSaved = saved.filter((r) => !removed.includes(r.id));
   const photoCount = keptSaved.length + added.length;
 
+  // 영수증 사진 고르기: 줄여서 목록에 넣음 — 최대 장수까지만
   const pickReceipt = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
@@ -63,6 +68,7 @@ export default function PaymentModal({ contract, payment, onSave, onClose }) {
     }
   };
 
+  // [저장]: 입금 내용 + 사진 추가·삭제를 함께 저장
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);

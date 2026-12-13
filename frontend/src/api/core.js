@@ -15,15 +15,19 @@ export class ApiError extends Error {
   }
 }
 
+// 깊은 복사 (저장된 자료를 화면에 그대로 내주지 않게)
 export const clone = (v) => JSON.parse(JSON.stringify(v));
+// 지금 시각 (ISO 글자)
 export const nowIso = () => new Date().toISOString();
 
+// 화면에 보낼 계정 정보 (비밀번호 암호값 빼고)
 export function publicUser(u) {
   if (!u) return null;
   const { passwordHash, ...rest } = u;
   return clone(rest);
 }
 
+// 비밀번호 규칙 (4자 이상)
 export function validatePassword(pw) {
   if (!pw || pw.length < 4) throw new ApiError('비밀번호는 4자 이상이어야 합니다.');
 }
@@ -36,6 +40,7 @@ export function isLoginIdTaken(db, loginId, { kind, exceptUserId, exceptEngineer
   return db.users.some((u) => u.loginId === loginId && u.id !== exceptUserId);
 }
 
+// 업체가 쉬는 중·기간 끝이면 오류 문구 (운영자는 늘 통과)
 export function companyAccessError(db, user) {
   if (user.role === ROLES.SUPER) return null;
   const company = db.companies.find((c) => c.id === user.companyId);
@@ -63,6 +68,7 @@ export function engineerAsUser(e) {
   };
 }
 
+// 로그인 상태 읽기 → { db, user } (로그인 안 됐으면 오류)
 export async function session() {
   const db = await loadDb();
   const raw = await getSession();
@@ -85,6 +91,7 @@ export async function session() {
   return { db, user };
 }
 
+// 로그인 + 권한 검사 (permission 이 없으면 로그인만)
 export async function authorize(permission) {
   const ctx = await session();
   if (permission && !can(ctx.user, permission)) throw new ApiError('권한이 없습니다.', 'FORBIDDEN');
@@ -98,6 +105,7 @@ export async function authorizeAny(permissions) {
   return ctx;
 }
 
+// 기사 계정만
 export async function authorizeEngineer() {
   const ctx = await session();
   if (ctx.user.role !== ROLES.ENGINEER) throw new ApiError('기사 계정으로 로그인해 주세요.', 'FORBIDDEN');
@@ -127,6 +135,7 @@ export function readableContracts(db, user) {
   return db.contracts.filter((c) => c.companyId === user.companyId);
 }
 
+// 볼 수 있는 계약 하나 찾기 (없으면 오류)
 export function findReadableContract(db, user, id) {
   const c = readableContracts(db, user).find((x) => x.id === Number(id));
   if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -136,6 +145,7 @@ export function findReadableContract(db, user, id) {
 // 이 계약을 바꿀 수 있는지 (금액 보기도 같은 기준)
 export const ownsContract = (user, c) => !isOwnScopeOnly(user) || c.ownerId === user.id;
 
+// 로그인한 계정의 업체
 export function companyOf(db, user) {
   return db.companies.find((c) => c.id === user.companyId);
 }

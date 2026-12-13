@@ -1,3 +1,4 @@
+// 계약 목록의 실물 계약서 사진 칩
 import React, { useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import PhotoViewer from './PhotoViewer.jsx';
@@ -8,6 +9,7 @@ export default function PaperChip({ contract }) {
   const [loading, setLoading] = useState(false);
   if (!(contract.paperPhotoCount > 0)) return null;
 
+  // 누르면: 사진을 그때 불러와 크게 보기 (목록에서 미리 불러오지 않음 — 트래픽 절약)
   const open = async (e) => {
     e.stopPropagation();
     setLoading(true);

@@ -1,3 +1,4 @@
+// 현금영수증·세금계산서 요청 모아 보기 창
 import React, { useEffect, useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -10,8 +11,10 @@ import PhotoViewer from './PhotoViewer.jsx';
 // 고객 현금영수증 · 세금계산서 요청 모아 보기 (기능 taxRequest)
 //   계약 목록 위 [🧾 영수증·계산서 요청] → 요청/완료/전체 · 사업자등록증 사진 · [발급 완료] · 엑셀
 const bizNo = (n) => (String(n).length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 5)}-${n.slice(5)}` : formatPhone(n));
+// 날짜만 (2026-12-13)
 const day = (iso) => (iso ? iso.slice(0, 10) : '');
 
+// 요청 목록 창 (onOpenContract: 계약 열기, onChanged: 발급 완료 뒤 목록 새로 고침)
 export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) {
   const { can, handleError } = useAuth();
   const [state, setState] = useState('요청');
@@ -19,6 +22,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(0);
 
+  // 요청 / 완료 / 전체 탭이 바뀌면 다시 불러오기
   useEffect(() => {
     let alive = true;
     setRows(null);
@@ -34,6 +38,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
     };
   }, [state, handleError]);
 
+  // [발급 완료] ↔ 되돌리기
   const toggleDone = async (r) => {
     if (r.state !== '완료' && !window.confirm(`${r.customerName} 고객 ${r.kind}를 국세청에서 발급하셨나요?\n[확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
     setBusy(r.contractId);
@@ -47,6 +52,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
       setBusy(0);
     }
   };
+  // 사업자등록증 사진을 그때 불러와 크게 보기
   const showPhoto = async (r) => {
     try {
       const list = await contractApi.taxPhoto(r.contractId);
@@ -56,6 +62,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
       handleError(e);
     }
   };
+  // 지금 목록 엑셀로 내려받기
   const excel = () =>
     downloadExcel(
       (rows || []).map((r) => ({

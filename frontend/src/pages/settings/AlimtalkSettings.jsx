@@ -1,3 +1,4 @@
+// 운영자 > 알림톡연결 화면
 import React, { useEffect, useState } from 'react';
 import { notifications } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -10,6 +11,7 @@ const PRESETS = {
   togisa_start01: { label: '기사 작업배정 (예전 승인 템플릿)', words: { 시공일: '2026-10-20', 시간: '09:00', 주소: '시험아파트 101-1001' } },
 };
 
+// 알림톡연결 화면: 연결 확인 · 시험 발송 · 업체·브랜드별 템플릿 코드
 export default function AlimtalkSettings() {
   const { handleError } = useAuth();
   const [status, setStatus] = useState(null);
@@ -25,6 +27,7 @@ export default function AlimtalkSettings() {
   const [brandCfg, setBrandCfg] = useState(null); // { 더좋은집: { channel, senderKey, codes: {…} }, … }
   const [savingCfg, setSavingCfg] = useState(false);
 
+  // 비즈고 연결 상태 확인
   const check = async () => {
     setChecking(true);
     try {
@@ -47,10 +50,12 @@ export default function AlimtalkSettings() {
     const cfgOf = (b) => comp.brands?.[b] || {};
     setBrandCfg(Object.fromEntries(names.map((b) => [b, { channel: cfgOf(b).channel || '', senderKey: cfgOf(b).senderKey || '', codes: { ...(cfgOf(b).codes || {}) } }])));
   };
+  // 처음 열 때 연결 상태 확인
   useEffect(() => {
     check();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 시험 발송 (실제로 보내져 요금이 나감 — 한 번 묻고)
   const send = async (e) => {
     e.preventDefault();
     if (!window.confirm(`${form.to} 번호로 실제 알림톡을 보냅니다. (요금 발생)\n계속할까요?`)) return;
@@ -69,6 +74,7 @@ export default function AlimtalkSettings() {
     }
   };
 
+  // 방금 보낸 시험 발송의 결과(도착 여부) 확인
   const checkReport = async () => {
     setCheckingReport(true);
     try {
@@ -80,6 +86,7 @@ export default function AlimtalkSettings() {
     }
   };
 
+  // 업체의 브랜드별 템플릿 코드 저장
   const saveCfg = async () => {
     setSavingCfg(true);
     try {
@@ -92,9 +99,12 @@ export default function AlimtalkSettings() {
       setSavingCfg(false);
     }
   };
+  // 브랜드 b 설정 바꾸기
   const setCfg = (b, patch) => setBrandCfg((c) => ({ ...c, [b]: { ...c[b], ...patch } }));
 
+  // 시험 발송 문구에 넣을 값(시공일·주소 등) 바꾸기
   const setWord = (k, v) => setForm((f) => ({ ...f, words: { ...f.words, [k]: v } }));
+  // 바꿀 글자 하나 빼기
   const removeWord = (k) => setForm((f) => ({ ...f, words: Object.fromEntries(Object.entries(f.words).filter(([x]) => x !== k)) }));
 
   return (

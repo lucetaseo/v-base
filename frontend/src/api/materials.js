@@ -16,9 +16,12 @@ export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가
 const OPEN = new Set(['요청', '준비 중']);
 const MAX_PER_CONTRACT = 50;
 
+// 내 일정인지 (팀 배정이면 내 팀)
 const isMine = (me, s) => (s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId);
+// 우리 업체의 살아 있는 계약 (휴지통 제외)
 const live = (db, user) => db.contracts.filter((c) => c.companyId === user.companyId && !c.deletedAt);
 
+// 입력 검사·정리 (자재 내용은 꼭)
 function cleanInput(input = {}) {
   const items = String(input.items || '').trim().slice(0, 1000);
   if (!items) throw new ApiError('필요한 자재를 적어 주세요. (예: 실링팬 코타 1개, 식탁등 2개)');
@@ -26,6 +29,7 @@ function cleanInput(input = {}) {
   return { items, needDate, note: String(input.note || '').trim().slice(0, 500) };
 }
 
+// 화면용 요청 한 줄 (계약·현장·회차 정보 포함)
 function rowOf(c, r) {
   const s = c.schedules?.[r.stepIndex];
   return {
@@ -39,12 +43,14 @@ function rowOf(c, r) {
   };
 }
 
+// 계약 안의 요청 찾기 (없으면 오류)
 function findReq(c, reqId) {
   const r = (c.materials || []).find((x) => x.id === Number(reqId));
   if (!r) throw new ApiError('자재 요청을 찾을 수 없습니다.', 'NOT_FOUND');
   return r;
 }
 
+// 요청 추가 (계약마다 최대 개수)
 function addRequest(c, who, kind, input) {
   const v = cleanInput(input);
   c.materials = c.materials || [];
@@ -69,6 +75,7 @@ function addRequest(c, who, kind, input) {
   return r;
 }
 
+// 답글 달기 (빈 글은 무시)
 function addReply(r, who, kind, text) {
   const t = String(text || '').trim().slice(0, 500);
   if (!t) return false;
@@ -85,6 +92,7 @@ async function office() {
   requireFeature(ctx.db, ctx.user, 'materialRequest');
   return ctx;
 }
+// 사무실이 볼 계약 찾기
 const officeContract = (db, user, id) => {
   const c = live(db, user).find((x) => x.id === Number(id));
   if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -114,6 +122,7 @@ export const materials = {
     live(db, user).forEach((c) => (c.materials || []).forEach((r) => (r.status === '요청' || (r.officeNew && OPEN.has(r.status))) && (n += 1)));
     return { count: n };
   },
+  // 사무실이 자재 요청 남기기
   async create(contractId, input = {}) {
     const { db, user } = await office();
     const c = officeContract(db, user, contractId);
@@ -151,6 +160,7 @@ async function engineer() {
   requireFeature(ctx.db, ctx.user, 'materialRequest');
   return ctx;
 }
+// 기사에게 배정된 계약만
 const assignedContract = (db, me, id) => {
   const c = live(db, me).find((x) => x.id === Number(id));
   if (!c || !c.schedules.some((s) => isMine(me, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
@@ -167,6 +177,7 @@ export const engineerMaterials = {
       .forEach((c) => (c.materials || []).forEach((r) => out.push(rowOf(c, r))));
     return out.sort((a, b) => String(b.updatedAt || b.at).localeCompare(String(a.updatedAt || a.at)));
   },
+  // 기사가 자재 요청 남기기
   async requestMaterial(contractId, input = {}) {
     const { db, user } = await engineer();
     const c = assignedContract(db, user, contractId);

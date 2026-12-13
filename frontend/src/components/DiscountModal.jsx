@@ -1,3 +1,4 @@
+// 할인 적용 창
 import React, { useState } from 'react';
 import { backdrop } from '../utils/backdrop.js';
 import { won } from '../utils/format.js';
@@ -17,6 +18,7 @@ export default function DiscountModal({ contract, onSave, onClose }) {
   const voucherValue = Number(voucher) || 0;
   const actual = total - discountValue - voucherValue;
 
+  // 저장: 할인이 시공금액보다 크면 막고, 아니면 계약에 할인 금액 저장
   const submit = async (e) => {
     e.preventDefault();
     if (actual < 0) return setError('할인/상품권 금액이 시공금액보다 큽니다.');

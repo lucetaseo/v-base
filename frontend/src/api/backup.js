@@ -27,6 +27,7 @@ function scrub(v) {
   return v;
 }
 
+// 업체 관리자만
 async function admin() {
   const { db, user } = await session();
   if (user.role !== ROLES.ADMIN) throw new ApiError('업체 관리자만 전체 자료를 내려받을 수 있습니다.', 'FORBIDDEN');
@@ -34,6 +35,7 @@ async function admin() {
   return { db, user };
 }
 
+// 표 하나에서 우리 업체 자료만 꺼내기 (계약은 계약번호를 붙이고, 회사 자료 파일은 개수만)
 function rowsOf(db, user, table) {
   const mine = (list) => (list || []).filter((r) => r.companyId === user.companyId);
   if (table === 'company') return db.companies.filter((c) => c.id === user.companyId).map(({ files, ...c }) => ({ ...c, fileCount: (files || []).length })); // eslint-disable-line no-unused-vars

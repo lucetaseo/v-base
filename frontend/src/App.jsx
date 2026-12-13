@@ -1,3 +1,5 @@
+// 화면 전체 틀 — 주소(URL)를 보고 어떤 화면을 보여 줄지 정하고, 위쪽 메뉴를 그림
+//   로그인 전: 로그인·서명·고객 화면 / 로그인 뒤: MainLayout(메뉴 + 각 화면)
 import React, { useEffect, useState } from 'react';
 import { linkProps, match, navigate, useRoute } from './router.js';
 import './App.css';
@@ -100,6 +102,7 @@ const MENUS = [
 
 // 상담실장 화면 (/업체주소/t 로 로그인): 상담홈 + 계약·계약자·일정 + 내 정보만 (통계·진행상황·설정은 숨김)
 const CONSULT_MENU = { key: 'consult', label: '상담홈', icon: '🏠', path: '/consult' };
+// 상담실장 화면에서 보일 메뉴
 const CONSULT_KEYS = ['consult', 'contract', 'customer', 'schedule', 'calls', 'setting'];
 
 // 설정 하위 화면
@@ -119,12 +122,14 @@ const SETTING_PAGES = {
   me: SettingsPage,
 };
 
+// 주소별로 화면 고르기 (서명·고객·설치 화면은 로그인 없이)
 export default function App() {
   const route = useRoute();
   const { user, loading } = useAuth();
 
   // 고객 전자서명 페이지는 로그인 없이 접근 (/sign/토큰). 예전 형식(#/sign/토큰) 링크도 지원
   const legacy = window.location.hash.match(/^#\/sign\/([\w-]+)/);
+  // 예전 형식 서명 링크(#/sign/…) → 새 주소로 바꿈
   useEffect(() => {
     if (legacy) navigate(`/sign/${legacy[1]}`, { replace: true });
   }, [legacy?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,6 +164,7 @@ function CompanyGate({ route }) {
   // 다른 업체 주소(/sinhwa)로 들어오면 주소를 바꾸지 않고 그 업체 로그인 화면 (받은 링크 그대로 보이게)
   const otherCompany = route.base && route.base !== code;
   const wrongBase = !otherCompany && route.base !== code;
+  // 주소의 업체 부분이 틀리면 내 업체 주소로 바꿈
   useEffect(() => {
     if (wrongBase) navigate(`${route.path}${window.location.search}`, { replace: true, base: code });
   }, [wrongBase, code, route.path]);
@@ -183,6 +189,7 @@ function ConsultSwitch() {
   const { user, company, logout } = useAuth();
   const off = !hasFeature(company, 'manager'); // 업체 기능 스위치로 상담실장 화면을 끔
   const staff = user.role === ROLES.MANAGER && !off;
+  // 실장 계정이면 상담홈으로
   useEffect(() => {
     if (!staff) return;
     setLoginEntry('manager');
@@ -227,6 +234,7 @@ const belongsTo = (m, path) =>
       ? path === m.path
       : path === m.path || path.startsWith(`${m.path}/`);
 
+// 로그인 뒤 화면: 위쪽 메뉴 + 하위 메뉴 + 지금 화면
 function MainLayout({ route }) {
   const { user, company, logout, can } = useAuth();
   const { path } = route;
@@ -234,6 +242,7 @@ function MainLayout({ route }) {
   // 자재요청 메뉴 빨간 숫자 (기능 materialRequest): 처리할 요청 수 — 화면을 옮길 때마다 다시 셈
   const [materialCount, setMaterialCount] = useState(0);
   const materialOn = user.role !== ROLES.SUPER && hasFeature(company, 'materialRequest') && (can('material.manage') || can('contract.view'));
+  // 자재요청 처리할 수 세기 (메뉴 빨간 숫자)
   useEffect(() => {
     if (!materialOn) return;
     materialsApi
@@ -241,6 +250,7 @@ function MainLayout({ route }) {
       .then((r) => setMaterialCount(r.count))
       .catch(() => {});
   }, [materialOn, path]);
+  // 이 메뉴를 볼 수 있는지 (업체 기능 스위치 · 권한)
   const allowed = (item) => {
     if (item.feature && !hasFeature(company, item.feature)) return false; // 업체 기능 스위치
     if (item.visible) return item.visible(user);
@@ -248,6 +258,7 @@ function MainLayout({ route }) {
     return !item.perm || can(item.perm);
   };
   const consult = user.role !== ROLES.SUPER && loginEntry() === 'manager' && hasFeature(company, 'manager'); // 상담실장 주소(/t)로 들어옴
+  // 보일 메뉴만 고르기 (운영자 · 상담실장 · 일반)
   const menus = (consult ? [CONSULT_MENU, ...MENUS] : MENUS)
     .filter((m) => {
       if (user.role === ROLES.SUPER) return ['accounts', 'alimtalk', 'terms', 'setting'].includes(m.key);
@@ -274,6 +285,7 @@ function MainLayout({ route }) {
     if (!current) navigate(home, { replace: true });
   }, [path, current?.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 메뉴 눌러 이동 (펼친 메뉴 닫기)
   const go = (to) => {
     setOpenDropdown(null);
     navigate(to);
@@ -281,12 +293,14 @@ function MainLayout({ route }) {
 
   // 로고: 어느 화면에서든 메인화면(첫 메뉴) 처음 상태로 — 검색조건·쪽 번호 초기화, 같은 화면이어도 새로 그림
   const [homeKey, setHomeKey] = useState(0);
+  // 로고 눌러 처음 화면으로
   const goHome = (to) => {
     resetContractListView();
     setHomeKey((k) => k + 1);
     go(to);
   };
 
+  // [로그아웃] → 들어왔던 로그인 화면으로
   const handleLogout = async () => {
     const back = loginEntry() === 'manager' ? '/t' : '/'; // 상담실장 탭이면 그 로그인 화면으로
     await logout();
@@ -306,6 +320,7 @@ function MainLayout({ route }) {
     company ? `${company.name}${consult ? ' 상담' : ''}` : 'VerityBase 운영자',
   );
 
+  // 하위 메뉴가 지금 화면인지 (강조 표시)
   const subActive = (s) => (s.key === 'main' ? path === s.path || /^\/contracts\/(\d+|new)/.test(path) : s.exact ? path === s.path : path.startsWith(s.path));
 
   return (
@@ -416,6 +431,7 @@ function StatsSubPage({ path, subs }) {
   return <StatsPage />;
 }
 
+// 설정 하위 화면 고르기 (없는 주소면 첫 하위 화면으로)
 function SettingPage({ path, subs }) {
   const sub = subs.find((s) => path === s.path || path.startsWith(`${s.path}/`));
   useEffect(() => {

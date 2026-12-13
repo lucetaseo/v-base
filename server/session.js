@@ -4,19 +4,23 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export const COOKIE_NAME = 'uffice_session';
 const MAX_AGE_SEC = 60 * 60 * 12; // 12시간
 
+// 쿠키 서명용 비밀값 (32자 이상)
 function secret() {
   const s = process.env.SESSION_SECRET;
   if (!s || s.length < 32) throw new Error('SESSION_SECRET 환경변수(32자 이상)가 필요합니다.');
   return s;
 }
 
+// 서명 만들기
 const sign = (payload) => createHmac('sha256', secret()).update(payload).digest('base64url');
 
+// 로그인 정보 → 서명한 쿠키 값 (만료 시각 포함)
 export function encodeSession(data) {
   const payload = Buffer.from(JSON.stringify({ ...data, exp: Math.floor(Date.now() / 1000) + MAX_AGE_SEC })).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
+// 쿠키 값 → 로그인 정보 (서명이 틀리거나 만료면 null)
 export function decodeSession(value) {
   if (!value || !value.includes('.')) return null;
   const [payload, sig] = value.split('.');
@@ -31,6 +35,7 @@ export function decodeSession(value) {
   }
 }
 
+// 쿠키 머리글 읽기
 export function parseCookies(header = '') {
   return Object.fromEntries(
     header

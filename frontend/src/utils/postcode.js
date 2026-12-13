@@ -3,6 +3,7 @@
 const SRC = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
 let loading = null;
 
+// 다음(카카오) 우편번호 스크립트 불러오기 (한 번만)
 function load() {
   if (window.daum?.Postcode) return Promise.resolve();
   if (!loading) {
