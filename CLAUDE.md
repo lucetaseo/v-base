@@ -22,7 +22,7 @@
 - `drawings.js` 시공 도면(층별 도면·조명 아이콘, 고객 보기 `customerApp.drawings`, 도면 도우미 `drawingTools`: 상품 `drawingIcon`·`drawingColor`·★스펙·같은 아파트 도면 불러오기 `contracts.drawingSources`·`copyDrawings`) · 아파트 타입 기본 도면(기능 `aptTypePlans`: 아파트 `types[].plans`, 그림은 kind `aptPlan`·contractId=-아파트번호, `apartments.saveTypes`·`addPlan`, `contracts.typePlans`·`copyTypePlans`·`saveAsTypePlan`, 화면 `components/AptTypePlans.jsx`) / 도면 파일 읽기 `utils/planFile.js`(그림·PDF·PPT)
 - `customerDocs.js` 고객 공개 문서(계약별 고를 문서·올린 파일, 고객 내려받기 `customerApp.documents`)
 - `taxRequests.js` 고객 현금영수증·세금계산서 요청(계약 `taxRequest`, 사무실 목록 `components/TaxRequestModal.jsx`) / 고객 링크 30일·링크로만은 `contracts.js` 의 `customerLink`·`linkLogin`
-- `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx`
+- `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx` / 특이 자재 달력 `specialMaterials`(기능 `materialCalendar`, `components/SpecialMaterialCalendar.jsx`) / 자재 담당 주소 `/업체/material`(기능 `materialApp`, `pages/MaterialApp.jsx`)
 - `settlements.js` 기사 정산 `settlements`(권한 `settle.manage`) + 기사 `engineerApp.lineWork`·`addLinePhotos`·`mySettlements` — 상품 도급가 `contractPrice`, 계약 `lineDone`·`settles`, 품목 사진은 시공 사진 표에 `lineKey` / 화면 `pages/SettlePage.jsx`(통계정보 > 기사정산)·`components/EngineerSettle.jsx`
 - 바로가기 링크 `companies.saveQuickLinks`(업체 `quickLinks`, 화면 `pages/settings/QuickLinksPage.jsx`) / 계약 복사는 화면만(`utils/contract.js` 의 `copyPrefill`, 주소 `/contracts/new?copy=번호`)
 - `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)

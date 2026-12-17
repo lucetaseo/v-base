@@ -28,6 +28,7 @@ import StockPage from './pages/StockPage.jsx';
 import SettlePage from './pages/SettlePage.jsx';
 import CallLogPage from './pages/CallLogPage.jsx';
 import MaterialPage from './pages/MaterialPage.jsx';
+import MaterialApp from './pages/MaterialApp.jsx';
 import AccountManagement from './pages/AccountManagement.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ImportPage from './pages/settings/ImportPage.jsx';
@@ -145,17 +146,19 @@ export default function App() {
   if (cust) return <CustomerApp companyCode={route.base} token={cust.token} />;
   // 앱 설치 전용 화면 (/업체?install=1 · /업체/t?install=1 · /업체/m?install=1) — 로그인 없이 그 화면 앱 설치
   if (route.base && route.query.get('install') === '1') {
-    const app = route.path === '/m' ? 'engineer' : route.path === '/t' ? 'manager' : 'staff';
-    return <InstallScreen code={route.base} app={app} />;
+    return <InstallScreen code={route.base} app={pathKind(route.path) || 'staff'} />;
   }
 
   if (loading) return <div className="page-loading">불러오는 중...</div>;
   if (!user) {
-    const kind = route.path === '/m' || route.path.startsWith('/m/') ? 'engineer' : route.path === '/t' ? 'manager' : loginEntry(); // 상담실장 탭에서 로그인이 끊기면 상담실장 로그인
+    const kind = pathKind(route.path) || loginEntry(); // 상담실장 탭에서 로그인이 끊기면 상담실장 로그인
     return <LoginPage key={kind} companyCode={route.base} kind={kind} />;
   }
   return <CompanyGate route={route} />;
 }
+
+// 주소로 로그인 화면 종류 알아내기 (/m 기사모바일 · /t 상담실장 · /material 자재 담당, 그 밖은 null)
+const pathKind = (path) => (path === '/m' || path.startsWith('/m/') ? 'engineer' : path === '/t' ? 'manager' : path === '/material' ? 'material' : null);
 
 // 로그인한 계정의 업체 주소(/thegood/...)로 맞춰서 보여줌. 운영자는 업체 코드 없는 주소(/admin)
 function CompanyGate({ route }) {
@@ -172,7 +175,7 @@ function CompanyGate({ route }) {
     return (
       <LoginPage
         companyCode={route.base}
-        kind={route.path === '/m' || route.path.startsWith('/m/') ? 'engineer' : route.path === '/t' ? 'manager' : 'staff'}
+        kind={pathKind(route.path) || 'staff'}
         signedInAs={company ? `${company.name} · ${user.name}` : user.name}
         onStay={() => navigate(route.path, { replace: true, base: code })}
       />
@@ -180,6 +183,7 @@ function CompanyGate({ route }) {
   if (wrongBase) return null;
   if (user.role === ROLES.ENGINEER) return <EngineerApp route={route} />;
   if (route.path === '/t') return <ConsultSwitch />;
+  if (route.path === '/material') return <MaterialApp />; // 자재 담당 주소 (기능 materialApp)
   return <MainLayout route={route} />;
 }
 

@@ -140,7 +140,7 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
       case 'checkbox':
         return (
           <label className="radio-item">
-            <input type="checkbox" checked={value !== false} onChange={(e) => setField(f.key, e.target.checked)} /> {f.checkLabel}
+            <input type="checkbox" checked={f.offByDefault ? !!value : value !== false} onChange={(e) => setField(f.key, e.target.checked)} /> {f.checkLabel}
             {f.note && <span className="field-note"> ⓘ {f.note}</span>}
           </label>
         );
@@ -445,7 +445,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'category', placeholder: '시공 구분', options: WORK_CATEGORIES },
         { key: 'kind', placeholder: '상품 종류', options: PRODUCT_KINDS },
       ]}
-      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', contractPrice: '', drawingIcon: '', drawingColor: '', warranty: '', spec: '', visible: true }}
+      emptyForm={{ name: '', kind: PRODUCT_KINDS[0], category: WORK_CATEGORIES[0], detail: '', freeDetail: '', price: '', contractPrice: '', drawingIcon: '', drawingColor: '', warranty: '', spec: '', special: false, visible: true }}
       columns={[
         { key: 'name', label: '상품명', className: 'text-left' },
         { key: 'kind', label: '상품 종류' },
@@ -458,6 +458,7 @@ export function ProductSettings({ path = '' }) {
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
         ...(productInfo ? [{ key: 'hasPhoto', label: '제품 사진', render: (r) => (r.hasPhoto ? '있음' : '-') }] : []),
+        ...(currentHasFeature('materialCalendar') ? [{ key: 'special', label: '특이 자재', render: (r) => (r.special ? '📦 특이' : '-') }] : []),
         { key: 'visible', label: '활성화', render: (r) => (r.visible === false ? <span className="text-red">비활성</span> : '활성') },
       ]}
       fields={[
@@ -505,6 +506,9 @@ export function ProductSettings({ path = '' }) {
               { key: 'spec', label: '제품 사양', type: 'textarea', rows: 4, help: '고객 확인 페이지의 시공 도면에서 이 제품 아이콘을 누르면 보입니다. (예: 3인치 LED 6W, 색온도 4000K, 화이트)' },
               { key: 'photo', label: '제품 사진', type: 'custom', render: (form) => <ProductPhotoField id={form.id} /> },
             ]
+          : []),
+        ...(currentHasFeature('materialCalendar')
+          ? [{ key: 'special', label: '특이 자재', type: 'checkbox', offByDefault: true, checkLabel: '특이 자재 (실링팬·식탁등 등)', note: '체크하면 이 상품이 든 계약이 자재요청 › 특이 자재 달력에 시공일 기준으로 뜨고, 자재 담당이 발송 여부를 체크합니다.' }]
           : []),
         { key: 'visible', label: '활성화', type: 'checkbox', checkLabel: '활성화', note: '사용하지 않는 상품은 비활성화 하세요. 비활성화 하시면 계약서 작성 시 상품리스트에 표시되지 않습니다.' },
       ]}

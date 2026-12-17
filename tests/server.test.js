@@ -3086,7 +3086,7 @@ test('일정 달력 개선 (scheduleBoard): 팀 색 저장, 일정 메모 저장
   const c = await admin.ok('contracts', 'create', { ...base, customerName: '메모고객', customerPhone: '010-5353-1111', schedules: [{ date: '2026-11-05', ampm: '오전' }] });
   try {
     assert.equal((await admin('contracts', 'setScheduleMemo', c.id, '거실 미시공')).status, 403, '기능 꺼지면 막힘');
-    await sup.ok('companies', 'update', good.id, { features: { scheduleBoard: true } });
+    await sup.ok('companies', 'update', good.id, { features: { scheduleBoard: true, scheduleMemoNote: false } }); // 메모 따로 (연동은 아래 시험)
     // 팀 색: 올바른 색만 저장
     const t = await admin.ok('teams', 'save', { name: '색팀', kind: '시공팀', color: '#FF0000' });
     assert.equal(t.color, '#ff0000');
@@ -3518,8 +3518,8 @@ test('바로가기 링크 (quickLinks): 설정 권한으로 저장·정리, 내 
       { title: '빈 줄', url: '' },
     ]);
     assert.deepEqual(saved, [
-      { title: '이슈 체커', url: 'https://issues.example/teams', forEngineer: false },
-      { title: 'manual.example/cs', url: 'https://manual.example/cs', forEngineer: true },
+      { id: 1, title: '이슈 체커', url: 'https://issues.example/teams', forEngineer: false },
+      { id: 2, title: 'manual.example/cs', url: 'https://manual.example/cs', forEngineer: true },
     ]);
     assert.equal((await admin.ok('auth', 'me')).company.quickLinks.length, 2);
     assert.deepEqual((await eng.ok('auth', 'me')).company.quickLinks.map((l) => l.title), ['manual.example/cs'], '기사는 기사용 링크만');
@@ -3530,6 +3530,172 @@ test('바로가기 링크 (quickLinks): 설정 권한으로 저장·정리, 내 
     assert.equal((await admin.ok('contracts', 'get', c.id)).links.length, 30);
     await sup.ok('companies', 'update', good.id, { features: {} });
     assert.deepEqual((await admin.ok('auth', 'me')).company.quickLinks, [], '기능 끄면 빈 목록');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('일정 메모 = 기사전달사항 (scheduleMemoNote): 달력에서 고치면 계약의 기사전달사항·기사 화면에, 계약서에서 고친 기사전달사항이 달력 메모로, 끄면 따로', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '연동고객', customerPhone: '010-7171-1111', engineerNote: '처음 전달', schedules: [{ date: '2026-11-07', time: '09:00', assignType: 'engineer', engineerId: gongId }] });
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { scheduleBoard: true } }); // 세부 scheduleMemoNote 는 기본 켜짐
+    const rowOf = async () => (await admin.ok('schedules', 'list', { from: '2026-11-01', to: '2026-11-30' })).find((x) => x.contract.id === c.id);
+    assert.equal((await rowOf()).contract.scheduleMemo, '처음 전달', '달력 메모 = 기사전달사항');
+    await admin.ok('contracts', 'setScheduleMemo', c.id, '현관 비번 1234 · 거실 미시공');
+    const full = await admin.ok('contracts', 'get', c.id);
+    assert.equal(full.engineerNote, '현관 비번 1234 · 거실 미시공');
+    assert.ok(full.history.some((h) => h.action === '기사전달사항 (일정 메모)'));
+    const eng = client();
+    await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+    const mine = await eng.ok('engineerApp', 'mySchedules', { from: '2026-11-01', to: '2026-11-30' });
+    assert.equal(mine.find((x) => x.contractId === c.id).engineerNote, '현관 비번 1234 · 거실 미시공', '기사 화면에도');
+    await admin.ok('contracts', 'update', c.id, { ...full, engineerNote: '계약서에서 고침' });
+    assert.equal((await rowOf()).contract.scheduleMemo, '계약서에서 고침');
+    await sup.ok('companies', 'update', good.id, { features: { scheduleBoard: true, scheduleMemoNote: false } });
+    await admin.ok('contracts', 'setScheduleMemo', c.id, '따로 메모');
+    assert.equal((await admin.ok('contracts', 'get', c.id)).engineerNote, '계약서에서 고침', '끄면 기사전달사항은 그대로');
+    assert.equal((await rowOf()).contract.scheduleMemo, '따로 메모');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('자재 담당 주소 (materialApp): /업체/material 로그인 칸 따로, 자재 처리 권한 있는 직원만, 기사·권한 없는 직원·기능 끄면 막힘', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  await admin.ok('users', 'create', { loginId: 'matapp', password: 'mat12345', name: '자재앱', permissions: ['material.manage'] });
+  await admin.ok('users', 'create', { loginId: 'matno', password: 'mat12345', name: '권한없음', permissions: ['contract.view'] });
+  const mat = client({ 'x-vb-app': 'material', 'x-vb-co': 'thegood' });
+  try {
+    assert.notEqual((await mat('auth', 'login', 'matapp', 'mat12345', 'thegood', 'material')).status, 200, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true } }); // 세부 materialApp 기본 켜짐
+    assert.equal((await mat('auth', 'login', 'gong', 'gong1234', 'thegood', 'material')).status, 400, '기사 계정은 안 됨');
+    assert.equal((await mat('auth', 'login', 'matno', 'mat12345', 'thegood', 'material')).status, 403, '자재 처리 권한 필요');
+    const me = await mat.ok('auth', 'login', 'matapp', 'mat12345', 'thegood', 'material');
+    assert.equal(me.user.name, '자재앱');
+    await mat.ok('materials', 'list', { state: 'open' });
+    // 같은 브라우저(쿠키)의 일반 화면 칸은 로그인 안 된 그대로
+    const sameCookieStaff = async (method) => handleRpc({ body: { service: 'auth', method, args: [] }, headers: { cookie: mat.lastCookie.split(';')[0], host: 'test.local', 'x-vb-co': 'thegood' } });
+    assert.equal((await sameCookieStaff('me')).status, 401, '자재 담당 로그인은 자재 칸에만');
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true, materialApp: false } });
+    assert.equal((await client({ 'x-vb-app': 'material' })('auth', 'login', 'matapp', 'mat12345', 'thegood', 'material')).status, 403, '세부 끄면 막힘');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('특이 자재 달력 (materialCalendar): 특이 자재 상품이 든 계약만 시공일 달력에, 발송 체크는 처리 권한만, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const fan = await admin.ok('products', 'save', { name: '실링팬 코타', kind: '추가', category: '기타', price: 300000, special: true });
+  const lamp = await admin.ok('products', 'save', { name: '다운라이트', kind: '추가', category: '기타', price: 10000 });
+  assert.equal(fan.special, true);
+  assert.equal(lamp.special, false);
+  const withFan = await admin.ok('contracts', 'create', { ...base, customerName: '팬고객', customerPhone: '010-8181-1111', lineItems: [{ name: '실링팬 코타', productId: fan.id, qty: 2, unitPrice: 300000 }], schedules: [{ date: '2026-12-03', time: '10:00' }] });
+  await admin.ok('contracts', 'create', { ...base, customerName: '등만고객', customerPhone: '010-8181-2222', lineItems: [{ name: '다운라이트', productId: lamp.id, qty: 5, unitPrice: 10000 }], schedules: [{ date: '2026-12-03', time: '10:00' }] });
+  await admin.ok('users', 'create', { loginId: 'matcal', password: 'mat12345', name: '달력보기', permissions: ['contract.view'] });
+  const viewer = client();
+  await viewer.ok('auth', 'login', 'matcal', 'mat12345');
+  try {
+    assert.equal((await admin('specialMaterials', 'calendar', { from: '2026-12-01', to: '2026-12-31' })).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true } });
+    const list = await admin.ok('specialMaterials', 'calendar', { from: '2026-12-01', to: '2026-12-31' });
+    const mine = list.filter((r) => r.customerName === '팬고객' || r.customerName === '등만고객');
+    assert.deepEqual(mine.map((r) => r.customerName), ['팬고객'], '특이 자재 든 계약만');
+    assert.deepEqual(mine[0].items, [{ name: '실링팬 코타', qty: 2 }]);
+    assert.equal(mine[0].shipped, false);
+    assert.equal((await viewer('specialMaterials', 'setShipped', withFan.id, 0, true)).status, 403, '처리 권한 필요');
+    await admin.ok('specialMaterials', 'setShipped', withFan.id, 0, true);
+    const after = (await viewer.ok('specialMaterials', 'calendar', { from: '2026-12-01', to: '2026-12-31' })).find((r) => r.contractId === withFan.id);
+    assert.equal(after.shipped, true);
+    assert.equal(after.shippedBy, (await admin.ok('auth', 'me')).user.name);
+    await admin.ok('specialMaterials', 'setShipped', withFan.id, 0, false);
+    assert.equal((await admin.ok('specialMaterials', 'calendar', { from: '2026-12-01', to: '2026-12-31' })).find((r) => r.contractId === withFan.id).shipped, false);
+    assert.equal((await admin('specialMaterials', 'setShipped', withFan.id, 5, true)).status, 404, '없는 회차');
+    assert.equal((await admin.ok('specialMaterials', 'calendar', { from: '2027-01-01', to: '2027-01-31' })).filter((r) => r.contractId === withFan.id).length, 0, '기간 밖');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('계약 대비 재고 부족 (stockShortage): 재고 품목에 상품 연결 → 오늘 이후 시공일 잡힌 계약 수량 합계와 재고 비교, 끝난 계약 빼기, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const fan = await admin.ok('products', 'save', { name: '실링팬 재고시험', kind: '추가', category: '기타', price: 300000 });
+  const future = (d) => { const t = new Date(Date.now() + d * 86400000); return t.toISOString().slice(0, 10); };
+  const mk = (name, phone, qty, date, status) => admin.ok('contracts', 'create', { ...base, customerName: name, customerPhone: phone, ...(status ? { status } : {}), lineItems: [{ name: '실링팬 재고시험', productId: fan.id, qty, unitPrice: 300000 }], schedules: [{ date, time: '10:00' }] });
+  const a = await mk('재고고객1', '010-8282-1111', 2, future(3));
+  await mk('재고고객2', '010-8282-2222', 3, future(10));
+  await mk('지난고객', '010-8282-3333', 4, future(-5));
+  const done = await mk('끝난고객', '010-8282-4444', 6, future(5));
+  await admin.ok('contracts', 'update', done.id, { ...(await admin.ok('contracts', 'get', done.id)), status: '시공완료' });
+  const item = await admin.ok('stocks', 'saveItem', { name: '실링팬 코타 재고', unit: '개', startQty: 4, productIds: [fan.id, 999999] });
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { stockShortage: false } });
+    assert.equal((await admin('stocks', 'shortage')).status, 403, '기능 끄면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: {} }); // 재고(stocks)·세부 기본 켜짐
+    const saved = await admin.ok('stocks', 'saveItem', { ...item, productIds: [fan.id, 999999] });
+    assert.deepEqual(saved.productIds, [fan.id], '우리 업체 상품만');
+    const row = (await admin.ok('stocks', 'shortage')).find((x) => x.id === item.id);
+    assert.equal(row.need, 5, '앞으로 시공할 계약만 (지난·끝난 계약 빼고)');
+    assert.equal(row.short, 1, '재고 4 < 필요 5');
+    assert.deepEqual(row.contracts.map((x) => x.id)[0], a.id, '시공일 순');
+    await admin.ok('stocks', 'addMove', item.id, { date: future(0), type: '입고', qty: 3 });
+    assert.equal((await admin.ok('stocks', 'shortage')).find((x) => x.id === item.id).short, 0);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('사내 도구 화면 안에서 열기 (toolEmbed): 화면 안에서 열기 표시, HTML 파일 올리기 → 바로가기 줄 → 받을 주소, 다른 경로는 거부, 기사는 기사용만, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { quickLinks: true, toolEmbed: false } });
+    assert.equal((await admin('companies', 'toolUpload', { name: 'a.html', size: 100 })).status, 403, '세부 끄면 막힘');
+    let saved = await admin.ok('companies', 'saveQuickLinks', [{ title: '매뉴얼', url: 'https://m.example', embed: true }]);
+    assert.equal(saved[0].embed, undefined, '끄면 화면 안 열기 저장 안 함');
+    await sup.ok('companies', 'update', good.id, { features: { quickLinks: true } });
+    assert.equal((await admin('companies', 'toolUpload', { name: 'a.exe', size: 100 })).status, 400, 'HTML 만');
+    assert.equal((await admin('companies', 'toolUpload', { name: 'big.html', size: 50 * 1024 * 1024 })).status, 400, '크기 제한');
+    const up = await admin.ok('companies', 'toolUpload', { name: '이슈체커.html', size: 2048 });
+    assert.ok(up.path.startsWith(`tools/${good.id}/`) && up.uploadUrl);
+    saved = await admin.ok('companies', 'saveQuickLinks', [
+      { title: '매뉴얼', url: 'https://m.example', embed: true },
+      { title: '이슈 체커', htmlPath: up.path, forEngineer: true },
+      { title: '남의 파일', htmlPath: 'tools/999/x.html' },
+    ]);
+    assert.equal(saved.length, 2, '모르는 HTML 경로는 빈 줄로 빠짐');
+    assert.equal(saved[0].embed, true);
+    assert.deepEqual([saved[1].htmlName, saved[1].embed, saved[1].url], ['이슈체커.html', true, '']);
+    const { url } = await eng.ok('companies', 'toolHtml', saved[1].id);
+    assert.ok(url.includes(up.path), '기사용 도구는 기사도 열기');
+    assert.equal((await eng('companies', 'toolHtml', saved[0].id)).status, 404, 'HTML 파일 없는 링크');
+    // 다시 저장해도 파일 유지 (id 그대로)
+    const again = await admin.ok('companies', 'saveQuickLinks', saved.map((l) => ({ ...l, forEngineer: false })));
+    assert.deepEqual(again.map((l) => l.id), saved.map((l) => l.id));
+    assert.equal(again[1].htmlPath, up.path);
+    assert.equal((await eng('companies', 'toolHtml', saved[1].id)).status, 404, '기사용을 풀면 기사는 못 엶');
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
   }

@@ -22,7 +22,7 @@
       "destination": "/api/page?code=:code"
     },
     {
-      "source": "/:code([A-Za-z0-9-]+)/:kind(t|m|c)",
+      "source": "/:code([A-Za-z0-9-]+)/:kind(t|m|c|material)",
       "destination": "/api/page?code=:code&kind=:kind"
     },
     {

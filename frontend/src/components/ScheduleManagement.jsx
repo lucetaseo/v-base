@@ -801,6 +801,7 @@ export default function ScheduleManagement() {
 
 // 상세일정 › 세대 정보 펼치기 (기능 scheduleBoard): 그 집 정보 한눈에 + 일정 메모 바로 고치기
 function HouseholdInfo({ row, memoOn = true, canMemo, memoEdit, onMemoStart, onMemoChange, onMemoSave, onMemoCancel, onOpen }) {
+  const memoNote = currentHasFeature('scheduleMemoNote'); // 일정 메모 = 기사전달사항 (위 '기사전달' 줄은 메모 칸으로 합침)
   const c = row.contract;
   // 날짜가 있는 시공 회차만
   const steps = (c.schedules || []).map((s, i) => ({ s, i })).filter(({ s }) => s.date);
@@ -834,7 +835,7 @@ function HouseholdInfo({ row, memoOn = true, canMemo, memoEdit, onMemoStart, onM
             <b>시공 내용</b> {c.lineItems.map((l) => `${l.name}${l.qty > 1 ? ` x${l.qty}` : ''}`).join(', ')}
           </div>
         )}
-        {c.engineerNote && (
+        {c.engineerNote && !memoNote && (
           <div className="hh-wide">
             <b>기사전달</b> <span className="pre-wrap">{c.engineerNote}</span>
           </div>
@@ -856,7 +857,7 @@ function HouseholdInfo({ row, memoOn = true, canMemo, memoEdit, onMemoStart, onM
         )}
       </div>
       <div className="hh-memo">
-        {memoOn && <b>📝 일정 메모</b>}
+        {memoOn && <b>{memoNote ? '📝 일정 메모 · 기사전달사항' : '📝 일정 메모'}</b>}
         {!memoOn ? null : memoEdit ? (
           <>
             <textarea className="input-text" rows={2} maxLength={500} autoFocus value={memoEdit.text} placeholder="미시공·자재·출입 등 이 집 특이사항" onChange={(e) => onMemoChange(e.target.value)} />

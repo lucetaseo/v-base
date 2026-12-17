@@ -814,6 +814,17 @@ export const contracts = {
     requireFeature(db, user, 'scheduleMemo');
     const c = findContract(db, user, id);
     const next = String(memo || '').trim().slice(0, 500);
+    // 일정 메모 = 기사전달사항 (기능 scheduleMemoNote): 한 칸 — 달력에서 고치면 기사모바일·계약서에도 그대로
+    if (hasFeature(companyOf(db, user), 'scheduleMemoNote')) {
+      const was = c.engineerNote || '';
+      if (next === was) return { scheduleMemo: was };
+      c.engineerNote = next;
+      c.scheduleMemo = next;
+      c.updatedAt = nowIso();
+      addHistory(c, user, '기사전달사항 (일정 메모)', [{ label: '기사전달사항', from: was, to: next }]);
+      saveDb(db);
+      return { scheduleMemo: next };
+    }
     const before = c.scheduleMemo || '';
     if (next === before) return { scheduleMemo: before };
     c.scheduleMemo = next;

@@ -57,6 +57,11 @@
 | `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
 | `engineerSettle` | 기사 정산 | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx, EngineerApp.jsx `/m/settle` |
 | `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
+| `materialApp` | 자재 담당 전용 주소 `/업체/material` (로그인 칸 'mat', 직원 + `material.manage`) | services.js `auth.login`(kind `material`), api/sessionSlots.js `SLOTS`, server/page.js `KINDS`, vercel.json | pages/MaterialApp.jsx, App.jsx `pathKind`, LoginPage.jsx |
+| `materialCalendar` | 특이 자재 달력 (상품 `special` → 시공일 달력·발송 체크 `specialShip`) | api/materials.js `specialMaterials` | components/SpecialMaterialCalendar.jsx, MaterialPage.jsx, MasterSettings.jsx(상품) |
+| `stockShortage` | 계약 대비 재고 부족 (재고 품목 `productIds` × 앞으로 시공할 계약 수량) | services.js `stocks.shortage`·`saveItem` | pages/StockPage.jsx |
+| `scheduleMemoNote` | 일정 메모 = 기사전달사항 (`engineerNote` 한 칸) | contracts.js `setScheduleMemo`, schedule.js `schedules.list` | components/ScheduleManagement.jsx `HouseholdInfo` |
+| `toolEmbed` | 사내 도구 화면 안에서 열기 (바로가기 `embed`·HTML 파일 `htmlPath`) | services.js `companies.saveQuickLinks`·`toolUpload`·`toolHtml` | pages/settings/QuickLinksPage.jsx `ToolViewer` |
 
 스위치 목록 원본: `constants.js` 의 `FEATURES` (세부 기능은 `parent: '큰 기능'` — `hasFeature` 가 큰 기능이 꺼지면 false, 세부 기본은 켜짐) / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
 

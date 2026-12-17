@@ -4,8 +4,8 @@ import { appUrl, deviceType, isStandalone, useInstall } from '../utils/install.j
 import { currentHasFeature } from '../constants.js';
 
 // 내 정보(일반 화면·상담실장)·기사모바일 휴무 설정 탭 아래: 이 화면을 앱으로 설치 / 브라우저처럼 열리는 바로가기 주소
-//   app: 'staff' | 'manager' | 'engineer' — 그 화면만 설치됨 (다른 화면 주소는 보여 주지 않음)
-const LABEL = { staff: '일반 화면', manager: '상담실장 화면', engineer: '기사모바일' };
+//   app: 'staff' | 'manager' | 'engineer' | 'material' — 그 화면만 설치됨 (다른 화면 주소는 보여 주지 않음)
+const LABEL = { staff: '일반 화면', manager: '상담실장 화면', engineer: '기사모바일', material: '자재 담당' };
 
 // 설치 방법 (설치 버튼이 안 뜨는 브라우저)
 function HowTo({ device }) {
@@ -23,7 +23,7 @@ function HowTo({ device }) {
 //   한 화면에서는 그 화면 앱만 설치할 수 있어서(브라우저 규칙), 설치 전용 화면(?install=1)을 따로 엶
 function OtherApps({ code, app }) {
   const [copied, setCopied] = useState('');
-  const others = ['staff', 'manager', 'engineer'].filter((a) => a !== app && (a !== 'manager' || currentHasFeature('manager')));
+  const others = ['staff', 'manager', 'engineer', 'material'].filter((a) => a !== app && (a !== 'manager' || currentHasFeature('manager')) && (a !== 'material' || currentHasFeature('materialApp')));
   if (!currentHasFeature('installOthers') || !others.length) return null;
   const inApp = isStandalone(); // 설치한 앱 창 안: 새 창을 열어도 그 앱 창으로 열려 다른 앱을 설치할 수 없음
   // 그 화면의 설치 주소 복사 (휴대폰으로 보내 설치할 때)
@@ -148,7 +148,7 @@ export default function InstallCard({ code, app }) {
           )}
         </>
       )}
-      {app !== 'engineer' && <OtherApps code={code} app={app} />}
+      {app !== 'engineer' && app !== 'material' && <OtherApps code={code} app={app} />}
       <details className="install-web">
         <summary>앱 창 말고 <b>브라우저처럼</b> 열리는 바로가기를 원하시면</summary>
         <ol>

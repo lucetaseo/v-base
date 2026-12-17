@@ -3,12 +3,13 @@
 //   화면 프로그램이 돌기 전의 HTML·앱 정보(manifest)만 읽기 때문 (브라우저 탭 이름은 화면이 따로 바꿈)
 
 // 업체 주소가 아닌 첫 단어 (화면 이름 — frontend/src/router.js 의 PAGES 와 같게)
-const PAGES = new Set(['c', 'e', 'm', 't', 'consult', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets']);
+const PAGES = new Set(['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets']);
 const KINDS = {
   '': { label: '일반화면', desc: '전자계약 · 시공일정 관리', short: (n) => n },
   t: { label: '상담실장', desc: '상담실장 전용 · 계약 등록과 상담 관리', short: (n) => `${n} 상담` },
   m: { label: '기사모바일', desc: '시공기사 전용 · 내 일정 확인과 완료 보고', short: (n) => `${n} 기사` },
   c: { label: '내 계약 확인', desc: '내 계약 · 시공 일정 확인', short: (n) => `${n} 내 계약` },
+  material: { label: '자재 담당', desc: '자재 담당 전용 · 자재 요청 접수와 발송 처리', short: (n) => `${n} 자재` },
 };
 
 // 업체 주소 코드 형식 검사

@@ -20,6 +20,7 @@ import {
   setSession,
   clearSession,
   resetDemoData,
+  fileStore,
 } from './runtime.js';
 import { ROLES, DATA_SCOPES, permissionsOf, isOwnScopeOnly, ALL_PERMISSION_KEYS, can } from '../auth/permissions.js';
 import { digitsOnly, formatPhone } from '../utils/format.js';
@@ -49,7 +50,7 @@ export { contracts, esign, notifications, reports, imports, customerApp } from '
 export { companyFiles } from './files.js';
 export { photoArchive } from './photoArchive.js';
 export { backup } from './backup.js';
-export { materials } from './materials.js';
+export { materials, specialMaterials } from './materials.js';
 export { settlements } from './settlements.js';
 export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from './schedule.js';
 
@@ -163,13 +164,18 @@ export const auth = {
     if (code && !company) throw new ApiError('존재하지 않는 업체 주소입니다. 주소를 확인해 주세요.');
     const sameCompany = (rec) => !company || rec.companyId === company.id;
     const user = kind === 'engineer' ? null : db.users.find((u) => u.loginId === id && sameCompany(u));
-    if (!user && kind === 'manager') throw new ApiError(LOGIN_FAIL_MSG); // 상담실장 주소(/t)는 직원 계정만
+    if (!user && (kind === 'manager' || kind === 'material')) throw new ApiError(LOGIN_FAIL_MSG); // 상담실장(/t)·자재 담당(/material) 주소는 직원 계정만
     if (user) {
       await checkPassword(db, user, password);
       if (!user.active) throw new ApiError('사용이 중지된 계정입니다. 관리자에게 문의해 주세요.');
       const err = companyAccessError(db, user);
       if (err) throw new ApiError(err);
       if (kind === 'manager') requireFeature(db, user, 'manager'); // 상담실장 화면을 끈 업체
+      if (kind === 'material') {
+        // 자재 담당 주소 (기능 materialApp): 자재 요청 처리 권한이 있는 직원만
+        requireFeature(db, user, 'materialApp');
+        if (!can(user, 'material.manage')) throw new ApiError("이 주소는 자재 담당 전용입니다. 관리자에게 '자재 요청 처리' 권한을 받아 주세요.", 'FORBIDDEN');
+      }
       user.lastLoginAt = nowIso();
       saveDb(db);
       await setSession({ userId: user.id });
@@ -232,6 +238,8 @@ function normalizeCode(db, code, exceptId) {
   if (db.companies.some((c) => c.code === v && c.id !== exceptId)) throw new ApiError('이미 다른 업체가 쓰고 있는 주소 코드입니다.');
   return v;
 }
+
+const TOOL_HTML_MAX_MB = 10; // 사내 도구 HTML 파일 크기 (그림이 많으면 원드라이브 등 주소로)
 
 export const companies = {
   // 로그인 화면용 (로그인 전): 주소 코드로 업체 이름 + 이용기간(언제까지 쓸 수 있는지) 조회
@@ -337,19 +345,76 @@ export const companies = {
   },
 
   // 회사 바로가기 링크 (기능 quickLinks): 상단 [🔗 바로가기]에 — 사내 도구(이슈 체커·매뉴얼·공유 폴더 등)
-  //   [{ title, url, forEngineer }] 최대 30개, http(s) 주소만 / forEngineer: 기사모바일에도 보임
+  //   [{ id, title, url, forEngineer, embed, htmlPath, htmlName }] 최대 30개, http(s) 주소만 / forEngineer: 기사모바일에도 보임
+  //   embed·HTML 파일 (기능 toolEmbed): 프로그램 화면 안에서 열기 / 올린 HTML 파일(toolUpload)을 주소 대신
   async saveQuickLinks(list) {
     const { db, user } = await authorize('settings.manage');
     requireFeature(db, user, 'quickLinks');
     const c = db.companies.find((x) => x.id === user.companyId);
     if (!c) throw new ApiError('업체를 찾을 수 없습니다.', 'NOT_FOUND');
-    const rows = (Array.isArray(list) ? list : []).map((l) => ({ title: String(l?.title || '').trim().slice(0, 30), url: String(l?.url || '').trim().slice(0, 500), forEngineer: !!l?.forEngineer }));
+    const embedOn = hasFeature(c, 'toolEmbed');
+    const before = c.quickLinks || [];
+    // 올려도 되는 HTML 파일: 이미 쓰던 것 + 방금 올린 것 (다른 업체 파일 경로는 못 씀)
+    const knownHtml = new Map([...(c.toolUploads || []), ...before.filter((l) => l.htmlPath)].map((x) => [x.htmlPath || x.path, x.htmlName || x.name]));
+    let seq = Math.max(0, ...before.map((l) => Number(l.id) || 0));
+    const rows = (Array.isArray(list) ? list : []).map((l) => {
+      const htmlPath = embedOn && knownHtml.has(l?.htmlPath) ? l.htmlPath : '';
+      return {
+        id: before.some((b) => b.id && b.id === Number(l?.id)) ? Number(l.id) : 0,
+        title: String(l?.title || '').trim().slice(0, 30),
+        url: htmlPath ? '' : String(l?.url || '').trim().slice(0, 500),
+        forEngineer: !!l?.forEngineer,
+        ...(embedOn && (l?.embed || htmlPath) ? { embed: true } : {}),
+        ...(htmlPath ? { htmlPath, htmlName: knownHtml.get(htmlPath) || 'tool.html' } : {}),
+      };
+    });
     if (rows.some((l) => l.url && !/^https?:\/\/\S+$/i.test(l.url))) throw new ApiError('주소는 http:// 또는 https:// 로 시작해야 합니다.');
-    const clean = rows.filter((l) => l.url).map((l) => ({ ...l, title: l.title || l.url.replace(/^https?:\/\//i, '').slice(0, 30) }));
+    const clean = rows
+      .filter((l) => l.url || l.htmlPath)
+      .map((l) => ({ ...l, id: l.id || (seq += 1), title: l.title || (l.htmlName || l.url.replace(/^https?:\/\//i, '')).slice(0, 30) }));
     if (clean.length > 30) throw new ApiError('바로가기는 30개까지 넣을 수 있습니다.');
     c.quickLinks = clean;
+    c.toolUploads = [];
     saveDb(db);
+    // 빠진 HTML 파일은 저장소에서도 지움
+    const keep = new Set(clean.map((l) => l.htmlPath).filter(Boolean));
+    const drop = [...knownHtml.keys()].filter((p) => p && !keep.has(p));
+    const s = fileStore();
+    if (drop.length && s && s.configured()) await s.remove(drop).catch(() => {});
     return clean;
+  },
+
+  // 사내 도구 HTML 파일 올릴 자리 (기능 toolEmbed) → { path, uploadUrl } — 화면이 저장소로 직접 올린 뒤 바로가기 줄에 넣고 [저장]
+  async toolUpload({ name, size } = {}) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'quickLinks');
+    requireFeature(db, user, 'toolEmbed');
+    const s = fileStore();
+    if (!s || !s.configured()) throw new ApiError('파일 저장소가 연결되어 있지 않아 HTML 파일을 올릴 수 없습니다. 주소(https://…)로 넣어 주세요.');
+    const fileName = String(name || '').trim().replace(/[\\/]/g, '_').slice(0, 100);
+    if (!/\.html?$/i.test(fileName)) throw new ApiError('HTML 파일(.html)만 올릴 수 있습니다.');
+    const bytes = Number(size) || 0;
+    if (bytes <= 0 || bytes > TOOL_HTML_MAX_MB * 1024 * 1024) throw new ApiError(`HTML 파일은 ${TOOL_HTML_MAX_MB}MB 까지 올릴 수 있습니다. 큰 그림은 원드라이브 등에 두고 주소로 연결해 주세요.`);
+    const c = db.companies.find((x) => x.id === user.companyId);
+    const path = `tools/${c.id}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.html`;
+    c.toolUploads = [...(c.toolUploads || []).slice(-19), { path, name: fileName, at: nowIso() }];
+    const uploadUrl = await s.uploadUrl(path);
+    saveDb(db);
+    return { path, uploadUrl };
+  },
+
+  // 사내 도구 HTML 내용 받을 주소 (기능 toolEmbed) — 기사는 '기사에게도' 링크만
+  async toolHtml(id) {
+    const { db, user } = await session();
+    requireFeature(db, user, 'quickLinks');
+    requireFeature(db, user, 'toolEmbed');
+    const c = companyOf(db, user);
+    const l = (c?.quickLinks || []).find((x) => x.id === Number(id) && x.htmlPath);
+    if (!l || (user.role === ROLES.ENGINEER && !l.forEngineer)) throw new ApiError('도구를 찾을 수 없습니다.', 'NOT_FOUND');
+    const s = fileStore();
+    if (!s || !s.configured()) throw new ApiError('파일 저장소가 연결되어 있지 않습니다.');
+    const urls = await s.downloadUrls([{ path: l.htmlPath, name: l.htmlName }]);
+    return { url: urls[l.htmlPath] || '' };
   },
 
   // 브랜드 계약조건 저장. terms = 묶음 목록 ('[구분]' 첫 줄 + 항목들 / 구분 없는 묶음 = 중요 조항). 빈 목록이면 기본 조건으로
@@ -655,6 +720,7 @@ const productTable = masterTable('products', {
     drawingColor: isHexColor(d.drawingColor) ? String(d.drawingColor).toLowerCase() : '', // 도면 아이콘 색 (예: 세트 상품은 빨강) // 도급가: 기사에게 주는 금액 (기사 정산, 기능 engineerSettle)
     warranty: String(d.warranty || '').trim().slice(0, 30), // 품질보증 A/S 기간 (신화탄성 양식 계약서, 비우면 '')
     spec: String(d.spec || '').trim().slice(0, 500), // 제품 사양 (고객 도면에서 아이콘을 누르면 보임)
+    special: !!d.special, // 특이 자재 (실링팬·식탁등 등) — 이 상품이 든 계약은 특이 자재 달력에 (기능 materialCalendar)
     visible: d.visible !== false,
   }),
 });
@@ -939,6 +1005,11 @@ export const stocks = {
       memo: String(d.memo || '').trim(),
       active: d.active !== false,
     };
+    // 연결 상품 (기능 stockShortage): 이 상품들이 시공일 잡힌 계약에 몇 개 들어가는지 세어 재고와 비교
+    if (hasFeature(companyOf(db, user), 'stockShortage') && Array.isArray(d.productIds)) {
+      const mine = new Set(db.products.filter((p) => p.companyId === user.companyId).map((p) => p.id));
+      fields.productIds = [...new Set(d.productIds.map(Number))].filter((x) => mine.has(x)).slice(0, 30);
+    }
     const dup = db.stocks.find((r) => r.companyId === user.companyId && r.id !== Number(d.id) && r.name === fields.name && (r.spec || '') === fields.spec);
     if (dup) throw new ApiError('같은 이름·규격의 품목이 이미 있습니다.');
     let item;
@@ -954,6 +1025,32 @@ export const stocks = {
     }
     saveDb(db);
     return clone(presentStock(item));
+  },
+
+  // 계약 대비 재고 부족 (기능 stockShortage): 상품을 연결한 재고 품목마다
+  //   앞으로 시공할 계약(시공완료·취소 빼고, 오늘 이후 시공일이 잡힌 것)의 그 상품 수량 합계 → 지금 재고보다 많으면 부족
+  //   → [{ id, need, short, contracts: [{ id, customerName, date, qty }] }]
+  async shortage() {
+    const { db, user } = await authorize('stock.manage');
+    requireFeature(db, user, 'stocks');
+    requireFeature(db, user, 'stockShortage');
+    const t = today();
+    const upcoming = db.contracts
+      .filter((c) => c.companyId === user.companyId && !c.deletedAt && c.status !== '시공완료' && c.status !== '취소')
+      .map((c) => ({ c, date: (c.schedules || []).map((s) => s.date).filter((d) => d && d >= t).sort()[0] || '' }))
+      .filter((x) => x.date);
+    return db.stocks
+      .filter((r) => r.companyId === user.companyId && r.active !== false && (r.productIds || []).length)
+      .map((r) => {
+        const ids = new Set(r.productIds);
+        const contracts = upcoming
+          .map(({ c, date }) => ({ id: c.id, customerName: c.customerName, date, qty: (c.lineItems || []).filter((l) => ids.has(Number(l.productId))).reduce((n, l) => n + (Number(l.qty) || 1), 0) }))
+          .filter((x) => x.qty > 0)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const need = contracts.reduce((n, x) => n + x.qty, 0);
+        const have = Math.round(stockQty(r) * 100) / 100;
+        return { id: r.id, need, short: Math.max(0, Math.round((need - have) * 100) / 100), contracts };
+      });
   },
 
   // 입출고 기록이 있는 품목은 기록 보존을 위해 삭제 대신 '사용 안 함'

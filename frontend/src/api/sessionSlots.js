@@ -14,7 +14,7 @@ export function isPcDevice() {
   const ua = window.navigator?.userAgent || '';
   return !coarse && !/Android|iPhone|iPad|iPod|Mobile/i.test(ua);
 }
-const SLOTS = { engineer: 'eng', manager: 'mgr' };
+const SLOTS = { engineer: 'eng', manager: 'mgr', material: 'mat' }; // 자재 담당(/업체/material)도 따로 로그인
 export const APPS = ['staff', ...Object.keys(SLOTS)];
 // 모르는 값이면 일반 화면(staff)
 export const appOf = (v) => (SLOTS[v] ? v : 'staff');
@@ -111,9 +111,10 @@ const TAB_KEY = 'vb.app';
 // 주소로 화면 알아내기 (/업체/m → 기사, /업체/t → 실장)
 function pathApp(pathname) {
   const parts = String(pathname || '').split('/').filter(Boolean);
-  const PAGES = ['c', 'e', 'm', 't', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
+  const PAGES = ['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
   const rest = parts[0] && !PAGES.includes(parts[0]) ? parts.slice(1) : parts; // 업체 코드 빼기
   if (rest[0] === 'm' || rest[0] === 'engineer') return 'engineer';
+  if (rest[0] === 'material') return 'material'; // 자재 담당 주소
   if ((rest[0] === 't' && rest.length === 1) || rest[0] === 'consult') return 'manager'; // 상담홈(/consult)도 상담실장 탭
   if (rest.length === 0) return 'staff';
   return null; // 일반 주소 — 탭에 기억한 값
@@ -139,7 +140,7 @@ const CO_KEY = 'vb.co';
 export function tabCompany() {
   if (typeof window === 'undefined') return '';
   const parts = String(window.location.pathname || '').split('/').filter(Boolean);
-  const PAGES = ['c', 'e', 'm', 't', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
+  const PAGES = ['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
   const first = String(parts[0] || '').toLowerCase();
   try {
     if (first && !PAGES.includes(first) && validCo(first)) {
