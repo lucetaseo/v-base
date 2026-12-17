@@ -3,7 +3,9 @@
 //   계약의 drawings: [{ id, name(공간 — 예: 거실), imageId, w, h, icons: [{ id, type, x, y, line, note }], updatedAt, byName }]
 //     x·y 는 도면 그림 안의 위치(0~100%) — 화면 크기·확대와 상관없이 같은 자리
 //     line: 계약 상품 줄 번호(0부터) — 그 아이콘이 어느 제품인지 (없으면 null)
-//   shapes: [{ id, kind(rect·ellipse·line·arrow·text), x, y, x2, y2, text, color, size, fill }] — 도형·선·글자 (위치 0~100%)
+//   shapes: [{ id, kind(rect·ellipse·line·arrow·text·dim), x, y, x2, y2, text, color, size, fill }] — 도형·선·글자 (위치 0~100%)
+//     dim: 치수선 (기능 drawingScale) — text 에 실제 길이(mm, 숫자)를 넣은 치수선이 축척 기준, 나머지는 그 축척으로 길이 계산
+//   icons[].circuit: 회로 이름 (기능 drawingCircuit — 같은 스위치로 켜지는 조명 묶기, 예: '거실 1')
 //   confirmedAt·confirmedBy: 확정(기능 drawingConfirm) — 고객 화면·계약서에는 확정된 도면만. 그림·아이콘·도형을 고치면 확정이 풀림
 //   도면 그림은 영수증·사진과 같은 표(paymentReceipts)에 kind 'drawing' (사진 저장소를 켜면 저장소로)
 //   보기: 계약 보기 권한 · 고치기: 계약 수정 권한
@@ -19,7 +21,7 @@ const IMAGE_MAX = 4 * 1024 * 1024; // 도면 그림 1장 최대 약 4MB (화면�
 
 // 조명 아이콘 종류 (화면 모양은 components/DrawingEditor.jsx 의 ICONS)
 export const SHAPES_MAX = 300; // 도면 하나에 도형·선·글자 최대
-export const SHAPE_KINDS = ['rect', 'ellipse', 'line', 'arrow', 'text'];
+export const SHAPE_KINDS = ['rect', 'ellipse', 'line', 'arrow', 'text', 'dim'];
 export const SHAPE_COLORS = ['#ef4444', '#2563eb', '#16a34a', '#111827', '#f59e0b', '#9333ea'];
 export const ICON_TYPES = ['downlight', 'recessed', 'ceilingfan', 'pendant', 'indirect', 'track', 'wall', 'spot', 'sensor', 'switch', 'outlet', 'etc'];
 
@@ -33,7 +35,12 @@ export function listDrawings(db, c) {
 
 // 숫자를 범위 안으로 (소수 둘째 자리)
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round((Number(v) || 0) * 100) / 100));
-// 아이콘 목록 검사·정리 (종류·좌표·품목 줄·메모·잠금)
+// 회로 이름 정리 (20자)
+const cleanCircuit = (v) => String(v || '').trim().slice(0, 20);
+// 치수선 실제 길이(mm) — 숫자만 6자리까지
+const cleanMm = (v) => String(v ?? '').replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 6);
+
+// 아이콘 목록 검사·정리 (종류·좌표·품목 줄·메모·잠금·회로)
 function cleanIcons(icons, lineCount) {
   return (Array.isArray(icons) ? icons : []).slice(0, ICONS_MAX).map((ic, i) => ({
     id: String(ic?.id || `i${i + 1}`).slice(0, 20),
@@ -43,6 +50,7 @@ function cleanIcons(icons, lineCount) {
     line: Number.isInteger(ic?.line) && ic.line >= 0 && ic.line < lineCount ? ic.line : null,
     note: String(ic?.note || '').trim().slice(0, 100),
     ...(ic?.lock ? { lock: true } : {}), // 잠금 (기능 drawingUxSafe — 실수로 안 움직이게)
+    ...(cleanCircuit(ic?.circuit) ? { circuit: cleanCircuit(ic.circuit) } : {}), // 회로 (기능 drawingCircuit)
   }));
 }
 
@@ -62,7 +70,7 @@ function cleanShapes(shapes) {
       y: num(s.y, 0, 100),
       x2: num(s.x2 ?? s.x, 0, 100),
       y2: num(s.y2 ?? s.y, 0, 100),
-      text: s.kind === 'text' ? String(s.text || '').trim().slice(0, 100) : '',
+      text: s.kind === 'text' ? String(s.text || '').trim().slice(0, 100) : s.kind === 'dim' ? cleanMm(s.text) : '',
       color: SHAPE_COLORS.includes(s.color) ? s.color : SHAPE_COLORS[0],
       size: Math.min(8, Math.max(1, Math.round(Number(s.size) || 3))),
       fill: !!s.fill && (s.kind === 'rect' || s.kind === 'ellipse'),
@@ -98,8 +106,28 @@ export function saveDrawing(db, user, c, { drawingId, name, image, w, h, icons, 
   }
   d.name = String(name ?? d.name ?? '').trim().slice(0, 30) || `도면 ${c.drawings.indexOf(d) + 1}`;
   const before = sig([d.imageId, d.icons || [], d.shapes || []]);
-  if (icons !== undefined) d.icons = cleanIcons(icons, (c.lineItems || []).length);
-  if (shapes !== undefined) d.shapes = cleanShapes(shapes);
+  const company = db.companies.find((x) => x.id === c.companyId);
+  if (icons !== undefined) {
+    const next = cleanIcons(icons, (c.lineItems || []).length);
+    // 회로 기능(drawingCircuit)이 꺼진 업체: 새 회로는 못 넣고, 이미 있던 아이콘의 회로만 그대로
+    if (!hasFeature(company, 'drawingCircuit')) {
+      const prev = new Map((d.icons || []).map((ic) => [ic.id, ic.circuit]));
+      next.forEach((ic) => {
+        if (prev.get(ic.id)) ic.circuit = prev.get(ic.id);
+        else delete ic.circuit;
+      });
+    }
+    d.icons = next;
+  }
+  if (shapes !== undefined) {
+    let next = cleanShapes(shapes);
+    // 치수 기능(drawingScale)이 꺼진 업체: 새 치수선은 못 넣음 (이미 있던 것은 그대로)
+    if (!hasFeature(company, 'drawingScale')) {
+      const prev = new Set((d.shapes || []).filter((x) => x.kind === 'dim').map((x) => x.id));
+      next = next.filter((x) => x.kind !== 'dim' || prev.has(x.id));
+    }
+    d.shapes = next;
+  }
   if (spec !== undefined) d.spec = !!spec; // ★ 스펙 도면 (기능 drawingTools — 불러오기 목록 맨 위)
   // 확정된 도면의 내용(그림·아이콘·도형)이 바뀌면 확정을 풂 → 다시 확정해야 고객에게 보임
   if (d.confirmedAt && sig([d.imageId, d.icons || [], d.shapes || []]) !== before) {
@@ -450,4 +478,26 @@ export function saveAsTypePlan(db, user, c, drawingId, { typeName, icons = true 
     shapes: d.shapes || [],
   });
   return { apartmentId: apt.id, aptName: apt.name, typeId: t.id, typeName: t.name, plan: planMeta(p) };
+}
+
+// ── 자주 쓰는 배치 (기능 drawingPresets) — 업체 정보 drawingPresets 에 저장 ──
+//   [{ id, name, icons: [{ type, x, y, note, productId, lineName }], shapes: [...], byName, updatedAt }]
+//   x·y 는 묶음 왼쪽 위를 0 으로 한 상대 위치(%) — 놓을 때 누른 자리에 맞춰 옮김
+//   productId·lineName: 놓을 때 이 계약의 같은 상품(없으면 같은 이름) 품목 줄로 연결
+export const PRESETS_MAX = 30;
+export const PRESET_ITEMS_MAX = 100;
+export function cleanPreset(p = {}) {
+  const name = String(p.name || '').trim().slice(0, 30);
+  if (!name) throw new ApiError('배치 이름을 넣어 주세요.');
+  const icons = (Array.isArray(p.icons) ? p.icons : []).slice(0, PRESET_ITEMS_MAX).map((ic) => ({
+    type: ICON_TYPES.includes(ic?.type) ? ic.type : 'etc',
+    x: num(ic?.x, 0, 100),
+    y: num(ic?.y, 0, 100),
+    note: String(ic?.note || '').trim().slice(0, 100),
+    productId: Number.isInteger(Number(ic?.productId)) && Number(ic.productId) > 0 ? Number(ic.productId) : null,
+    lineName: String(ic?.lineName || '').trim().slice(0, 60),
+  }));
+  const shapes = cleanShapes(p.shapes).slice(0, PRESET_ITEMS_MAX).map(({ lock, id, ...rest }) => rest); // eslint-disable-line no-unused-vars
+  if (!icons.length && !shapes.length) throw new ApiError('저장할 아이콘·도형을 먼저 골라 주세요.');
+  return { name, icons, shapes };
 }

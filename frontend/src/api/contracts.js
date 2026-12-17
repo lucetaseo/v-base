@@ -1580,7 +1580,7 @@ export const esign = {
       delete view.history;
       // 도면 아이콘의 사무실 메모는 고객에게 보이지 않게
       // 확정된 도면만(기능 drawingConfirm), 아이콘 메모 없이
-      view.drawings = customerDrawingList(db, c).map((d) => ({ ...d, icons: (d.icons || []).map(({ note, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
+      view.drawings = customerDrawingList(db, c).map((d) => ({ ...d, icons: (d.icons || []).map(({ note, circuit, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
       delete view.contractFiles;
       delete view.customerDocs;
       delete view.memo; // 내부 메모는 고객에게 노출하지 않음
@@ -1995,7 +1995,7 @@ export const customerApp = {
     const ids = new Set(it.drawings.map((x) => x.id));
     const drawings = listDrawings(db, c)
       .filter((x) => ids.has(x.id))
-      .map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ note, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
+      .map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ note, circuit, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
     const lines = (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty }));
     return { contract: it.contract, drawings, lines, statement, files: it.fileIds.length ? await contractFileList(c, it.fileIds) : [] };
   },
@@ -2054,7 +2054,7 @@ function drawingGroup(db, c, { forCustomer = false } = {}) {
       w,
       h,
       shapes: shapes || [],
-      icons: (icons || []).map(({ note, ...ic }) => (forCustomer ? ic : { ...ic, note })),
+      icons: (icons || []).map(({ note, circuit, ...ic }) => (forCustomer ? ic : { ...ic, note, ...(circuit ? { circuit } : {}) })),
     })),
   };
 }

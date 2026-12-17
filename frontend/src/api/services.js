@@ -28,7 +28,7 @@ import { CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENT
 import { today } from '../utils/date.js';
 import { AUDIT_KEEP_DAYS, UNDO_KEEP, auditText, skipAudit, undoComparable } from './audit.js';
 import { addHistory } from './views.js';
-import { ICON_TYPES, isHexColor, addAptPlan, aptPlanImages, removeAptPlan, renameAptPlan, saveAptTypes, APT_PLAN_KIND, aptPlanCid } from './drawings.js';
+import { ICON_TYPES, isHexColor, addAptPlan, aptPlanImages, removeAptPlan, renameAptPlan, saveAptTypes, APT_PLAN_KIND, aptPlanCid, cleanPreset, PRESETS_MAX } from './drawings.js';
 import {
   ApiError,
   authorize,
@@ -342,6 +342,42 @@ export const companies = {
         };
       }),
     };
+  },
+
+  // 도면 — 자주 쓰는 배치 (기능 drawingPresets): 업체 전체가 같이 씀 (예: 다운라이트 3×2, 거실 기본 세트)
+  async drawingPresets() {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'drawingPresets');
+    const c = db.companies.find((x) => x.id === user.companyId);
+    return c?.drawingPresets || [];
+  },
+  // 배치 저장 (같은 id 면 고침, 없으면 새로) → 전체 목록
+  async saveDrawingPreset(preset = {}) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'drawingPresets');
+    const c = db.companies.find((x) => x.id === user.companyId);
+    if (!c) throw new ApiError('업체를 찾을 수 없습니다.', 'NOT_FOUND');
+    const list = c.drawingPresets || [];
+    const clean = { ...cleanPreset(preset), byName: user.name || '', updatedAt: nowIso() };
+    const old = preset.id ? list.find((p) => p.id === Number(preset.id)) : null;
+    if (old) Object.assign(old, clean);
+    else {
+      if (list.length >= PRESETS_MAX) throw new ApiError(`자주 쓰는 배치는 ${PRESETS_MAX}개까지 저장할 수 있습니다. 안 쓰는 것을 지워 주세요.`);
+      list.push({ id: Math.max(0, ...list.map((p) => Number(p.id) || 0)) + 1, ...clean });
+    }
+    c.drawingPresets = list;
+    saveDb(db);
+    return list;
+  },
+  // 배치 지우기 → 전체 목록
+  async removeDrawingPreset(id) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'drawingPresets');
+    const c = db.companies.find((x) => x.id === user.companyId);
+    if (!c) throw new ApiError('업체를 찾을 수 없습니다.', 'NOT_FOUND');
+    c.drawingPresets = (c.drawingPresets || []).filter((p) => p.id !== Number(id));
+    saveDb(db);
+    return c.drawingPresets;
   },
 
   // 회사 바로가기 링크 (기능 quickLinks): 상단 [🔗 바로가기]에 — 사내 도구(이슈 체커·매뉴얼·공유 폴더 등)

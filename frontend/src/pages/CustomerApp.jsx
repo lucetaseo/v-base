@@ -510,6 +510,7 @@ function CustDrawings({ contractId, count }) {
             api={{ list: async () => data.drawings }}
             lines={data.lines}
             canEdit={false}
+            customer
             onError={(e) => setError(e.message)}
             renderInfo={(icon, line) => <ProductCard icon={icon} line={line} />}
           />
