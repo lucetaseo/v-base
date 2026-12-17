@@ -1,3 +1,4 @@
+// 앱 설치 안내 카드 (홈 화면에 아이콘으로 설치)
 import React, { useState } from 'react';
 import { appUrl, deviceType, isStandalone, useInstall } from '../utils/install.js';
 import { currentHasFeature } from '../constants.js';
@@ -25,6 +26,7 @@ function OtherApps({ code, app }) {
   const others = ['staff', 'manager', 'engineer'].filter((a) => a !== app && (a !== 'manager' || currentHasFeature('manager')));
   if (!currentHasFeature('installOthers') || !others.length) return null;
   const inApp = isStandalone(); // 설치한 앱 창 안: 새 창을 열어도 그 앱 창으로 열려 다른 앱을 설치할 수 없음
+  // 그 화면의 설치 주소 복사 (휴대폰으로 보내 설치할 때)
   const copy = async (a) => {
     const url = `${appUrl(code, a)}?install=1`;
     try {
@@ -59,6 +61,7 @@ export function InstallScreen({ code, app }) {
   const device = deviceType();
   const [copied, setCopied] = useState(false);
   const url = `${appUrl(code, app)}?install=1`;
+  // 설치 주소 복사
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(url);
@@ -107,6 +110,7 @@ export function InstallScreen({ code, app }) {
   );
 }
 
+// 앱 설치 카드: 설치 버튼(되는 브라우저) 또는 기기별 설치 방법
 export default function InstallCard({ code, app }) {
   const { canPrompt, installed, standalone, prompt } = useInstall();
   const [copied, setCopied] = useState(false);
@@ -114,6 +118,7 @@ export default function InstallCard({ code, app }) {
   if (!code) return null;
   const webUrl = appUrl(code, app, true);
 
+  // 웹 주소 복사
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(webUrl);

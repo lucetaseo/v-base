@@ -1,3 +1,4 @@
+// 계약관리 화면 — 계약 목록 / 상세 / 등록·수정을 주소에 따라 보여 줌 (AS관리·휴지통도 같은 목록)
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { contracts as contractApi, engineers as engineerApi, users as userApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -17,8 +18,11 @@ import { downloadExcel } from '../utils/excel.js';
 import { currentHasFeature } from '../constants.js';
 import { goBack, match, navigate, navigateForward } from '../router.js';
 
+// 한 쪽에 보일 계약 수
 const PAGE_SIZE = 20;
+// 검색 조건을 기억해 둘 이름 (탭을 닫으면 지워짐)
 const FILTER_KEY = 'uffice.contractFilter';
+// 보던 쪽 번호를 기억해 둘 이름
 const PAGE_KEY = 'uffice.contractPage';
 
 // 왼쪽 위 로고 → 메인화면: 기억해 둔 검색조건·쪽 번호를 지워 처음 목록으로
@@ -33,6 +37,7 @@ export function resetContractListView() {
   }
 }
 
+// 기억해 둔 검색 조건 꺼내기 (없으면 빈 조건)
 function loadSavedFilter() {
   try {
     return { ...EMPTY_FILTER, ...JSON.parse(sessionStorage.getItem(FILTER_KEY) || '{}') };
@@ -45,6 +50,7 @@ function loadSavedFilter() {
 export default function ContractPage({ route }) {
   const { can } = useAuth();
   const [engineers, setEngineers] = useState([]);
+  // 기사 목록 불러오기 (목록·상세에서 기사 이름 표시용)
   useEffect(() => {
     engineerApi.list().then(setEngineers).catch(() => {});
   }, []);
@@ -91,6 +97,7 @@ export default function ContractPage({ route }) {
   return <ContractList key={mode} mode={mode} engineers={engineers} />;
 }
 
+// 권한 없음 안내
 function NoPermission() {
   return (
     <div className="page-card">
@@ -117,6 +124,7 @@ export async function fetchContractRows(userId, filter = EMPTY_FILTER) {
   return r.rows;
 }
 
+// 계약 목록 화면: 검색 · 쪽 넘기기 · 여러 건 선택 처리 · 엑셀
 function ContractList({ mode = 'main', engineers }) {
   const trash = mode === 'trash';
   const asMode = mode === 'as';
@@ -134,6 +142,7 @@ function ContractList({ mode = 'main', engineers }) {
   const [loading, setLoading] = useState(() => !listCache.has(cacheKey));
   // 쪽 번호는 기억해 두어, 상세에서 뒤로 왔을 때 같은 쪽을 보여줌
   const [page, setPageState] = useState(() => Number(sessionStorage.getItem(`${PAGE_KEY}.${mode}`)) || 1);
+  // 쪽 바꾸고 기억
   const setPage = (n) => {
     setPageState(n);
     sessionStorage.setItem(`${PAGE_KEY}.${mode}`, String(n));
@@ -167,6 +176,7 @@ function ContractList({ mode = 'main', engineers }) {
     }
   }, [filter, trash, asMode, handleError, cacheKey]);
 
+  // 검색 조건이 바뀌면 목록 다시 읽기
   useEffect(() => {
     load();
   }, [load]);
@@ -187,6 +197,7 @@ function ContractList({ mode = 'main', engineers }) {
     if (!isOwnScopeOnly(user)) userApi.staffOptions().then(setStaff).catch(() => {});
   }, [user]);
 
+  // 검색 조건 적용하고 기억
   const handleSearch = (next) => {
     setFilter(next);
     sessionStorage.setItem(FILTER_KEY, JSON.stringify(next));
@@ -203,6 +214,7 @@ function ContractList({ mode = 'main', engineers }) {
   const currentPage = Math.min(page, maxPage); // 기억한 쪽이 범위를 넘으면 마지막 쪽
   const pageRows = shown.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
+  // 계약 하나 선택·해제
   const toggle = (id) =>
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -211,6 +223,7 @@ function ContractList({ mode = 'main', engineers }) {
       return next;
     });
 
+  // 이 쪽 계약 모두 선택·해제
   const toggleAll = (checked) =>
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -218,6 +231,7 @@ function ContractList({ mode = 'main', engineers }) {
       return next;
     });
 
+  // 선택한 계약들에 한꺼번에 하기 (action: 계약 서비스 함수 이름 — 삭제·복구 등, 한 번 묻고)
   const bulk = async (action, confirmMsg, ...args) => {
     if (!selectedIds.size) {
       alert('선택된 계약이 없습니다.');
@@ -232,6 +246,7 @@ function ContractList({ mode = 'main', engineers }) {
     }
   };
 
+  // 지금 목록 엑셀로 내려받기
   const handleExport = () => {
     downloadExcel(
       shown.map((c) => {
@@ -279,6 +294,7 @@ function ContractList({ mode = 'main', engineers }) {
     );
   };
 
+  // 줄 끝 버튼 (휴지통이면 삭제일)
   const renderActions = (item) =>
     trash ? (
       <span className="sub-text">삭제 {item.deletedAt?.slice(0, 10)}</span>

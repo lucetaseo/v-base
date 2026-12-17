@@ -11,8 +11,10 @@ let RETRY_DELAYS = [1500, 3000];
 export const setRetryDelays = (list) => {
   RETRY_DELAYS = list; // 시험용
 };
+// 잠깐 기다리기
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
+// 서버 호출 — 서버가 바쁘면(BUSY) 조금 쉬었다 다시 (기능 autoRetry)
 async function call(service, method, args) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -25,6 +27,7 @@ async function call(service, method, args) {
   }
 }
 
+// 서버 호출 한 번 (응답 없으면 70초에서 끊음)
 async function callOnce(service, method, args) {
   let res;
   // 서버가 응답하지 않으면 '불러오는 중...'에 머물지 않도록 70초에서 끊고 안내 (서버 제한 60초 + 여유)
@@ -56,6 +59,7 @@ async function callOnce(service, method, args) {
   return data.result;
 }
 
+// contracts.list(...) 처럼 부르면 서버의 같은 이름 함수를 부르게 만드는 틀
 const proxy = (service) =>
   new Proxy(
     {},

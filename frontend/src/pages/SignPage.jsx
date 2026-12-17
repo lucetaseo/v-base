@@ -1,3 +1,4 @@
+// 고객 전자서명 화면
 import React, { useEffect, useRef, useState } from 'react';
 import { usePageTitle } from '../utils/title.js';
 import { esign } from '../api/index.js';
@@ -18,6 +19,7 @@ export default function SignPage({ token, onDone }) {
   const hasInk = useRef(false);
   usePageTitle(`전자계약서 서명${data?.company?.name ? ` · ${data.company.name}` : ''}`, '전자계약서');
 
+  // 링크(token)로 서명할 계약서를 불러옴 — 만료·이미 서명이면 안내
   useEffect(() => {
     esign
       .getByToken(token)
@@ -44,11 +46,13 @@ export default function SignPage({ token, onDone }) {
     ctx.strokeStyle = '#111';
   }, [data, done]);
 
+  // 누른 자리를 서명 칸 안의 좌표로
   const point = (e) => {
     const rect = canvasRef.current.getBoundingClientRect();
     return [e.clientX - rect.left, e.clientY - rect.top];
   };
 
+  // 서명 칸에 펜(손가락·마우스)을 댐 → 선 시작
   const onDown = (e) => {
     e.preventDefault();
     canvasRef.current.setPointerCapture(e.pointerId);
@@ -57,6 +61,7 @@ export default function SignPage({ token, onDone }) {
     ctx.beginPath();
     ctx.moveTo(...point(e));
   };
+  // 움직이는 대로 선 긋기
   const onMove = (e) => {
     if (!drawing.current) return;
     const ctx = canvasRef.current.getContext('2d');
@@ -64,16 +69,19 @@ export default function SignPage({ token, onDone }) {
     ctx.stroke();
     hasInk.current = true;
   };
+  // 손을 뗌 → 선 끝
   const onUp = () => {
     drawing.current = false;
   };
 
+  // [다시 쓰기]: 서명 칸 지우기
   const clear = () => {
     const c = canvasRef.current;
     c.getContext('2d').clearRect(0, 0, c.width, c.height);
     hasInk.current = false;
   };
 
+  // [서명 완료]: 서명을 그림으로 만들어 서버에 보냄
   const submit = async () => {
     if (!hasInk.current) {
       alert('서명란에 서명해 주세요.');

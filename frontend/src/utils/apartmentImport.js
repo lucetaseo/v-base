@@ -4,8 +4,10 @@ const ROW = /(?:^|[\t\n\r ])(\d+)\t([^\t\n\r/]+?)\s*\/\s*([^\t\n\r]*?)\t([^\t\n\
 
 // 예전 이름 → 지금 이름 (지역 목록과 맞춤)
 const SIDO_ALIAS = { 강원도: '강원특별자치도', 전라북도: '전북특별자치도', 세종시: '세종특별자치시', 제주도: '제주특별자치도' };
+// 시·도 이름 통일 (서울특별시 → 서울 등)
 export const normalizeSido = (s) => SIDO_ALIAS[String(s || '').trim()] || String(s || '').trim();
 
+// 붙여넣은 아파트 목록 글 → 줄 목록
 export function parseApartmentText(text) {
   const rows = [];
   for (const m of String(text || '').matchAll(ROW)) {

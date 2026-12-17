@@ -1,3 +1,4 @@
+// 설정 > 수정로그 화면 (되돌리기 포함)
 import React, { useEffect, useMemo, useState } from 'react';
 import { auditLogs } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -5,26 +6,31 @@ import { addDays, today } from '../../utils/date.js';
 
 // 설정 > 수정로그 (업체 관리자): 누가 언제 무엇을 바꿨는지 — 최근 2주만 보관
 const ROLE_LABEL = { ADMIN: '관리자', MANAGER: '실장', ENGINEER: '기사', CUSTOMER: '고객', SUPER: '운영자' };
+// 추가·삭제·수정 글자 색
 const TYPE_CLASS = { 추가: 'text-done', 삭제: 'text-red', 수정: '' };
 
+// 기록 한 건에서 바뀐 것 앞 5개만 짧게
 const auditPreview = (r) =>
   (r.items || [])
     .slice(0, 5)
     .map((it) => `[${it.type}] ${it.target}`)
     .join('\n');
 
+// 시각을 짧게 (12/13 15:04)
 const timeText = (iso) => {
   const d = new Date(iso);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
+// 수정로그 화면: 기간·사람·검색어로 찾고 [되돌리기]
 export default function AuditLogPage() {
   const { handleError } = useAuth();
   const [filter, setFilter] = useState({ from: addDays(today(), -13), to: today(), actor: '', q: '' });
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
 
+  // 조건(f)으로 기록 불러오기
   const load = async (f = filter) => {
     setLoading(true);
     try {
@@ -35,6 +41,7 @@ export default function AuditLogPage() {
       setLoading(false);
     }
   };
+  // 처음 열 때 최근 2주 불러오기
   useEffect(() => {
     load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,13 +60,16 @@ export default function AuditLogPage() {
     });
   }, [data]);
 
+  // 검색 조건 바꾸기
   const set = (k, v) => setFilter((f) => ({ ...f, [k]: v }));
+  // [검색]
   const search = (e) => {
     e.preventDefault();
     load(filter);
   };
   const rows = useMemo(() => data?.rows || [], [data]);
   const [busy, setBusy] = useState(null);
+  // [되돌리기]: 그 기록의 바뀌기 전 값으로 되돌림 (한 번 묻고)
   const undo = async (r) => {
     const what = auditPreview(r);
     if (!window.confirm(`이 기록을 되돌릴까요?\n\n${timeText(r.at)} ${r.actor?.name || ''} — ${r.action}\n${what}\n\n바뀌기 전 상태로 돌아갑니다. (되돌린 것도 수정로그에 남고, 다시 되돌릴 수 있습니다)`)) return;

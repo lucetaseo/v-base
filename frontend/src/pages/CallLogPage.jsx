@@ -1,3 +1,4 @@
+// 상담내역 화면 (상단 메뉴)
 import React, { useCallback, useEffect, useState } from 'react';
 import { callLogs } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -8,6 +9,7 @@ import PhoneInput from '../components/PhoneInput.jsx';
 //   가운데: 통화내역 입력 (전화번호 · 이름 · 메모)
 //   아래 (줄 아래): 작성된 상담내역 — 검색어에 맞는 것만
 const emptyForm = () => ({ phone: '', name: '', memo: '' });
+// 날짜·시각을 짧게 (예: 26. 12. 13. 오후 3:10)
 const when = (iso) => (iso ? new Date(iso).toLocaleString('ko-KR', { dateStyle: 'short', timeStyle: 'short' }) : '');
 
 export default function CallLogPage() {
@@ -24,6 +26,7 @@ export default function CallLogPage() {
     return () => clearTimeout(t);
   }, [q, load]);
 
+  // 통화내역 저장 → 입력 칸 비우고 목록 다시 읽기
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -38,6 +41,7 @@ export default function CallLogPage() {
     }
   };
 
+  // 상담내역 지우기 (한 번 묻고)
   const remove = async (r) => {
     if (!window.confirm(`${r.phone} 상담내역을 삭제할까요?`)) return;
     try {

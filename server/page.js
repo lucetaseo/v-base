@@ -11,7 +11,9 @@ const KINDS = {
   c: { label: '내 계약 확인', desc: '내 계약 · 시공 일정 확인', short: (n) => `${n} 내 계약` },
 };
 
+// 업체 주소 코드 형식 검사
 export const validCode = (code) => /^[a-z0-9-]{2,30}$/.test(String(code || '').toLowerCase()) && !PAGES.has(String(code).toLowerCase());
+// 아는 화면 종류인지
 export const validKind = (kind) => Object.prototype.hasOwnProperty.call(KINDS, kind || '');
 
 // 주소 → { title, short, desc, start, web } (업체 이름이 없으면 null)
@@ -33,8 +35,10 @@ export function pageMeta(code, kind = '', companyName = '', web = false) {
 
 // 화면마다 다른 앱 아이콘 (바탕화면에서 구분되게): 일반 파랑 VB · 상담실장 초록 '상담' · 기사모바일 주황 '기사'
 const ICON_KINDS = new Set(['t', 'm']);
+// 화면 종류별 아이콘 파일 이름 뒤에 붙는 글자
 export const iconSuffix = (kind) => (ICON_KINDS.has(kind) ? `-${kind}` : '');
 
+// HTML 특수문자 바꾸기
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // index.html 에 이름 넣기: <title>, 홈 화면 이름(iOS), 링크 미리보기(og), 앱 정보(manifest) 주소

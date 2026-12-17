@@ -1,3 +1,4 @@
+// 계약서 보기 창 (계약 상세 › [계약서 보기]) — 서명 요청·링크 복사·이 기기에서 서명받기
 import React, { useEffect, useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -20,12 +21,14 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
   const [kakaoOpen, setKakaoOpen] = useState(false);
   const [signHere, setSignHere] = useState(false); // [지금 이 기기에서 서명받기]
 
+  // 함께 서명할 계약 묶음과 서명 링크를 불러옴
   const load = () =>
     contractApi.signBundle(Number(contractId)).then((b) => {
       setList(b.contracts);
       setSignUrl(b.token ? `${location.origin}/sign/${b.token}` : '');
     });
 
+  // 처음 열 때 불러오기 (실패하면 창 닫기)
   useEffect(() => {
     load().catch((e) => {
       handleError(e);
@@ -33,6 +36,7 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
     });
   }, [contractId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // [전자서명 요청]: 서명 링크를 만들고 다시 불러옴
   const requestSign = async () => {
     try {
       await contractApi.requestSign(contractId);
@@ -43,6 +47,7 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
     }
   };
 
+  // 서명 링크 복사 (문자·카톡으로 보낼 때)
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(signUrl);

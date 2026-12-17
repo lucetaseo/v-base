@@ -1,3 +1,5 @@
+// 화면 공통 글자 모양 (금액·전화번호·주소)
+// 금액 쉼표 (1,234,000)
 export const won = (n) => (Number(n) || 0).toLocaleString('ko-KR');
 
 // 숫자만 남겨 010-0000-0000 형태로 정리
@@ -9,10 +11,13 @@ export function formatPhone(value = '') {
   return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
 }
 
+// 숫자만
 export const digitsOnly = (v = '') => String(v).replace(/\D/g, '');
 
+// 휴대폰 번호인지 (01로 시작 10~11자리)
 export const isValidPhone = (v) => /^01\d{8,9}$/.test(digitsOnly(v));
 
+// 현장 주소 한 줄 (아파트 동-호 타입)
 export function formatAddress({ aptName = '', dong = '', ho = '', aptType = '' } = {}) {
   let s = aptName.trim();
   if (dong || ho) s += ` ${[dong, ho].filter(Boolean).join('-')}`;

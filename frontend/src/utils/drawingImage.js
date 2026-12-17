@@ -2,6 +2,7 @@
 //   고객 확인 페이지 [📄 문서 내려받기]에서 사용 (화면의 DrawingEditor / ShapeLayer 와 같은 크기 비율)
 import { ICONS } from '../components/DrawingEditor.jsx';
 
+// 그림 불러오기
 function loadImage(src) {
   return new Promise((ok, fail) => {
     const img = new Image();
@@ -12,6 +13,7 @@ function loadImage(src) {
   });
 }
 
+// 도면 그림 + 아이콘·도형 → 그림 파일(PNG)
 export async function drawingToBlob(d) {
   const img = await loadImage(d.image);
   const w = img.naturalWidth || d.w || 1000;

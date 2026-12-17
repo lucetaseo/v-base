@@ -1,3 +1,4 @@
+// 상담실장 첫 화면 (상담홈)
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navigateForward } from '../router.js';
@@ -9,8 +10,10 @@ import { EMPTY_FILTER } from '../components/SearchFilter.jsx';
 //   [+ 계약 등록] · 고객 찾기(이름·전화·아파트) · 계약 카드 → 누르면 계약 상세, [상담내역]은 상담내역 탭으로 바로
 //   목록은 계약관리와 같은 기억을 씀 (서버에는 바뀐 게 있는지만 물어봐 트래픽 절약)
 const SHOW_MAX = 40;
+// 서명 상태 → 카드 색 (서명 없음 / 서명 대기 / 서명 완료)
 const ESIGN_CLASS = { [ESIGN_STATUS.NONE]: 'es-none', [ESIGN_STATUS.WAITING]: 'es-wait', [ESIGN_STATUS.SIGNED]: 'es-done' };
 
+// 상담홈 화면
 export default function ConsultHome() {
   const { user, can, handleError } = useAuth();
   const [rows, setRows] = useState(() => cachedContractRows(user.id));
@@ -40,7 +43,9 @@ export default function ConsultHome() {
       .sort((a, b) => b.id - a.id);
   }, [rows, q, mine, waitingOnly, user.id]);
 
+  // 계약 상세로 이동 (tab: 열 탭 — 예: 상담내역)
   const open = (c, tab) => navigateForward(`/contracts/${c.id}${tab ? `?tab=${encodeURIComponent(tab)}` : ''}`);
+  // 카드 안 버튼을 눌러도 카드 자체(상세 이동)가 눌리지 않게
   const stop = (fn) => (e) => {
     e.stopPropagation();
     fn();

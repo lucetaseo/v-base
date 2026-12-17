@@ -1,6 +1,7 @@
 // 기사 정산 기간: 보름 단위 (전반 1~15일 / 후반 16일~말일)
 import { today } from './date.js';
 
+// 두 자리 숫자
 const pad = (n) => String(n).padStart(2, '0');
 const lastDay = (y, m) => new Date(y, m, 0).getDate(); // m: 1~12
 
@@ -10,6 +11,7 @@ export function halfOf(dateKey = today()) {
   return makeHalf(y, m, d <= 15 ? 1 : 2);
 }
 
+// 보름(1~15일 / 16~말일) 기간 만들기
 function makeHalf(y, m, h) {
   const from = `${y}-${pad(m)}-${h === 1 ? '01' : '16'}`;
   const to = `${y}-${pad(m)}-${h === 1 ? '15' : pad(lastDay(y, m))}`;
@@ -39,4 +41,5 @@ export function shiftHalf(p, step) {
   return makeHalf(y, m, h);
 }
 
+// 품목 한 줄 글 (수량 2개 이상이면 ×수량)
 export const lineText = (l) => `${l.name}${l.qty > 1 ? ` ×${l.qty}` : ''}`;

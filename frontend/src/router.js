@@ -24,6 +24,7 @@ const EVENT = 'uffice:navigate';
 // 업체 코드가 아닌 첫 주소 단어 (화면 이름)
 const PAGES = ['c', 'e', 'm', 't', 'consult', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
 
+// 주소 → { 업체, 화면, 나머지 }
 function split(pathname) {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const [first, ...rest] = clean.split('/').filter(Boolean);
@@ -31,6 +32,7 @@ function split(pathname) {
   return { base: '', path: clean };
 }
 
+// 지금 주소 정보 (주소·검색어·기록 상태)
 const current = () => ({
   ...split(window.location.pathname),
   query: new URLSearchParams(window.location.search),
@@ -48,6 +50,7 @@ export function withBase(to, base = split(window.location.pathname).base) {
 //   (휴대폰·브라우저 뒤로가기, 메뉴·로고 누르기, 새로고침·창 닫기)
 //   setLeaveGuard(() => 묻는 글 | null) → 해제 함수. 저장·취소 버튼으로 나갈 때는 먼저 해제하고 나감
 let leaveGuard = null;
+// 나가기 전에 물어볼 함수 등록 (돌려준 함수로 풀기)
 export function setLeaveGuard(fn) {
   leaveGuard = fn;
   return () => {
@@ -103,6 +106,7 @@ export function goBack(fallback) {
 // 다른 화면으로 이동하면서, 그 화면에서 "뒤로" 누르면 여기로 돌아오게 표시
 export const navigateForward = (to) => navigate(to, { state: { canGoBack: true } });
 
+// 주소가 바뀌면 화면을 다시 그리는 훅
 export function useRoute() {
   const [route, setRoute] = useState(current);
   useEffect(() => {

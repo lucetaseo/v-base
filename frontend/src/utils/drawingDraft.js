@@ -5,6 +5,7 @@ import { contracts as contractApi } from '../api/index.js';
 
 const DRAWINGS_MAX = 20; // api/drawings.js 와 같게
 
+// 계약 등록 중(아직 저장 전) 도면을 들고 있다가 저장 때 한꺼번에 보내는 임시 보관함
 export function createDrawingDraft(contractId) {
   let items = null; // [{ id, name, image, w, h, icons, shapes, _new, _dirty, _image }]
   const removed = [];

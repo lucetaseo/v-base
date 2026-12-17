@@ -1,3 +1,5 @@
+// 화면 프로그램 시작점 — React 화면(App)을 페이지에 붙이고, 모든 화면 공통 동작을 켬
+//   (날짜 칸 누르면 달력, 새 버전 확인, PC 창 닫으면 로그아웃)
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';

@@ -1,3 +1,4 @@
+// 설정 > 바로가기 링크 화면 + 상단 [🔗 바로가기] 펼침 목록
 import React, { useState } from 'react';
 import { companies } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -11,7 +12,9 @@ export default function QuickLinksPage() {
   const [rows, setRows] = useState(() => ((company?.quickLinks || []).length ? company.quickLinks.map((l) => ({ ...l })) : [empty()]));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  // i번째 줄 고치기
   const set = (i, patch) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)));
+  // i번째 줄을 위(-1)·아래(+1)로 옮기기
   const move = (i, d) =>
     setRows((r) => {
       const j = i + d;
@@ -20,6 +23,7 @@ export default function QuickLinksPage() {
       [n[i], n[j]] = [n[j], n[i]];
       return n;
     });
+  // 저장: 서버가 정리한 목록(빈 줄 빼고)으로 바꾸고 업체 정보 다시 읽기 (상단 바로가기에 바로 반영)
   const save = async () => {
     setSaving(true);
     setMsg('');

@@ -1,3 +1,4 @@
+// 알림톡 보내기 창 (계약 상세 › [알림톡])
 import React, { useEffect, useState } from 'react';
 import { contracts as contractApi, notifications } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -12,6 +13,7 @@ const TEMPLATES = {
   서명요청: { label: '전자계약 서명요청', targets: ['고객'] },
 };
 
+// 알림톡 창: 템플릿(기사배정·계약완료 등)·받는 사람(고객·기사)·브랜드를 고르고 미리 본 뒤 발송
 export default function KakaoModal({ contract, initialTemplate = '기사배정', initialTarget = '고객', initialStep = 0, initialBrand, signUrl, onClose }) {
   const { handleError, company } = useAuth();
   const brands = company?.brands?.length ? company.brands : BRANDS; // 업체에 등록된 브랜드
@@ -32,6 +34,7 @@ export default function KakaoModal({ contract, initialTemplate = '기사배정',
   const key = templateKeyOf(template, effectiveTarget);
   // 고객모바일 바로가기 링크 (알림톡 '내 계약 확인' 버튼)
   const [customerToken, setCustomerToken] = useState('');
+  // 고객에게 보낼 때는 '내 계약 확인' 버튼에 넣을 고객 링크를 미리 받아 둠
   useEffect(() => {
     if (effectiveTarget !== '고객') return;
     contractApi
@@ -43,6 +46,7 @@ export default function KakaoModal({ contract, initialTemplate = '기사배정',
   const message = msg.text;
   const needSign = template === '서명요청' && !signUrl;
 
+  // [발송]: 받는 번호마다 보내고 결과(성공·실패·시험 발송)를 알려 줌
   const handleSend = async () => {
     setSending(true);
     // 고객 연락처 ①·② 각각 따로 보냄 — 한 번호가 실패해도 다른 번호는 끝까지 보냄
@@ -89,6 +93,7 @@ export default function KakaoModal({ contract, initialTemplate = '기사배정',
     onClose();
   };
 
+  // 고르기 버튼(라디오) 하나 만들기
   const tag = (group, value, current, setter, label = value, extra = '') => (
     <label key={value} className={`radio-tag ${extra} ${current === value ? (extra ? 'selected-target' : 'selected') : ''}`}>
       <input type="radio" name={group} value={value} checked={current === value} onChange={() => setter(value)} />

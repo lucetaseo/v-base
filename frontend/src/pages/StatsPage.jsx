@@ -1,3 +1,4 @@
+// 통계정보 화면 — 기간별 매출·매입·차액, 월별·구분별·브랜드별 나눠 보기, 시공기사별 통계
 import React, { useEffect, useMemo, useState } from 'react';
 import { engineers as engineerApi, purchases as purchaseApi, reports } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -8,6 +9,7 @@ import { won } from '../utils/format.js';
 import { downloadExcel } from '../utils/excel.js';
 import { withBase } from '../router.js';
 
+// 나눠 보는 기준 (월별 · 구분별 · 브랜드별 …)
 const GROUPS = [
   { key: 'month', label: '월별', fn: null },
   { key: 'category', label: '구분별', fn: (c) => c.category },
@@ -24,9 +26,12 @@ const MONEY = [
   ['paid', '입금'],
   ['balance', '잔액'],
 ];
+// 금액 칸들 (표 한 줄)
 const moneyCells = (m, cls = '') => MONEY.map(([k]) => <td key={k} className={`text-right nowrap ${k === 'balance' && m?.[k] > 0 ? 'text-red' : ''} ${cls}`}>{m ? won(m[k]) : ''}</td>);
+// 금액 칸들 (엑셀 한 줄)
 const moneyExcel = (m) => (m ? Object.fromEntries(MONEY.map(([k, label]) => [label, m[k]])) : {});
 
+// 계약의 기준 날짜 (계약일 · 시공일 · 등록일 중 고른 것)
 const dateOf = (c, dateType) =>
   dateType === 'scheduleDate'
     ? firstScheduleDate(c)
@@ -34,6 +39,7 @@ const dateOf = (c, dateType) =>
       ? isoToDateKey(c.createdAt)
       : c[dateType] || '';
 
+// 통계 화면
 export default function StatsPage() {
   const { can, handleError } = useAuth();
   const showAmount = can('sales.total'); // 매출 금액은 '회사 매출 합계 보기' 권한이 있는 계정만
@@ -50,16 +56,19 @@ export default function StatsPage() {
   const extras = ledger.filter((p) => p.kind === '매출'); // 계약 외 매출 (박람회 현장 판매 등)
   const byEngineer = group === 'engineer';
 
+  // 기사별 보기: 기사 이름 목록 불러오기
   useEffect(() => {
     if (byEngineer && !engNames.length) engineerApi.list().then((l) => setEngNames(l.filter((e) => e.active !== false).map((e) => e.name))).catch(() => {});
   }, [byEngineer]); // eslint-disable-line react-hooks/exhaustive-deps
   const engOptions = [...new Set([...engNames, ...engRows.map((r) => r.name)])].sort((a, b) => a.localeCompare(b));
   const engPicked = engRows.find((r) => r.name === engPick) || (engPick ? { name: engPick, assigned: 0, done: 0, postponed: 0, unable: 0, byCategory: {}, jobs: [] } : null);
 
+  // 기간·기준이 바뀌면 계약(또는 기사별) 통계 다시 읽기
   useEffect(() => {
     if (byEngineer) reports.engineers({ from: range[0], to: range[1] }).then(setEngRows).catch(handleError);
     else reports.contracts({ dateType, from: range[0], to: range[1] }).then(setRows).catch(handleError);
   }, [byEngineer, dateType, range, handleError]);
+  // 매입관리를 쓰는 업체: 같은 기간 매입·매출 내역 읽기
   useEffect(() => {
     if (showPurchase && !byEngineer) purchaseApi.list({ from: range[0], to: range[1] }).then(setLedger).catch(handleError);
   }, [showPurchase, byEngineer, range, handleError]);
@@ -104,6 +113,7 @@ export default function StatsPage() {
     }),
     { count: 0, done: 0, canceled: 0, actual: 0, paid: 0, balance: 0, purchase: 0, other: 0 },
   );
+  // 차액 계산
   const gap = (r) => r.actual + r.other - r.purchase; // 차액 = 계약 매출 + 기타 매출 − 매입
   // 위 카드: 기간 전체 매출(취소 제외 실계약금) · 매입 · 차액 (나누는 기준과 상관없이 같음)
   const salesSum = rows.reduce((t, c) => (c.status === '취소' ? t : t + calcAmounts(c).actual), 0);

@@ -1,3 +1,4 @@
+// 상단 메뉴 [진행상황] 화면
 import React, { useEffect, useState } from 'react';
 import { reports } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -13,6 +14,7 @@ export default function ProgressStatus() {
   const [all, setAll] = useState([]);
   const t = today();
 
+  // 처음 열 때: 앞으로 7일 시공 예정 계약 + 전체 계약을 함께 불러옴
   useEffect(() => {
     Promise.all([
       reports.contracts({ dateType: 'scheduleDate', from: t, to: addDays(t, 6) }),
@@ -25,6 +27,7 @@ export default function ProgressStatus() {
       .catch(handleError);
   }, [t, handleError]);
 
+  // 계약들을 fn(계약) 값별로 세기 (예: 상태별 몇 건)
   const countBy = (fn) => all.reduce((m, c) => ({ ...m, [fn(c)]: (m[fn(c)] || 0) + 1 }), {});
   const byStatus = countBy((c) => c.status);
   const byEsign = countBy((c) => c.esign?.status);

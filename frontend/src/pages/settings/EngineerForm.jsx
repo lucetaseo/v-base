@@ -1,3 +1,4 @@
+// 설정 > 기사관리 > 기사 등록/수정 화면 + 기사 휴무 달력
 import React, { useCallback, useEffect, useState } from 'react';
 import { engineerOffs, engineers, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -11,8 +12,10 @@ import OffModal from '../../components/OffModal.jsx';
 
 // 설정 > 기사관리 > 기사 등록/수정 (/settings/engineers/new, /settings/engineers/:id)
 const LIST_PATH = '/settings/engineers';
+// 이메일 뒷부분 고르기 목록
 const EMAIL_DOMAINS = ['naver.com', 'gmail.com', 'daum.net', 'hanmail.net', 'nate.com', 'kakao.com'];
 
+// 전화번호 → [앞, 가운데, 뒤] 세 칸 (02 지역번호는 2자리)
 const splitPhone = (phone = '') => {
   const d = digitsOnly(phone);
   if (!d) return ['010', '', ''];
@@ -21,11 +24,13 @@ const splitPhone = (phone = '') => {
   return [d.slice(0, head), d.slice(head, head + mid), d.slice(head + mid)];
 };
 
+// 이메일 → 앞부분·뒷부분
 const splitEmail = (email = '') => {
   const [local = '', domain = ''] = email.split('@');
   return { local, domain };
 };
 
+// 저장된 기사 정보 → 입력 양식
 const toForm = (e) => {
   const [p1, p2, p3] = splitPhone(e?.phone);
   const { local, domain } = splitEmail(e?.email);
@@ -55,6 +60,7 @@ const toForm = (e) => {
   };
 };
 
+// 기사 등록/수정 화면 (engineerId 없으면 새 기사)
 export default function EngineerForm({ engineerId }) {
   const { handleError, user } = useAuth();
   const canEditLoginId = user.role === ROLES.ADMIN; // 이미 정한 기사 아이디는 업체 관리자만 바꿀 수 있음
@@ -63,6 +69,7 @@ export default function EngineerForm({ engineerId }) {
   const [crewTeams, setCrewTeams] = useState([]);
   const [saving, setSaving] = useState(false);
 
+  // 시공팀 목록과 (수정이면) 기사 정보 불러오기
   useEffect(() => {
     teams.list().then((t) => setCrewTeams(t.filter((x) => x.kind === '시공팀'))).catch(() => {});
     if (isNew) return;
@@ -82,13 +89,17 @@ export default function EngineerForm({ engineerId }) {
 
   if (!form) return <div className="page-card">불러오는 중...</div>;
 
+  // 입력 칸 바꾸기
   const set = (k, v) => setForm((prev) => ({ ...prev, [k]: v }));
+  // 시공 가능 구분 체크·해제 (업체 시공 구분 순서대로 정렬)
   const toggleCategory = (c) =>
     set('categories', form.categories.includes(c) ? form.categories.filter((x) => x !== c) : currentWorkCategories().filter((x) => x === c || form.categories.includes(x)));
 
+  // [주소 검색]: 우편번호 창 → 주소 넣기
   const searchAddress = () =>
     openPostcode(({ zipcode, address }) => setForm((prev) => ({ ...prev, zipcode, address }))).catch((e) => alert(e.message));
 
+  // [저장]: 전화번호 합치기 → 새로 등록 또는 수정 → 목록으로
   const submit = async (e) => {
     e.preventDefault();
     const phone = [form.p1, form.p2, form.p3].map(digitsOnly).join('');
@@ -294,23 +305,29 @@ function OffCalendars({ engineer }) {
     () => engineerOffs.list({ engineerId: engineer.id, from, to }).then(setOffs).catch(handleError),
     [engineer.id, from, to, handleError],
   );
+  // 휴무 목록 불러오기
   useEffect(() => {
     load();
   }, [load]);
 
+  // [달력추가]: 고른 년·월 달력 하나 더 보이기
   const addMonth = () => {
     if (months.some(([y, m]) => y === pickYear && m === pickMonth)) return;
     setMonths([...months, [pickYear, pickMonth]].sort((a, b) => a[0] - b[0] || a[1] - b[1]));
   };
+  // 그 달 달력 닫기
   const removeMonth = (y, m) => setMonths(months.filter(([yy, mm]) => !(yy === y && mm === m)));
 
+  // 그 날의 휴무 (없으면 undefined)
   const offOn = (date) => offs.find((o) => o.date === date);
 
+  // 휴무 등록·수정 저장
   const save = async ({ period, reason }) => {
     await engineerOffs.set({ engineerId: engineer.id, date: target, period, reason });
     setTarget(null);
     load();
   };
+  // 휴무 취소
   const cancel = async () => {
     await engineerOffs.remove({ engineerId: engineer.id, date: target });
     setTarget(null);
@@ -352,6 +369,7 @@ function OffCalendars({ engineer }) {
   );
 }
 
+// 한 달 달력: 날짜를 누르면 휴무 창, 휴무인 날은 표시
 function MonthCalendar({ year, month, offOn, onPick, onRemove }) {
   const cells = [];
   for (let i = 0; i < new Date(year, month - 1, 1).getDay(); i++) cells.push(null);

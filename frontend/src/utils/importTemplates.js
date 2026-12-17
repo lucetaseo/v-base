@@ -63,6 +63,7 @@ export const TEMPLATES = {
 //   칸을 바꾸면: npm run templates --prefix frontend 로 파일을 다시 만듭니다
 export const templateUrl = (kind) => `/templates/${kind}.xlsx`;
 
+// 가져오기 양식 엑셀 만들기 (첫 줄 제목, 둘째 줄 예시)
 export function buildTemplateWorkbook(kind) {
   const t = TEMPLATES[kind];
   const sheet = XLSX.utils.aoa_to_sheet([t.columns.map((c) => c[0]), t.columns.map((c) => c[3])]);
@@ -86,13 +87,16 @@ export function readSheetRows(buffer) {
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
 }
 
+// 칸 값 → 앞뒤 공백 없는 글자
 const text = (v) => String(v ?? '').trim();
+// 칸 값 → 금액 숫자
 const money = (v) => Number(text(v).replace(/[^\d-]/g, '')) || 0;
 // 2026-10-22 / 2026.10.22 / 2026/10/22 / 20261022 → 2026-10-22
 export function normDate(v) {
   const m = text(v).match(/^(\d{4})[-./]?\s*(\d{1,2})[-./]?\s*(\d{1,2})/);
   return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
 }
+// '9:00' → '09:00'
 const normTime = (v) => {
   const m = text(v).match(/^(\d{1,2}):(\d{2})/);
   return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';

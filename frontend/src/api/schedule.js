@@ -38,6 +38,7 @@ import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from 
 import { engineerMaterials } from './materials.js';
 import { engineerSettle } from './settlements.js';
 
+// 업체의 일정 설정 (없는 칸은 기본값)
 export const settingsOf = (company) => ({ ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) });
 
 // 일정의 시간대 ('AM' | 'PM' | null=미정)
@@ -50,9 +51,11 @@ export function slotOf(s, settings) {
 // 휴무와 일정 시간대가 겹치는지
 export const offBlocks = (period, slot) => period === 'DAY' || slot === null || slot === period;
 
+// 살아 있는 계약 (휴지통·취소 제외)
 const activeContracts = (db, companyId) =>
   db.contracts.filter((c) => c.companyId === companyId && !c.deletedAt && c.status !== '취소');
 
+// 그 기사에게 개인 배정된 그날 일정들 (팀 배정 제외)
 function engineerSchedules(db, companyId, engineerId, date) {
   const out = [];
   activeContracts(db, companyId).forEach((c) =>
@@ -63,6 +66,7 @@ function engineerSchedules(db, companyId, engineerId, date) {
   return out;
 }
 
+// 팀원 목록 (쉬는 계정 제외)
 export const teamMembers = (db, companyId, teamId) =>
   db.engineers.filter((e) => e.companyId === companyId && e.active !== false && e.teamId === teamId);
 
@@ -124,6 +128,7 @@ export function assertAssignable(db, companyId, schedule, { contractId, stepInde
 // 휴무 등록/취소 공통 로직
 // ------------------------------------------------------------
 
+// 휴무 등록 — 그 시간대에 배정된 일정이 있거나 팀원 전원이 쉬게 되면 막음
 function setOff(db, companyId, engineerId, { date, period, reason }, actor) {
   if (!isDateKey(date)) throw new ApiError('날짜를 선택해 주세요.');
   if (!OFF_LABEL[period]) throw new ApiError('휴무 구분(오전/오후/종일)을 선택해 주세요.');
@@ -186,6 +191,7 @@ function setOff(db, companyId, engineerId, { date, period, reason }, actor) {
   return clone(off);
 }
 
+// 휴무 지우기
 function removeOff(db, companyId, engineerId, date) {
   db.engineerOffs = db.engineerOffs.filter(
     (o) => !(o.companyId === companyId && o.engineerId === Number(engineerId) && o.date === date),
@@ -193,6 +199,7 @@ function removeOff(db, companyId, engineerId, date) {
   saveDb(db);
 }
 
+// 화면용 휴무 모양 (기사 이름·구분 포함)
 function offView(db, o) {
   const e = db.engineers.find((x) => x.id === o.engineerId);
   return { ...clone(o), engineerName: e?.name || '', engineerCategory: e?.category || '' };
@@ -213,11 +220,13 @@ export const engineerOffs = {
       .map((o) => offView(db, o));
   },
 
+  // 기사 휴무 등록 (사무실)
   async set({ engineerId, date, period, reason }) {
     const { db, user } = await authorize('schedule.edit');
     return setOff(db, user.companyId, engineerId, { date, period, reason }, user);
   },
 
+  // 기사 휴무 취소 (사무실)
   async remove({ engineerId, date }) {
     const { db, user } = await authorize('schedule.edit');
     removeOff(db, user.companyId, engineerId, date);
@@ -231,6 +240,7 @@ export const engineerOffs = {
 // ============================================================
 
 export const schedules = {
+  // 일정 목록 (기간·구분·기사·상태로 거르기)
   async list({ from, to, category, engineerId, status } = {}) {
     const { db, user } = await authorize('schedule.view');
     const engineer = engineerId && engineerId !== 'none' ? db.engineers.find((e) => e.id === Number(engineerId)) : null;
@@ -260,11 +270,13 @@ export const schedules = {
 // ============================================================
 
 export const scheduleSettings = {
+  // 일정 설정 읽기
   async get() {
     const { db, user } = await session();
     return settingsOf(companyOf(db, user));
   },
 
+  // 일정 설정 저장 (시간 형식 검사)
   async save(data) {
     const { db, user } = await authorize('settings.manage');
     const time = (v) => /^\d{2}:\d{2}$/.test(v || '');
@@ -293,6 +305,7 @@ export const scheduleSettings = {
 
 // 화면에 쓰는 한 줄 이름: '지제역 필해링턴 (수원)' — 이름 칸이 생기기 전 박람회는 장소 칸에 다 적혀 있음
 const fairLabel = (f) => (f.name ? (f.place ? `${f.name} (${f.place})` : f.name) : f.place || '');
+// 화면용 박람회 모양 (예전 자료는 장소를 이름으로)
 const fairView = (db, f) => ({
   ...clone(f),
   name: f.name || f.place || '',
@@ -301,7 +314,9 @@ const fairView = (db, f) => ({
   staff: (f.staffIds || []).map((id) => db.users.find((u) => u.id === id)).filter(Boolean).map((u) => ({ id: u.id, name: u.name })),
   engineers: (f.engineerIds || []).map((id) => db.engineers.find((e) => e.id === id)).filter(Boolean).map((e) => ({ id: e.id, name: e.name })),
 });
+// 박람회가 기간과 겹치는지
 const fairInRange = (f, from, to) => (!to || f.date <= to) && (!from || (f.endDate || f.date) >= from);
+// 박람회 정렬 (날짜 순)
 const sortFairs = (a, b) => a.date.localeCompare(b.date) || a.id - b.id;
 
 export const fairs = {
@@ -353,6 +368,7 @@ export const fairs = {
     return fairView(db, fair);
   },
 
+  // 박람회 지우기
   async remove(id) {
     const { db, user } = await authorize('fair.manage');
     requireFeature(db, user, 'fair');
@@ -368,6 +384,7 @@ export const fairs = {
 // 기사모바일 (기사 계정 전용)   /api/engineer-app/*
 // ============================================================
 
+// 기사 화면용 일정 한 건 모양
 function mySchedule(db, me, c, s, stepIndex) {
   const a = calcAmounts(c);
   return {
@@ -401,6 +418,7 @@ function mySchedule(db, me, c, s, stepIndex) {
 // 같은 계약자·현장 (계약 상세 묶음과 같은 기준)
 const siteKey = (c) => [c.customerId, c.aptName, c.dong, c.ho].join('|');
 
+// 기사 화면용 계약 모양 (잔금 받기용 금액 요약 포함)
 function engineerContractView(db, me, c) {
   const a = calcAmounts(c);
   return {
@@ -449,6 +467,7 @@ function engineerContractView(db, me, c) {
   };
 }
 
+// 내 일정인지 (팀 배정이면 내 팀)
 function isMine(me, s) {
   return s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId;
 }
@@ -456,6 +475,7 @@ function isMine(me, s) {
 export const engineerApp = {
   ...engineerMaterials, // 자재 요청 (기능 materialRequest)
   ...engineerSettle, // 품목 완료 사진·내 정산 (기능 engineerSettle)
+  // 내 일정 목록 (기간)
   async mySchedules({ from, to } = {}) {
     const { db, user } = await authorizeEngineer();
     const out = [];
@@ -640,6 +660,7 @@ export const engineerApp = {
     return listStepPhotos(db, c, stepIndex);
   },
 
+  // 시공 사진 올리기 (기사)
   async addStepPhotos(contractId, stepIndex, photos = []) {
     const { db, user } = await authorizeEngineer();
     requireFeature(db, user, 'stepPhotos');
@@ -653,6 +674,7 @@ export const engineerApp = {
     return { photoCount: count };
   },
 
+  // 시공 사진 설명 고치기 (기사)
   async updateStepPhoto(contractId, photoId, note = {}) {
     const { db, user } = await authorizeEngineer();
     requireFeature(db, user, 'stepPhotos');
@@ -663,6 +685,7 @@ export const engineerApp = {
     return { ok: true };
   },
 
+  // 시공 사진 지우기 (기사)
   async removeStepPhoto(contractId, photoId) {
     const { db, user } = await authorizeEngineer();
     requireFeature(db, user, 'stepPhotos');
@@ -750,6 +773,7 @@ export const engineerApp = {
       .map((f) => ({ id: f.id, date: f.date, endDate: f.endDate || '', label: fairLabel(f) }));
   },
 
+  // 내 휴무 목록
   async myOffs({ from, to } = {}) {
     const { db, user } = await authorizeEngineer();
     return db.engineerOffs
@@ -757,12 +781,14 @@ export const engineerApp = {
       .map((o) => offView(db, o));
   },
 
+  // 내 휴무 신청 (지난 날짜는 안 됨)
   async setMyOff({ date, period, reason }) {
     const { db, user } = await authorizeEngineer();
     if (date < today()) throw new ApiError('지난 날짜는 휴무를 등록할 수 없습니다.');
     return setOff(db, user.companyId, user.engineerId, { date, period, reason }, user);
   },
 
+  // 내 휴무 취소 (지난 날짜는 안 됨)
   async cancelMyOff(date) {
     const { db, user } = await authorizeEngineer();
     if (date < today()) throw new ApiError('지난 날짜의 휴무는 취소할 수 없습니다.');

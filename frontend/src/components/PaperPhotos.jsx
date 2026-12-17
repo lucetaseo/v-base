@@ -1,3 +1,4 @@
+// 실물(종이) 계약서 사진 칸 — 계약 등록·수정·상세
 import React, { useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import { contracts as contractApi } from '../api/index.js';
@@ -15,10 +16,12 @@ export default function PaperPhotos({ contractId, savedCount = 0, value, onChang
   const v = value || { saved: null, add: [], remove: [] };
   const [view, setView] = useState(null);
   const [loading, setLoading] = useState(false);
+  // 지금 보일 사진 수 = 저장된 것(지울 것 빼고) + 새로 고른 것
   const saved = (v.saved || []).filter((r) => !v.remove.includes(r.id));
   const storedCount = v.saved ? saved.length : Math.max(0, savedCount - v.remove.length);
   const total = storedCount + v.add.length;
 
+  // [저장된 사진 n장]을 누르면 그때 서버에서 불러옴
   const loadSaved = async () => {
     setLoading(true);
     try {
@@ -30,6 +33,7 @@ export default function PaperPhotos({ contractId, savedCount = 0, value, onChang
     }
   };
 
+  // 사진 고르기: 줄여서(압축) 새로 고른 목록에 넣음 — 최대 장수까지만
   const pick = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';

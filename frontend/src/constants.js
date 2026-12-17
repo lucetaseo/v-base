@@ -44,9 +44,11 @@ export function companyCategories(company) {
 }
 // 화면에서 지금 로그인한 업체의 구분 (AuthContext 가 업체 정보를 받을 때마다 맞춤)
 let currentCompany = null;
+// 로그인한 업체 기억 (화면 곳곳에서 기능 스위치·구분 확인용)
 export function setCurrentCompany(company) {
   currentCompany = company || null;
 }
+// 로그인한 업체의 시공 구분
 export const currentCategories = () => companyCategories(currentCompany);
 // ---------------- 업체별 기능 스위치 ----------------
 // 운영자(super)가 업체/계정관리 > [수정/연장] 에서 업체마다 켜고 끕니다.
@@ -128,6 +130,7 @@ export const FEATURES = [
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];
+// 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)
 export function hasFeature(company, key) {
   const f = FEATURES.find((x) => x.key === key);
   if (f?.parent && !hasFeature(company, f.parent)) return false; // 세부 기능: 큰 기능이 꺼져 있으면 함께 꺼짐
@@ -136,7 +139,9 @@ export function hasFeature(company, key) {
 }
 // 일정 달력 팀 색 (기능 scheduleBoard): 팀에 색을 안 정했으면 번호 순으로 자동
 export const TEAM_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#4f46e5', '#059669', '#dc2626', '#65a30d', '#0d9488', '#7c3aed', '#c2410c'];
+// 팀 색 (정한 색, 없으면 번호 순 색)
 export const teamColor = (team) => (team ? team.color || TEAM_COLORS[(Number(team.id) || 0) % TEAM_COLORS.length] : '#6b7280');
+// 로그인한 업체에 기능이 켜져 있는지
 export const currentHasFeature = (key) => hasFeature(currentCompany, key);
 // 운영자 입력 → { key: true/false } (모르는 이름은 버림)
 export function parseFeatures(value) {

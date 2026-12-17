@@ -19,6 +19,7 @@ const NO_AUDIT = new Set([
   'companyFiles.confirm', // 올리기 완료 표시 (올리기는 add 로 기록됨)
 ]);
 const NO_AUDIT_SERVICES = new Set(['products']);
+// 수정로그에 남기지 않는 요청인지
 export const skipAudit = (name) => NO_AUDIT.has(name) || NO_AUDIT_SERVICES.has(String(name || '').split('.')[0]);
 
 // 요청 이름 → 작업 이름 (없으면 '저장')
@@ -206,12 +207,14 @@ const HIDE_VALUE = new Set([
   'engineerNote',
 ]);
 
+// 값을 로그에 보일 짧은 글자로
 const short = (v) => {
   if (v === undefined || v === null || v === '') return '(없음)';
   if (typeof v === 'boolean') return v ? '예' : '아니오';
   const s = String(v);
   return s.length > 30 ? `${s.slice(0, 30)}…` : s;
 };
+// 글자·숫자처럼 단순한 값인지
 const isPlain = (v) => v === null || v === undefined || ['string', 'number', 'boolean'].includes(typeof v);
 
 // 바뀐 항목들: [{ field, label, from?, to? }]
@@ -275,6 +278,7 @@ const NO_UNDO_SERVICES = new Set(['auth', 'esign', 'customerApp', 'notifications
 const NO_UNDO_TABLES = new Set(['notifications']); // 보낸 알림톡 기록은 그대로 둠
 const UNDO_MAX_ROWS = 200;
 const UNDO_MAX_BYTES = 500000; // 이보다 크면(대량 가져오기 등) 보관하지 않음 → 되돌리기 없음
+// 되돌리기를 할 수 있는 요청인지
 export const canUndoCall = (name) => !NO_UNDO.has(name) && !NO_UNDO_SERVICES.has(String(name || '').split('.')[0]);
 
 // changes(persistChanges 결과) → [{ table, id, before, after }] 또는 null(되돌릴 수 없음)

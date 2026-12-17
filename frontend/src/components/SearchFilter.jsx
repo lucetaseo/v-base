@@ -1,3 +1,4 @@
+// 계약 목록 위 검색 칸 (기간·구분·상태·이름 등)
 import React, { useState } from 'react';
 import {
   WORK_TYPES,
@@ -13,6 +14,7 @@ import { presetRange } from '../utils/date.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import AptSearchInput from './AptSearchInput.jsx';
 
+// 아무 조건도 없는 검색 (처음 상태 · [초기화])
 export const EMPTY_FILTER = {
   dateType: 'contractDate',
   startDate: '',
@@ -33,6 +35,7 @@ export const EMPTY_FILTER = {
   sort: 'contractDate_desc',
 };
 
+// 기간 바로 고르기 버튼
 const PRESETS = [
   { key: 'today', label: '오늘' },
   { key: 'week', label: '이번주' },
@@ -47,14 +50,17 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
   const brands = company?.brands?.length ? company.brands : BRANDS; // 업체에 등록된 브랜드
   const [draft, setDraft] = useState(filter);
 
+  // 입력 칸 값 바꾸기 (아직 검색은 안 함)
   const set = (name, value) => setDraft((prev) => ({ ...prev, [name]: value }));
 
+  // 드롭다운은 고르면 바로 검색
   const applySelect = (name, value) => {
     const next = { ...draft, [name]: value };
     setDraft(next);
     onSearch(next);
   };
 
+  // [검색]: 시작일이 종료일보다 늦으면 막고 검색
   const handleSubmit = (e) => {
     e.preventDefault();
     if (draft.startDate && draft.endDate && draft.startDate > draft.endDate) {
@@ -64,6 +70,7 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
     onSearch(draft);
   };
 
+  // [오늘]·[이번주] 등 → 그 기간으로 바로 검색
   const handlePreset = (key) => {
     const [startDate, endDate] = presetRange(key);
     const next = { ...draft, startDate, endDate };
@@ -71,11 +78,13 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
     onSearch(next);
   };
 
+  // [초기화]: 조건 모두 지우고 다시 검색
   const handleReset = () => {
     setDraft(EMPTY_FILTER);
     onSearch(EMPTY_FILTER);
   };
 
+  // 글자 입력 칸 만들기
   const input = (name, placeholder, className = 'input-search') => (
     <input
       type="text"
@@ -86,6 +95,7 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
     />
   );
 
+  // 드롭다운 만들기
   const select = (name, placeholder, options) => (
     <select value={draft[name]} onChange={(e) => applySelect(name, e.target.value)} className="input-select">
       {placeholder && <option value="">{placeholder}</option>}

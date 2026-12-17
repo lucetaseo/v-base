@@ -5,6 +5,7 @@ import { clone, nowIso, ownsContract } from './core.js';
 import { taxStateOf } from './taxRequests.js';
 import { numberOf } from './numbering.js';
 
+// 회차의 담당 (기사 또는 팀) 이름
 export function assigneeOf(db, s) {
   const engineer = s.engineerId ? db.engineers.find((e) => e.id === s.engineerId) : null;
   const team = s.teamId ? db.teams.find((t) => t.id === s.teamId) : null;
@@ -50,9 +51,12 @@ export function hideAmounts(view) {
 //   목록 화면(표·합계·엑셀·알림톡·진행상황·통계)에서 새 항목을 쓰게 되면 여기에도 남겨야 합니다.
 export const LIST_DROP = ['history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'customerNote', 'legacyNo', 'customerId', 'updatedAt', 'taxInvoice', 'cashReceipt', 'discountReason', 'drawings', 'contractFiles', 'customerDocs', 'taxRequest', 'customerTokenAt', 'lineDone', 'settles'];
 const SCHEDULE_KEEP = ['date', 'time', 'ampm', 'assignType', 'engineerId', 'teamId', 'assigneeName', 'engineerName', 'engineerPhone', 'teamName', 'mobileStatus'];
+// 값이 있는지
 const filled = (v) => v !== '' && v !== null && v !== undefined;
+// 값이 있는 칸만 고르기
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => filled(o[k])).map((k) => [k, o[k]]));
 
+// 목록용 가벼운 계약 모양 (큰 칸은 빼고)
 export function contractListView(c, user, db) {
   const light = { ...c };
   LIST_DROP.forEach((k) => delete light[k]);

@@ -11,6 +11,7 @@
 
 const cache = new WeakMap(); // db 객체별 계산 결과
 
+// 업체의 계약번호 표 만들기 (계약일 순으로 1번부터)
 function build(db, companyId) {
   const list = db.contracts
     .filter((c) => c.companyId === companyId && !c.deletedAt)
@@ -23,6 +24,7 @@ function build(db, companyId) {
   return new Map(list.map((c, i) => [c.id, i + 1]));
 }
 
+// 업체의 계약번호 표 (한 번 만들면 기억)
 export function contractNumbers(db, companyId) {
   let perDb = cache.get(db);
   if (!perDb) cache.set(db, (perDb = new Map()));
@@ -30,6 +32,7 @@ export function contractNumbers(db, companyId) {
   return perDb.get(companyId);
 }
 
+// 계약 하나의 번호 (휴지통이면 없음)
 export const numberOf = (db, c) => (c.deletedAt ? null : contractNumbers(db, c.companyId).get(c.id) ?? null);
 
 // 계약 추가/삭제/계약일 변경 후 호출

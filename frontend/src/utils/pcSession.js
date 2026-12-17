@@ -8,6 +8,7 @@ import { APP_HEADER, APPS, CO_HEADER, DEVICE_HEADER, isPcDevice, tabCompany } fr
 
 const KEY = 'vb.pcAlive';
 const STALE = 3 * 60 * 1000;
+// 서버 모드의 PC 에서만
 const enabled = () => API_MODE === 'server' && isPcDevice();
 
 // 이 화면을 연 순간의 기록 (아래 startPcHeartbeat 가 시각을 새로 쓰기 전에 읽어 둠)
@@ -19,6 +20,7 @@ try {
 }
 let checked = false;
 
+// 지금 시각을 남김 (창이 열려 있다는 표시)
 function beat() {
   try {
     localStorage.setItem(KEY, String(Date.now()));
@@ -44,6 +46,7 @@ export async function endStalePcLogin() {
   }
 }
 
+// 30초마다 표시 남기기 시작
 export function startPcHeartbeat() {
   if (!enabled()) return;
   beat();

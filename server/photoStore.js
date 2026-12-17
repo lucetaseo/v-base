@@ -17,15 +17,18 @@
 export const STORE_PREFIX = 'vbstore:';
 const SIGN_SECONDS = 4 * 3600; // 화면을 오래 열어 둬도 사진이 열리게 4시간
 
+// Supabase 주소·키·버킷 이름 (Vercel 환경변수)
 const base = () => String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const key = () => String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 const bucket = () => String(process.env.PHOTO_BUCKET || 'photos').trim();
+// 사진 저장소가 설정됐는지
 export const photoStoreConfigured = () => !!(base() && key());
 
 // 새 방식 비밀 키(sb_secret_...)는 apikey 머리글로만, 예전 service_role 키(JWT)는 Authorization 에도
 const headers = (extra = {}) => (key().startsWith('sb_') ? { apikey: key(), ...extra } : { Authorization: `Bearer ${key()}`, apikey: key(), ...extra });
 
 let bucketReady = null; // 인스턴스마다 한 번만 확인
+// 버킷이 없으면 만들기 (한 번만)
 async function ensureBucket() {
   if (!bucketReady) {
     bucketReady = fetch(`${base()}/storage/v1/bucket`, {
@@ -119,6 +122,7 @@ export async function signDownloads(items) {
   return out;
 }
 
+// 저장소에서 파일 지우기
 export async function removeObjects(paths) {
   const r = await fetch(`${base()}/storage/v1/object/${bucket()}`, {
     method: 'DELETE',

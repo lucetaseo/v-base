@@ -1,10 +1,14 @@
+// 계약 상세의 고객 링크 칸 + 고객 요청(현금영수증·세금계산서) 칸
 import React, { useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import PhotoViewer from './PhotoViewer.jsx';
 
+// 사업자번호(10자리)·전화번호를 읽기 쉽게 하이픈(-) 넣기
 const numText = (n) => (String(n).length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 5)}-${n.slice(5)}` : String(n).replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3'));
+// 날짜만 (예: 2026. 12. 13.)
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR') : '');
 
+// 글자를 클립보드에 복사 (안 되는 브라우저는 복사할 글자 창을 띄움)
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -21,6 +25,7 @@ export function CustomerLinkBox({ contractId, canRenew, onError }) {
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  // 고객 링크 받기 → 복사 (renew: 새 링크로 바꾸기 — 예전 링크는 막힘)
   const get = async (renew) => {
     if (renew && !window.confirm('새 링크를 만들면 지금까지 보낸 링크는 열리지 않습니다. 새로 만들까요?')) return;
     setBusy(true);
@@ -65,6 +70,7 @@ export function TaxRequestLine({ contract, canEdit, onChanged, onError }) {
   const r = contract.taxRequest;
   const done = contract[r.kind === '세금계산서' ? 'taxInvoice' : 'cashReceipt'] === '발행완료';
   const [photo, setPhoto] = useState(null);
+  // 발급 완료 ↔ 다시 미발급 (고객 화면에도 반영)
   const toggle = async () => {
     if (!done && !window.confirm(`국세청에서 ${r.kind}를 발급하셨나요? [확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
     try {
@@ -74,6 +80,7 @@ export function TaxRequestLine({ contract, canEdit, onChanged, onError }) {
       onError(e);
     }
   };
+  // 고객이 올린 사업자등록증 사진을 그때 불러와 크게 보기
   const showPhoto = async () => {
     try {
       const list = await contractApi.taxPhoto(contract.id);

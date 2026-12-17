@@ -23,6 +23,7 @@ export const SHAPE_KINDS = ['rect', 'ellipse', 'line', 'arrow', 'text'];
 export const SHAPE_COLORS = ['#ef4444', '#2563eb', '#16a34a', '#111827', '#f59e0b', '#9333ea'];
 export const ICON_TYPES = ['downlight', 'recessed', 'ceilingfan', 'pendant', 'indirect', 'track', 'wall', 'spot', 'sensor', 'switch', 'outlet', 'etc'];
 
+// 도면 그림 찾기 (사진 표에 kind 도면으로 저장)
 const imageOf = (db, c, imageId) => (db.paymentReceipts || []).find((r) => r.id === imageId && r.contractId === c.id && r.kind === DRAWING_KIND);
 
 // 도면 목록 (그림 포함)
@@ -30,7 +31,9 @@ export function listDrawings(db, c) {
   return (c.drawings || []).map((d) => ({ ...d, image: imageOf(db, c, d.imageId)?.image || '' }));
 }
 
+// 숫자를 범위 안으로 (소수 둘째 자리)
 const num = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round((Number(v) || 0) * 100) / 100));
+// 아이콘 목록 검사·정리 (종류·좌표·품목 줄·메모·잠금)
 function cleanIcons(icons, lineCount) {
   return (Array.isArray(icons) ? icons : []).slice(0, ICONS_MAX).map((ic, i) => ({
     id: String(ic?.id || `i${i + 1}`).slice(0, 20),
@@ -47,6 +50,7 @@ function cleanIcons(icons, lineCount) {
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
 const sig = (v) => JSON.stringify(canon(v));
 
+// 도형·선·글자 목록 검사·정리
 function cleanShapes(shapes) {
   return (Array.isArray(shapes) ? shapes : [])
     .filter((s) => SHAPE_KINDS.includes(s?.kind))
@@ -125,6 +129,7 @@ export function customerDrawingList(db, c) {
   return hasFeature(company, 'drawingConfirm') ? all.filter((d) => d.confirmedAt) : all;
 }
 
+// 도면 지우기 (그림도 함께)
 export function removeDrawing(db, c, drawingId) {
   const d = (c.drawings || []).find((x) => x.id === Number(drawingId));
   if (!d) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -152,6 +157,7 @@ export function lineLooks(db, c) {
   });
 }
 
+// 아파트 이름 비교용 (띄어쓰기·대소문자 무시)
 const aptKey = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
 
 // 불러올 수 있는 도면: 같은 아파트(이름) 다른 계약의 도면 — 같은 타입·★스펙·최근 순 / q: 다른 아파트 이름으로 찾기
@@ -233,12 +239,18 @@ export function copyDrawings(db, user, c, from, { drawingIds, icons = true } = {
 export const APT_PLAN_KIND = 'aptPlan';
 export const APT_TYPES_MAX = 30; // 아파트 하나에 타입 최대
 export const APT_PLANS_MAX = 10; // 타입 하나에 기본 도면 최대
+// 아파트 기본 도면 그림은 계약번호 자리에 −아파트번호로 저장
 export const aptPlanCid = (aptId) => -Math.abs(Number(aptId) || 0);
+// 타입 이름 비교용 ('84A타입' = '84a')
 export const typeKey = (s) => aptKey(s).replace(/타입$/, '');
 
+// 기본 도면 그림 찾기
 const planImageOf = (db, apt, imageId) => (db.paymentReceipts || []).find((r) => r.id === imageId && r.contractId === aptPlanCid(apt.id) && r.kind === APT_PLAN_KIND);
+// 다음 번호 (목록 안에서)
 const nextLocalId = (arr) => (arr.length ? Math.max(...arr.map((x) => Number(x.id) || 0)) : 0) + 1;
+// 기본 도면 요약 (그림 없이 이름·크기·아이콘 수)
 const planMeta = (p) => ({ id: p.id, name: p.name, w: p.w || null, h: p.h || null, icons: (p.icons || []).length, shapes: (p.shapes || []).length, updatedAt: p.updatedAt || '', byName: p.byName || '' });
+// 아파트 타입들 요약 (화면용)
 export const typesMeta = (apt) => (apt.types || []).map((t) => ({ id: t.id, name: t.name, area: t.area || '', plans: (t.plans || []).map(planMeta) }));
 
 // 계약의 현장 이름 → 아파트관리의 아파트 (띄어쓰기·대소문자 무시)
@@ -274,12 +286,14 @@ export function saveAptTypes(db, apt, input = []) {
   return typesMeta(apt);
 }
 
+// 타입 찾기 (없으면 오류)
 const findType = (apt, typeId) => {
   const t = (apt.types || []).find((x) => x.id === Number(typeId));
   if (!t) throw new ApiError('타입을 찾을 수 없습니다. 화면을 새로 고쳐 주세요.', 'NOT_FOUND');
   return t;
 };
 
+// 타입에 기본 도면 하나 넣기 (최대 장수 검사, 그림 저장)
 function pushPlan(db, user, apt, t, { name, image, w, h, icons = [], shapes = [] }) {
   t.plans = t.plans || [];
   if (t.plans.length >= APT_PLANS_MAX) throw new ApiError(`기본 도면은 타입 하나에 ${APT_PLANS_MAX}장까지입니다.`);
@@ -320,6 +334,7 @@ export function addAptPlan(db, user, apt, typeId, { name, image, w, h } = {}) {
   return planMeta(pushPlan(db, user, apt, t, { name, image, w, h }));
 }
 
+// 기본 도면 이름 바꾸기
 export function renameAptPlan(apt, typeId, planId, name) {
   const p = (findType(apt, typeId).plans || []).find((x) => x.id === Number(planId));
   if (!p) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
@@ -328,6 +343,7 @@ export function renameAptPlan(apt, typeId, planId, name) {
   return planMeta(p);
 }
 
+// 기본 도면 지우기 (그림도 함께)
 export function removeAptPlan(db, apt, typeId, planId) {
   const t = findType(apt, typeId);
   const p = (t.plans || []).find((x) => x.id === Number(planId));

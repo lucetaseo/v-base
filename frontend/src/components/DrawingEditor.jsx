@@ -31,6 +31,7 @@ export const ICONS = {
   outlet: { label: '콘센트', short: '콘', color: '#475569' },
   etc: { label: '기타', short: '?', color: '#94a3b8' },
 };
+// 아이콘 종류 이름 목록
 const TYPES = Object.keys(ICONS);
 
 // 도형·선·글자 (api/drawings.js SHAPE_KINDS·SHAPE_COLORS 와 같게)
@@ -51,8 +52,10 @@ const nextSpaceNames = (used, n) => {
   for (let k = 1; out.length < n; k++) if (!taken.has(`공간 ${k}`)) out.push(`공간 ${k}`);
   return out;
 };
+// 지금 도구가 도형(선·네모·글자 등)인지
 const isShapeTool = (t) => typeof t === 'string' && t.startsWith('shape:');
 
+// 아이콘 하나 그리기 (도면 위·목록 버튼 공통)
 export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave }) {
   const ic = ICONS[type] || ICONS.etc;
   return (
@@ -71,6 +74,7 @@ export function DrawingIcon({ type, selected, title, onPointerDown, onClick, sty
   );
 }
 
+// 계약 품목 줄 이름 (수량이 2개 이상이면 함께)
 const lineLabel = (lines, i) => (i === null || i === undefined || !lines[i] ? '' : `${lines[i].name}${lines[i].qty > 1 ? ` (계약 ${lines[i].qty}개)` : ''}`);
 // 품목 이름으로 아이콘 종류 짐작 (상품관리에서 '도면 아이콘'을 정하지 않은 품목)
 const GUESS = [
@@ -87,10 +91,13 @@ const GUESS = [
   [/콘센트/, 'outlet'],
 ];
 export const guessIcon = (name) => GUESS.find(([re]) => re.test(String(name || '')))?.[1] || 'etc';
+// 품목에 정한 색 (상품관리 세트 색)
 const lineColor = (lines, i) => (i === null || i === undefined ? '' : lines[i]?.drawingColor || '');
 const colorStyle = (c) => (c ? { background: c } : {});
+// 아이콘·도형 고유번호 만들기
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
+// 도면 편집 본체 (밖에서 ref 로 addFile·저장 등을 부름)
 export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false }, ref) {
   const [list, setList] = useState(null);
   // 도면 도우미: 계약 품목의 아이콘 모양·색 (상품관리) — 화면이 이미 넣어 보냈으면 그대로, 아니면 상품 목록에서
@@ -150,6 +157,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const [tip, setTip] = useState(null); // 아이콘 말풍선 (아이콘 id)
   const [auto, setAuto] = useState(''); // 자동 저장 상태 글자
   const [toast, setToast] = useState(null); // 지운 뒤 되돌리기 { text, icons, shapes }
+  // 잠근 아이콘·도형인지 (잠그면 옮기기·지우기 안 됨)
   const isLocked = (it) => uxSafe && !!it?.lock;
   const [grid, setGrid] = useState(false); // 격자 보기·맞춤
   const [arr, setArr] = useState({ cols: 1, rows: 1 }); // 한 번에 놓기 가로×세로
@@ -161,11 +169,13 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
 
   const active = list?.find((d) => d.id === activeId) || null;
   useEffect(() => {
+    // 도면을 바꾸면 되돌리기 기록·여러 개 고르기를 비움
     hist.current = { past: [], future: [], at: 0, key: '' };
     setMulti([]);
     setHistTick((t) => t + 1);
   }, [activeId]);
 
+  // 도면 목록 불러오기 (keep: 보던 도면 그대로)
   const load = async (keep) => {
     try {
       const l = await api.list();
@@ -181,6 +191,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       onError?.(e);
     }
   };
+  // 아파트 타입 기본 도면 목록 불러오기
   const loadTypes = async () => {
     if (!api.typePlans || deferred) return;
     try {
@@ -190,6 +201,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
   useEffect(() => {
+    // 처음 열 때 불러오기
     load();
     loadTypes();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -204,6 +216,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   // addFile(file): 밖의 [도면 추가] 버튼(계약 상세 탭 줄)에서 고른 파일 — 도면 목록을 다 불러온 뒤 추가
   const [pendingFile, setPendingFile] = useState(null);
   useImperativeHandle(ref, () => ({ flush, isDirty: () => dirty, addFile: (f) => setPendingFile(f) }));
+  // 고친 게 있으면 다른 도면으로 가기 전에 저장할지 물어봄
   const confirmLeave = async () => {
     if (!dirty) return true;
     if (deferred) {
@@ -212,6 +225,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
     return window.confirm('저장하지 않은 변경(아이콘·도형)이 있습니다. 버리고 넘어갈까요?');
   };
+  // 도면 고르기 (그 도면의 아이콘·도형 불러오기)
   const pick = async (d) => {
     if (d.id === activeId || !(await confirmLeave())) return;
     if (deferred) {
@@ -252,6 +266,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // 고른 페이지마다 새 도면 만들기
   const addPages = async (pages, askName) => {
     let name = '';
     if (askName) {
@@ -274,6 +289,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // 지금 도면의 그림만 바꾸기 (아이콘은 그대로)
   const replaceWith = async (page) => {
     setBusy('그림 바꾸는 중...');
     try {
@@ -286,11 +302,13 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // [도면 추가] 파일 고르기
   const addDrawing = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     return addFromFile(file);
   };
+  // 파일 → 페이지 → (여러 장이면 고르기) → 도면 추가
   const addFromFile = async (file) => {
     if (!file || !(await confirmLeave())) return;
     const pages = await openPlanFile(file);
@@ -300,12 +318,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   };
 
   useEffect(() => {
+    // 밖에서 넘겨받은 파일은 목록을 다 불러온 뒤 추가
     if (!pendingFile || list === null) return;
     const f = pendingFile;
     setPendingFile(null);
     addFromFile(f);
   }, [pendingFile, list]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // [그림 바꾸기] 파일 고르기
   const replaceImage = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -316,6 +336,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setChooser({ mode: 'replace', pages, picked: pages.map((_, i) => i === 0) });
   };
 
+  // 페이지 고르기 창 [확인]
   const chooseDone = async () => {
     const { mode, pages, picked } = chooser;
     const sel = pages.filter((_, i) => picked[i]);
@@ -338,6 +359,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // 도면 이름 바꾸기
   const rename = async () => {
     const name = window.prompt('도면 이름', active.name);
     if (name === null || !name.trim()) return;
@@ -349,6 +371,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // 지금 도면 삭제
   const removeActive = async () => {
     if (!window.confirm(`[${active.name}] 도면과 아이콘을 모두 지울까요?`)) return;
     try {
@@ -359,6 +382,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // 아이콘·도형 저장
   const save = async () => {
     const warn = confirmable && active.confirmedAt ? '\n\n확정된 도면입니다. 내용을 고치면 확정이 풀려 다시 확정할 때까지 고객에게 보이지 않습니다.' : '';
     if (!window.confirm(`[${active.name}] 도면을 저장하시겠습니까?${warn}`)) return;
@@ -396,6 +420,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     h.key = key;
     setHistTick((t) => t + 1);
   };
+  // 되돌리기
   const undo = () => {
     const h = hist.current;
     if (!h.past.length) return;
@@ -409,6 +434,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     h.key = '';
     setHistTick((t) => t + 1);
   };
+  // 다시 하기
   const redo = () => {
     const h = hist.current;
     if (!h.future.length) return;
@@ -423,12 +449,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setHistTick((t) => t + 1);
   };
 
+  // 아이콘 바꾸기 (되돌리기 기록 남김)
   const change = (next, key) => {
     remember(key);
     setIcons(next);
     setDirty(true);
   };
 
+  // 도형 바꾸기 (되돌리기 기록 남김)
   const changeShapes = (next, key) => {
     remember(key);
     setShapes(next);
@@ -454,9 +482,13 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     });
     return { p: { x, y }, g: gx !== null || gy !== null ? { x: gx, y: gy } : null };
   };
+  // 좌표는 도면 크기의 % (0~100)
   const clamp100 = (v) => Math.min(100, Math.max(0, Math.round(v * 100) / 100));
+  // 아이콘·도형의 가운데
   const centerOf = (it) => (it.kind ? { x: (it.x + it.x2) / 2, y: (it.y + it.y2) / 2 } : { x: it.x, y: it.y });
+  // 아이콘·도형 옮기기
   const moveBy = (it, dx, dy) => (it.kind ? { ...it, x: clamp100(it.x + dx), y: clamp100(it.y + dy), x2: clamp100(it.x2 + dx), y2: clamp100(it.y2 + dy) } : { ...it, x: clamp100(it.x + dx), y: clamp100(it.y + dy) });
+  // 지금 고른 것들 (여러 개 또는 하나)
   const picked = () => (multi.length ? multi : sel ? [sel] : []);
   // 고른 것들을 각각 옮김 (fn: 항목 → {dx, dy})
   const shiftItems = (ids, fn, key) => {
@@ -491,6 +523,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (!set.size) return;
     clip.current = { icons: icons.filter((ic) => set.has(ic.id)), shapes: shapes.filter((sh) => set.has(sh.id)) };
   };
+  // 붙여넣기 (조금 옆으로 비켜서)
   const paste = () => {
     const c = clip.current;
     if (!c || (!c.icons.length && !c.shapes.length)) return;
@@ -505,6 +538,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setMulti(ids.length > 1 ? ids : []);
     setSel(ids.length === 1 ? ids[0] : null);
   };
+  // 여러 개 지우기 (잠근 것은 빼고)
   const removeMany = (ids) => {
     const locked = [...icons, ...shapes].filter((it) => ids.includes(it.id) && isLocked(it)).length;
     const set = new Set(ids.filter((id) => !isLocked(icons.find((x) => x.id === id) || shapes.find((x) => x.id === id))));
@@ -519,12 +553,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   };
   // 지운 뒤 되돌리기 알림 (기능 drawingUxSafe)
   const toastTimer = useRef(null);
+  // 지운 직후 '되돌리기' 알림 띄우기
   const keepForToast = (text) => {
     if (!uxSafe) return;
     clearTimeout(toastTimer.current);
     setToast({ text, icons, shapes });
     toastTimer.current = setTimeout(() => setToast(null), 7000);
   };
+  // 알림의 [되돌리기]
   const undoToast = () => {
     if (!toast) return;
     remember();
@@ -535,6 +571,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   };
   // 최근 놓은 것 (기능 drawingUxPlace)
   const addRecent = (type, line) => setRecent((r) => [{ type, line }, ...r.filter((x) => !(x.type === type && x.line === line))].slice(0, 8));
+  // 놓을 아이콘 고르기 (최근 목록에 남김)
   const pickItem = (type, line) => {
     setTool(type);
     setToolLine(line === null || line === undefined ? '' : String(line));
@@ -546,6 +583,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     e.dataTransfer.dropEffect = 'copy';
     setGhost(toGrid(posOf(e)));
   };
+  // 목록에서 끌어 온 아이콘을 놓은 자리에
   const onDrop = (e) => {
     const raw = canEdit && uxPlace ? e.dataTransfer.getData(DRAG_MIME) : '';
     setGhost(null);
@@ -567,6 +605,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   };
   // 길게 누르기 → 여러 개 고르기에 넣기·빼기 (기능 drawingUxMobile, 손가락)
   const press = useRef(null);
+  // 길게 누르기 시작
   const startPress = (e, id) => {
     clearTimeout(press.current);
     if (!uxMobile || e.pointerType !== 'touch') return;
@@ -579,6 +618,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       toggleMulti(id);
     }, 550);
   };
+  // 여러 개 고르기에 넣기·빼기
   const toggleMulti = (id) => {
     const base = multi.length ? multi : sel ? [sel] : [];
     const next = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
@@ -586,6 +626,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setSel(next.length === 1 ? next[0] : null);
   };
 
+  // 도면을 누르면: 고른 도구에 따라 아이콘 놓기 / 고르기 풀기
   const onBoardClick = (e) => {
     if (!canEdit || !tool || drag.current?.moved || drag.current?.box) return;
     if (e.target.closest('.dwg-icon') || e.target.closest('.dwg-shape')) return;
@@ -632,12 +673,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     drag.current = { draw: sh.id, moved: false };
   };
 
+  // 한 번에 놓기 상자 그리기 시작
   const startGroup = (e) => {
     const set = new Set(multi);
     e.currentTarget.setPointerCapture?.(e.pointerId);
     remember();
     drag.current = { group: true, start: posOf(e), orig: { icons: icons.filter((x) => set.has(x.id) && !isLocked(x)), shapes: shapes.filter((x) => set.has(x.id) && !isLocked(x)) }, moved: false, remembered: true };
   };
+  // 아이콘 누르기 → 고르기·옮기기 시작
   const onIconDown = (e, ic) => {
     e.stopPropagation();
     if (canEdit && proMulti && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggleMulti(ic.id);
@@ -665,6 +708,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     remember();
     drag.current = { shape: sh.id, handle, start: posOf(e), orig: sh, moved: false, remembered: true };
   };
+  // 끌기 중: 옮기기·끝점 옮기기·상자 늘리기·그리기
   const onMove = (e) => {
     const d = drag.current;
     if (!d) {
@@ -740,6 +784,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setMulti(add.map((x) => x.id));
     setSel(null);
   };
+  // 끌기 끝: 결과 반영
   const onUp = () => {
     clearTimeout(press.current);
     const d = drag.current;
@@ -764,11 +809,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
 
   const selected = icons.find((ic) => ic.id === sel) || null;
   const selShape = shapes.find((sh) => sh.id === sel) || null;
+  // 고른 아이콘 고치기
   const setSelected = (patch) => change(icons.map((ic) => (ic.id === sel ? { ...ic, ...patch } : ic)), `ic:${sel}:${Object.keys(patch).join()}`);
+  // 고른 도형 고치기
   const setSelShape = (patch) => {
     changeShapes(shapes.map((sh) => (sh.id === sel ? { ...sh, ...patch } : sh)), `sh:${sel}:${Object.keys(patch).join()}`);
     if (patch.color || patch.size) setPen((p) => ({ ...p, ...(patch.color ? { color: patch.color } : {}), ...(patch.size ? { size: patch.size } : {}) }));
   };
+  // 고른 것 지우기
   const removeSelected = () => {
     if (!sel) return;
     if (isLocked(selected || selShape)) return window.alert('🔒 잠근 것은 지울 수 없습니다. 아래에서 잠금을 풀어 주세요.');
@@ -778,6 +826,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     setSel(null);
   };
   useEffect(() => {
+    // 키보드 단축키 (Delete·Ctrl+Z·Ctrl+C/V·화살표 등)
     const key = (e) => {
       if (!canEdit || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || !board.current) return;
       const mod = e.ctrlKey || e.metaKey;
@@ -902,6 +951,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }, 2500);
     return () => clearTimeout(t);
   }, [icons, shapes, dirty, uxSafe, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 도면을 바꾸면 자동 저장 표시 지우기
   useEffect(() => setAuto(''), [activeId]);
   // 나가기 전 확인 (창 닫기·새로 고침)
   useEffect(() => {
@@ -922,6 +972,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       document.body.style.overflow = prev;
     };
   }, [full]);
+  // 도구·도면을 바꾸면 놓을 자리 미리보기 지우기
   useEffect(() => setGhost(null), [tool, activeId]);
   // 휴대폰 아래 버튼 줄은 도면이 화면에 보일 때만
   const rootRef = useRef(null);
@@ -972,6 +1023,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
   };
 
+  // ★스펙 도면 표시 켜기·끄기 (같은 아파트 다른 계약이 불러올 때 위에)
   const toggleSpec = async () => {
     try {
       await api.save({ drawingId: active.id, spec: !active.spec, ...(dirty ? { icons, shapes } : {}) });
@@ -1024,11 +1076,13 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       })}
     </div>
   );
+  // [고르기] 도구 버튼
   const selectBtn = (
     <button type="button" className={`dwg-tool ${tool === null ? 'active' : ''}`} onClick={() => setTool(null)} title="아이콘을 누르면 선택, 끌면 옮김">
       ✋ {uxLayout ? '' : '선택·옮기기'}
     </button>
   );
+  // 예전 아이콘 버튼 줄
   const iconPalette = (
     <div className="dwg-palette">
       {!uxLayout && selectBtn}
@@ -1082,6 +1136,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {uxLayout ? '' : v.label}
     </button>
   ));
+  // 도형·선·글자 도구
   const penTools = (
     <>
       <span className="dwg-colors">
@@ -1177,6 +1232,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {arr.cols * arr.rows > 1 && <span className="sub-text">도면에서 끌면 그 상자 안에 {arr.cols * arr.rows}개가 같은 간격으로 (그냥 누르면 6% 간격)</span>}
     </span>
   );
+  // 지금 도구 사용 안내 한 줄
   const hint = (
     <div className="sub-text dwg-hint">
       {tool === 'shape:text'
@@ -1278,6 +1334,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {unlinked > 0 && <span className="part">제품 연결 안 됨 {unlinked}</span>}
     </div>
   );
+  // 잠금 체크칸
   const lockBox = (it, patch) =>
     uxSafe && (
       <label className="sub-text dwg-lock">
@@ -1506,6 +1563,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     </div>
   );
 
+  // 도면 목록 탭
   const tabsEl = (
     <div className="dwg-tabs">
       {list.map((d) => (
@@ -1720,6 +1778,7 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
   const [withIcons, setWithIcons] = useState(true);
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
+  // 아파트 이름으로 도면 찾기
   const find = async (text) => {
     if (!api.sources) return;
     try {
@@ -1732,7 +1791,9 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
   };
   // 아파트 타입 기본 도면: 같은 타입이 있으면 처음부터 골라 둠
   const types = (typeInfo?.types || []).filter((t) => t.plans.length);
+  // 아파트 타입을 목록 한 줄 모양으로
   const typeRow = (t) => ({ typeId: t.id, name: t.name, area: t.area, drawings: t.plans.map((p) => ({ id: p.id, name: p.name, icons: p.icons, spec: false })) });
+  // 아파트 타입 고르기 (미리보기)
   const chooseType = async (t) => {
     const r = typeRow(t);
     setFrom(r);
@@ -1745,10 +1806,12 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
     }
   };
   useEffect(() => {
+    // 처음 열 때 목록 + 같은 타입 미리 고르기
     find('');
     const first = types.find((t) => t.id === typeInfo?.matchTypeId) || (typeFirst ? types[0] : null);
     if (first) chooseType(first);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 다른 계약 고르기 (도면 미리보기)
   const choose = async (r) => {
     setFrom(r);
     setPicked(new Set(r.drawings.map((d) => d.id)));
@@ -1761,6 +1824,7 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
       }
     }
   };
+  // 고른 도면을 이 계약으로 복사
   const copy = async () => {
     setBusy(true);
     try {
@@ -1772,6 +1836,7 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
       setBusy(false);
     }
   };
+  // 현장 한 줄 (아파트 동·호)
   const site = (r) => [r.aptName, r.dong && `${r.dong}동`, r.ho && `${r.ho}호`].filter(Boolean).join(' ');
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -1875,8 +1940,10 @@ function SourcePicker({ api, typeInfo, typeFirst, onError, onClose, onCopied }) 
 // PDF·PPT 에서 도면으로 쓸 페이지 고르기 (추가: 여러 장 → 공간마다 도면, 바꾸기: 1장)
 function PageChooser({ chooser, setChooser, onDone }) {
   const [urls] = useState(() => chooser.pages.map((p) => URL.createObjectURL(p.file)));
+  // 창을 닫으면 미리보기 그림 주소 정리
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   const multi = chooser.mode === 'add';
+  // 페이지 고르기·풀기 (바꾸기는 1장만)
   const toggle = (i) => setChooser({ ...chooser, picked: chooser.picked.map((v, j) => (multi ? (j === i ? !v : v) : j === i)) });
   const n = chooser.picked.filter(Boolean).length;
   return (
@@ -1903,6 +1970,7 @@ function PageChooser({ chooser, setChooser, onDone }) {
 // 도형·선·글자 그리기 (도면 그림 위 SVG) — 좌표는 도면 그림 크기(w×h) 기준이라 확대해도 비율 그대로
 function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false }) {
   if (!shapes.length) return null;
+  // % 좌표 → 그림 픽셀
   const X = (v) => (v * w) / 100;
   const Y = (v) => (v * h) / 100;
   const sw = (s) => Math.max(1, w * 0.001 * s.size); // 선 굵기

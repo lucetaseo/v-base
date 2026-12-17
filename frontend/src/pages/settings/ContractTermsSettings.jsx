@@ -1,3 +1,4 @@
+// 운영자 > 계약조건 화면
 import React, { useEffect, useMemo, useState } from 'react';
 import { companies as companyApi } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
@@ -36,6 +37,7 @@ function toTerms({ lead, sections }) {
   return out;
 }
 
+// 계약조건 화면: 왼쪽 업체·브랜드 고르기 → 오른쪽 조건 입력 · 미리 보기
 export default function ContractTermsSettings() {
   const { handleError } = useAuth();
   const [data, setData] = useState(null);
@@ -45,6 +47,7 @@ export default function ContractTermsSettings() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // 업체별 계약조건 불러오기 (keep: 보던 업체 유지)
   const load = async (keep) => {
     try {
       const d = await companyApi.termsSettings();
@@ -55,26 +58,32 @@ export default function ContractTermsSettings() {
       handleError(e);
     }
   };
+  // 처음 열 때 불러오기
   useEffect(() => {
     load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const company = data?.companies.find((c) => c.id === companyId);
+  // 업체·브랜드 고르기 → 그 조건을 입력 칸으로
   const pick = (c, b) => {
     setCompanyId(c.id);
     setBrand(b || '');
     setForm(b ? toForm(c.terms[b]) : null);
     setDirty(false);
   };
+  // 저장 안 한 내용이 있으면 이동 전에 묻기
   const leave = () => !dirty || window.confirm('저장하지 않은 내용이 있습니다. 이동할까요?');
 
+  // 입력 바꾸기 (저장 전 표시)
   const change = (patch) => {
     setForm((f) => ({ ...f, ...patch }));
     setDirty(true);
   };
+  // i번째 구분 묶음 바꾸기
   const setSection = (i, patch) => change({ sections: form.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const preview = useMemo(() => (form ? toTerms(form) : []), [form]);
 
+  // [저장]: 구분 이름 확인 → 서버에 저장
   const save = async () => {
     const terms = toTerms(form);
     if (form.sections.some((s) => s.lines.trim() && !s.name.trim())) return alert('구분 이름을 넣어 주세요. (예: 줄눈)');
@@ -89,6 +98,7 @@ export default function ContractTermsSettings() {
       setSaving(false);
     }
   };
+  // [기본으로]: 이 브랜드 조건을 지워 기본 조건으로
   const reset = async () => {
     if (!window.confirm(`${brand} 계약조건을 지우고 기본 조건으로 되돌릴까요?`)) return;
     try {

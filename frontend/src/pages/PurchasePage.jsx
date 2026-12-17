@@ -1,3 +1,4 @@
+// 통계정보 > 매입·매출관리 화면
 import React, { useCallback, useEffect, useState } from 'react';
 import { purchases, stocks } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -9,8 +10,10 @@ import { downloadExcel } from '../utils/excel.js';
 // 통계정보 > 매입·매출관리: 쓴 비용(매입: 자재·인건비·박람회비 등)과 계약 밖의 수입(매출)을 적어 두면
 //   통계정보에서 계약 매출과 함께 합계·차액으로 보여 줌
 const kindOf = (r) => (r.kind === '매출' ? '매출' : '매입'); // 예전 자료는 kind 없음 = 매입
+// 빈 입력 양식 (매입 / 매출)
 const emptyForm = (kind = '매입') => ({ kind, date: today(), category: '공통', vendor: '', item: '', amount: '', memo: '', stockItemId: '', stockQty: '' });
 
+// 매입·매출 화면: 기간별 목록 + 입력 + 재고 들어옴 연결
 export default function PurchasePage() {
   const { can, handleError } = useAuth();
   const [range, setRange] = useState(() => presetRange('month'));
@@ -20,22 +23,28 @@ export default function PurchasePage() {
   const canStock = can('stock.manage') && currentHasFeature('stocks'); // 매입하면서 재고 입고도 함께 (재고체크 기능이 켜진 업체)
   const [stockItems, setStockItems] = useState([]);
   const loadStocks = useCallback(() => (canStock ? stocks.list().then(setStockItems).catch(handleError) : Promise.resolve()), [canStock, handleError]);
+  // 재고 품목 목록 불러오기 (매입을 재고로 넣을 때)
   useEffect(() => {
     loadStocks();
   }, [loadStocks]);
+  // 재고 품목 이름 (규격 포함)
   const stockName = (id) => {
     const it = stockItems.find((x) => x.id === id);
     return it ? `${it.name}${it.spec ? ` (${it.spec})` : ''}` : '재고';
   };
+  // 재고 품목 단위 (개·m 등)
   const stockUnit = (id) => stockItems.find((x) => x.id === Number(id))?.unit || '';
 
   const load = useCallback(() => purchases.list({ from: range[0], to: range[1] }).then(setRows).catch(handleError), [range, handleError]);
+  // 기간이 바뀌면 목록 다시 읽기
   useEffect(() => {
     load();
   }, [load]);
 
+  // 입력 칸 바꾸기
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
 
+  // [저장]: 새로 등록 또는 고친 것 저장 → 목록·재고 다시 읽기 (연달아 적기 쉽게 종류·날짜·구분은 남김)
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -50,6 +59,7 @@ export default function PurchasePage() {
     }
   };
 
+  // 내역 지우기 (한 번 묻고)
   const remove = async (r) => {
     if (!window.confirm(`${r.date} ${r.item} (${won(r.amount)}원) ${kindOf(r)} 내역을 삭제할까요?`)) return;
     try {

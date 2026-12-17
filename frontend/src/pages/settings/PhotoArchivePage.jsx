@@ -1,3 +1,4 @@
+// 설정 > 시공 사진 정리 화면 (오래된 사진 내려받고 서버에서 지우기)
 import React, { useState } from 'react';
 import { zipSync } from 'fflate';
 import { photoArchive } from '../../api/index.js';
@@ -10,8 +11,10 @@ import { addDays, today } from '../../utils/date.js';
 //   ③ [서버에서 정리하기]: 내려받기가 끝난 뒤에만 — 서버(사진 저장소)에서 지움, 되돌릴 수 없음
 const BATCH = 5; // 서버에 한 번에 보내는 계약 수 (photoArchive.js ARCHIVE_BATCH)
 const PART_BYTES = 300 * 1024 * 1024; // ZIP 한 개 최대 약 300MB (브라우저 메모리)
+// 폴더·파일 이름에 못 쓰는 글자 빼기
 const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+// 사진(data URL 또는 주소) → 파일 내용(바이트)
 async function imageBytes(src) {
   if (src.startsWith('data:')) {
     const b64 = src.slice(src.indexOf(',') + 1);
@@ -24,8 +27,10 @@ async function imageBytes(src) {
   if (!r.ok) throw new Error(`사진을 받지 못했습니다 (${r.status})`);
   return new Uint8Array(await r.arrayBuffer());
 }
+// 사진 종류(png / jpg)
 const extOf = (src, bytes) => (src.startsWith('data:image/png') || (bytes[0] === 0x89 && bytes[1] === 0x50) ? 'png' : 'jpg');
 
+// 파일들을 ZIP 하나로 묶어 내려받기
 function saveZip(files, name) {
   const zipped = zipSync(files, { level: 0 }); // 사진은 이미 압축돼 있어 다시 압축하지 않음 (빠르게)
   const url = URL.createObjectURL(new Blob([zipped], { type: 'application/zip' }));
@@ -38,6 +43,7 @@ function saveZip(files, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+// 사진 정리 화면: 대상 확인 → 내려받기 → 서버에서 정리
 export default function PhotoArchivePage() {
   const { handleError } = useAuth();
   const [range, setRange] = useState(() => ({ from: addDays(today(), -365), to: addDays(today(), -183) }));
@@ -46,6 +52,7 @@ export default function PhotoArchivePage() {
   const [downloaded, setDownloaded] = useState(false);
   const [done, setDone] = useState('');
 
+  // ① 기간 안 대상(계약·사진 수) 확인
   const check = async () => {
     setBusy('확인하는 중...');
     setDownloaded(false);
@@ -59,6 +66,7 @@ export default function PhotoArchivePage() {
     }
   };
 
+  // ② 계약·회차 폴더로 ZIP 만들기 (크면 여러 개로 나눔)
   const download = async () => {
     const list = info.contracts;
     const label = `시공사진_${info.from}_${info.to}`;
@@ -102,6 +110,7 @@ export default function PhotoArchivePage() {
     }
   };
 
+  // ③ 서버에서 지우기 (내려받은 뒤에만, 되돌릴 수 없음)
   const purge = async () => {
     if (!window.confirm(`내려받은 ZIP 파일을 열어 사진이 다 들어 있는지 확인하셨나요?\n\n[확인]을 누르면 ${info.from} ~ ${info.to} 시공 사진 ${info.photoCount}장을 서버에서 지웁니다. 되돌릴 수 없습니다.`)) return;
     let removed = 0;

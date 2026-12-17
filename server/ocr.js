@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 const MODEL = 'claude-opus-5-5';
 
+// 계약서 스캔이 설정됐는지 (AI 키)
 export const ocrConfigured = () => process.env.OCR_FAKE === '1' || !!process.env.ANTHROPIC_API_KEY;
 
 // 읽어 올 칸 (계약 등록 화면의 칸 이름과 같게) — 못 읽은 칸은 빈 값

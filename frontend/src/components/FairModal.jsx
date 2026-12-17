@@ -1,3 +1,4 @@
+// 박람회 일정 창
 import React, { useEffect, useState } from 'react';
 import { engineers as engineerApi, fairs as fairApi } from '../api/index.js';
 import EngineerPicker from './EngineerPicker.jsx';
@@ -25,11 +26,13 @@ export default function FairModal({ fair = null, initialDate, onSaved, onClose }
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // 오늘 이후 박람회 목록 불러오기 (창 오른쪽 목록)
   const loadUpcoming = () =>
     fairApi
       .list({ from: today() })
       .then(setUpcoming)
       .catch(() => {});
+  // 기사 목록(가는 기사 고르기용) 불러오기
   useEffect(() => {
     engineerApi
       .list()
@@ -38,18 +41,22 @@ export default function FairModal({ fair = null, initialDate, onSaved, onClose }
     loadUpcoming();
   }, []);
 
+  // 입력 칸 바꾸기
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  // 목록의 박람회를 눌러 고치기 시작
   const startEdit = (f) => {
     setEditing(f);
     setError('');
     setForm({ date: f.date, endDate: f.endDate || '', name: f.name || '', place: f.place || '', staffIds: f.staffIds || [], engineerIds: f.engineerIds || [] });
   };
+  // 새 박람회 입력 시작
   const startNew = () => {
     setEditing(null);
     setError('');
     setForm({ date: initialDate || today(), endDate: '', name: '', place: '', staffIds: [], engineerIds: [] });
   };
 
+  // 저장·삭제 공통: 처리 중 표시 → 실패하면 창 안에 오류 글
   const run = async (fn) => {
     setSaving(true);
     setError('');
@@ -63,6 +70,7 @@ export default function FairModal({ fair = null, initialDate, onSaved, onClose }
     }
   };
 
+  // [저장]: 새로 등록 또는 고친 것 저장
   const save = (e) => {
     e.preventDefault();
     run(async () => {
@@ -72,6 +80,7 @@ export default function FairModal({ fair = null, initialDate, onSaved, onClose }
     });
   };
 
+  // 박람회 지우기 (한 번 묻고)
   const remove = (f) => {
     if (!window.confirm(`${f.date} ${f.label} 박람회 일정을 삭제하시겠습니까?`)) return;
     run(async () => {

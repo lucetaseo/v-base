@@ -15,6 +15,7 @@ import { STEP_KIND } from './stepPhotos.js';
 
 export const ARCHIVE_BATCH = 5; // photos·purge 한 번에 계약 몇 건까지
 
+// 업체 관리자만
 async function admin() {
   const ctx = await authorize('contract.view');
   if (ctx.user.role !== ROLES.ADMIN) throw new ApiError('시공 사진 정리는 업체 관리자만 할 수 있습니다.', 'FORBIDDEN');
@@ -22,7 +23,9 @@ async function admin() {
   return ctx;
 }
 
+// 날짜 형식(YYYY-MM-DD)인지
 const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+// 기간 검사
 function rangeOf({ from, to } = {}) {
   if (!isDate(from) || !isDate(to) || from > to) throw new ApiError('기간을 올바르게 골라 주세요.');
   return { from, to };
@@ -30,6 +33,7 @@ function rangeOf({ from, to } = {}) {
 // 기간 안의 회차: 시공일이 기간 안 (시공일이 없는 회차는 대상 아님)
 const stepsInRange = (c, { from, to }) => (c.schedules || []).map((s, i) => ({ s, i })).filter(({ s }) => s.date && s.date >= from && s.date <= to);
 
+// 정리할 계약들 (한 번에 최대 개수)
 function pickContracts(db, user, ids) {
   const list = [].concat(ids || []).map(Number);
   if (!list.length || list.length > ARCHIVE_BATCH) throw new ApiError(`계약은 한 번에 ${ARCHIVE_BATCH}건까지 보내 주세요.`);

@@ -8,6 +8,7 @@
 const ASSET = /\/assets\/index-[\w-]+\.js/;
 const CHECK_EVERY = 5 * 60 * 1000;
 
+// 지금 화면 파일 이름
 const currentAsset = () => {
   const s = [...document.querySelectorAll('script[type="module"][src]')].map((x) => new URL(x.src, location.href).pathname).find((p) => ASSET.test(p));
   return s || null; // 개발 화면(vite dev)에는 없음 → 확인 안 함
@@ -19,6 +20,7 @@ const busy = () =>
   /^\/(e|sign)(\/|$)/.test(location.pathname) ||
   !!document.querySelector('.modal-overlay, .onsite-sign, canvas');
 
+// 새 버전 안내 띠 보여 주기 ([새로고침] 버튼)
 function showBanner() {
   if (document.getElementById('vb-update-banner')) return;
   const bar = document.createElement('div');
@@ -29,6 +31,7 @@ function showBanner() {
   document.body.appendChild(bar);
 }
 
+// 새 버전이 올라왔는지 가끔 확인
 export function startUpdateCheck() {
   const mine = currentAsset();
   if (!mine || typeof fetch !== 'function') return;

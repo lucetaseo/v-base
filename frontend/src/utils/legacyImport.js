@@ -6,6 +6,7 @@
 //  브라우저·서버(시험) 어디서나 동작하도록 문자열 처리만 사용합니다.
 // ============================================================
 
+// HTML 조각 → 글자 (줄바꿈 살리고 태그 지우기)
 const decode = (s) =>
   s
     .replace(/<br\s*\/?>/gi, '\n')
@@ -21,7 +22,9 @@ const decode = (s) =>
     .join('\n')
     .trim();
 
+// 표 한 줄의 칸들
 const cellsOf = (html) => [...html.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)].map((m) => decode(m[1]));
+// 글자 → 숫자
 const num = (s) => Number(String(s || '').replace(/[^\d-]/g, '')) || 0;
 
 // 예전 파일 → [{ cells, hidden }]  (cells: 화면에 보이는 칸, hidden: 주석 안의 칸)
@@ -61,6 +64,7 @@ function parseWhen(text) {
   const ampm = /\(\s*오전/.test(t) ? 'AM' : /\(\s*오후/.test(t) ? 'PM' : '';
   return { date, time: '', ...(ampm ? { ampm } : {}) };
 }
+// '① : 홍길동' → '홍길동'
 const who = (text) => String(text || '').replace(/^[①②③④]\s*:\s*/, '').trim();
 
 // 예전 1줄 → 우리 계약 입력 형태 (+ legacyNo: 예전 번호, 중복 가져오기 방지)
@@ -122,6 +126,7 @@ export function mapLegacyRow({ cells, hidden = [] }) {
 
 // 기사 이름 앞 표시 → 담당시공 (줄)=줄눈, 청)=청소, 코)=나노코팅, 탄)=탄성, 새)=새집증후군 / "탄,줄)" 여러 개)
 const PREFIX = { 줄: '줄눈', 청: '청소', 코: '나노코팅', 탄: '탄성', 새: '새집증후군' };
+// 기사 이름 앞 '줄,탄)' → 시공 구분들
 export function categoriesFromName(name) {
   const m = String(name || '').match(/^([가-힣,]+)\)/);
   if (!m) return [];
@@ -131,6 +136,7 @@ export function categoriesFromName(name) {
 // 예전 계약 줄과 우리 계약이 같은 계약인지 찾는 열쇠 [정확히, 느슨하게]
 //   예전 '번호'는 목록 줄 번호라 예전 프로그램에서 계약을 지우면 당겨져서 쓰지 않음
 const looseText = (v) => String(v || '').replace(/\s+/g, '');
+// 중복 가져오기 막기용 비교 열쇠들
 export function legacyKeys(x) {
   const phone = String(x.customerPhone || '').replace(/\D/g, '');
   return [

@@ -28,6 +28,7 @@ const HEAVY = ['paymentReceipts'];
 
 let pool = null;
 
+// DB 연결 암호화(SSL) 설정 (내 컴퓨터 DB면 끔)
 function sslOption(url) {
   if (process.env.DATABASE_SSL === 'disable' || /localhost|127\.0\.0\.1/.test(url)) return false;
   // Supabase 등: 전송 구간 암호화. DATABASE_CA_CERT(PEM)를 넣으면 서버 인증서까지 검증
@@ -35,6 +36,7 @@ function sslOption(url) {
   return { rejectUnauthorized: false };
 }
 
+// DB 연결 묶음 (처음 한 번 만들기)
 export function getPool() {
   if (!pool) {
     const url = String(process.env.DATABASE_URL || '').trim(); // 복사·붙여넣기 때 들어간 공백/줄바꿈 제거
@@ -49,11 +51,13 @@ export function getPool() {
   return pool;
 }
 
+// DB 연결 닫기
 export async function closePool() {
   if (pool) await pool.end();
   pool = null;
 }
 
+// 쿼리 결과 줄들
 const rows = async (client, sql, params = []) => (await client.query(sql, params)).rows;
 
 // 요청 범위(scope)에 필요한 데이터만 읽어 업무 로직이 쓰는 db 객체 형태로 만듦
@@ -198,6 +202,7 @@ export function touchedSlim(fp, after, slimIds) {
   return seen !== slimIds.size;
 }
 
+// 자료의 지문 (빠른 불러오기 결과 비교용 시험)
 export function fingerprint(db) {
   const fp = { __fingerprint: true };
   for (const key of TABLE_KEYS) {

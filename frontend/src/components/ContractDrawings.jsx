@@ -1,3 +1,4 @@
+// 계약서 안의 시공 도면 묶음
 import React, { useEffect, useState } from 'react';
 import { DrawingView } from './DrawingEditor.jsx';
 
@@ -6,6 +7,7 @@ import { DrawingView } from './DrawingEditor.jsx';
 //   계약서 보기(사무실)·고객 서명 화면 공통 — 인쇄 / PDF 저장에도 함께 나옴 (도면마다 새 쪽에서 시작)
 export default function ContractDrawings({ load }) {
   const [groups, setGroups] = useState(null);
+  // 처음 한 번 도면을 불러옴 (화면이 닫히면 결과를 버림)
   useEffect(() => {
     let alive = true;
     load().then(

@@ -1,3 +1,4 @@
+// 설정 > 데이터 가져오기 화면 (예전 프로그램·엑셀에서 기사·계약·직원·상품·아파트 옮겨 오기)
 import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { apartments, imports } from '../../api/index.js';
@@ -35,6 +36,7 @@ async function sendWithRetry(rows, options = {}, tries = 3) {
   }
 }
 
+// 파일 읽기 (as: 'text' 글자 / 그 밖은 바이트)
 const readFile = (file, as) =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -74,6 +76,7 @@ function FilePick({ kind, accept, onPick }) {
   );
 }
 
+// 가져오기 화면: 5가지 가져오기 칸을 차례로
 export default function ImportPage() {
   return (
     <div className="page-card import-page">
@@ -96,12 +99,14 @@ export default function ImportPage() {
   );
 }
 
+// 1) 기사 목록 가져오기
 function EngineerImport() {
   const { handleError } = useAuth();
   const [rows, setRows] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // 파일 고르기 → 줄 읽어 미리 보기
   const pick = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -125,6 +130,7 @@ function EngineerImport() {
     }
   };
 
+  // [가져오기]: 서버에 저장 → 결과(추가·건너뜀) 표시
   const run = async () => {
     setBusy(true);
     try {
@@ -184,6 +190,7 @@ function EngineerImport() {
   );
 }
 
+// 2) 예전 프로그램 계약 가져오기 (많으면 나눠 보내고, 실패하면 더 작게 다시)
 function ContractImport() {
   const { handleError } = useAuth();
   const [preview, setPreview] = useState(null);
@@ -191,6 +198,7 @@ function ContractImport() {
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
 
+  // 파일 고르기 → 계약 줄 읽어 미리 보기 (구분·상태별 건수)
   const pick = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -228,6 +236,7 @@ function ContractImport() {
     }
   };
 
+  // [가져오기]: 묶음씩 나눠 서버에 저장 (진행률 표시)
   const run = async () => {
     const { rows } = preview;
     const sum = { created: 0, skipped: 0, updated: 0, errors: [], newEngineers: [], newBrands: [] };
@@ -262,6 +271,7 @@ function ContractImport() {
     }
   };
 
+  // 건수 묶음을 작은 표시들로 (예: 줄눈 120 · 청소 30)
   const chips = (obj) =>
     Object.entries(obj)
       .sort((a, b) => b[1] - a[1])
@@ -321,6 +331,7 @@ function UserImport() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // 파일 고르기 → 직원 줄 읽어 미리 보기
   const pick = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -347,6 +358,7 @@ function UserImport() {
     }
   };
 
+  // [가져오기]: 서버에 저장 → 결과 표시
   const run = async () => {
     setBusy(true);
     try {
@@ -427,14 +439,17 @@ function ProductImport() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // 읽은 상품 줄 미리 보기 (없으면 hint 안내)
   const preview = (list, hint) => {
     setResult(null);
     if (!list.length) return alert(hint);
     setRows(list);
   };
 
+  // 붙여넣은 글에서 상품 줄 읽기
   const fromText = () => preview(parseProductText(text), '상품 줄을 찾지 못했습니다. 예전 프로그램 상품 목록의 [번호 ~ 노출여부] 칸을 그대로 복사해 붙여넣어 주세요.');
 
+  // 엑셀 파일에서 상품 줄 읽기
   const pick = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -460,6 +475,7 @@ function ProductImport() {
     }
   };
 
+  // [가져오기]: 서버에 저장 → 결과 표시
   const run = async () => {
     setBusy(true);
     const sum = { created: 0, skipped: 0, errors: [] };
@@ -543,14 +559,17 @@ function ApartmentImport() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // 읽은 아파트 줄 미리 보기
   const preview = (list, hint) => {
     setResult(null);
     if (!list.length) return alert(hint);
     setRows(list);
   };
 
+  // 붙여넣은 글에서 아파트 줄 읽기
   const fromText = () => preview(parseApartmentText(text), '아파트 줄을 찾지 못했습니다. 예전 프로그램 아파트 목록의 [번호, 지역(시도 / 시군구), 아파트명] 칸을 그대로 복사해 붙여넣어 주세요.');
 
+  // 엑셀 파일에서 아파트 줄 읽기
   const pick = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -571,6 +590,7 @@ function ApartmentImport() {
     }
   };
 
+  // [가져오기]: 서버에 저장 → 결과 표시
   const run = async () => {
     setBusy(true);
     try {

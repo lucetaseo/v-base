@@ -1,3 +1,4 @@
+// 기사모바일의 기사 정산 화면 조각 — 품목별 완료 사진(LineWork) · 내 정산(MySettle)
 import React, { useCallback, useEffect, useState } from 'react';
 import { engineerApp } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -9,6 +10,7 @@ import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
 
+// 사진을 몇 장씩 나눠 보낼지
 const PER_SEND = 5; // 서버가 한 번에 받는 장수 (stepPhotos.js STEP_PHOTOS_PER_SEND)
 
 // 기사모바일 › 계약: 품목 줄마다 [📷 완료 사진] (기능 engineerSettle)
@@ -27,10 +29,12 @@ export function LineWork({ contractId }) {
         setData({ lines: [], settled: false });
       });
   }, [contractId, handleError]);
+  // 처음 열 때 품목·사진 현황 불러오기
   useEffect(() => {
     load();
   }, [load]);
 
+  // 품목 l 의 완료 사진 올리기: 줄여서 몇 장씩 나눠 보냄
   const upload = async (l, e) => {
     const files = [...(e.target.files || [])];
     e.target.value = '';
@@ -52,6 +56,7 @@ export function LineWork({ contractId }) {
       setBusy('');
     }
   };
+  // 품목 l 의 사진 크게 보기
   const open = async (l) => {
     try {
       const list = await engineerApp.linePhotos(contractId, l.key);
@@ -130,6 +135,7 @@ export function LineWork({ contractId }) {
   );
 }
 
+// 품목 사진 보기 창 (자기 사진은 지울 수 있음)
 function LinePhotoModal({ view, canDelete, onRemove, onClose }) {
   const [big, setBig] = useState(null);
   return (
@@ -174,12 +180,15 @@ export function MySettle() {
         setRows([]);
       });
   }, [period, handleError]);
+  // 기간이 바뀌면 내 정산 다시 읽기 (화면으로 돌아와도)
   useEffect(() => {
     load();
   }, [load]);
   useRefreshOnReturn(load);
 
+  // 상태 s 인 정산 금액 합계
   const sum = (s) => (rows || []).filter((r) => r.state === s).reduce((t, r) => t + r.amount, 0);
+  // 상태 s 인 정산 건수
   const n = (s) => (rows || []).filter((r) => r.state === s).length;
   return (
     <div className="engineer-body">

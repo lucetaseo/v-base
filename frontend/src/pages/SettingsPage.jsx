@@ -1,3 +1,4 @@
+// 설정 > 내 정보 화면 (비밀번호 바꾸기, 데모 모드에서는 샘플 자료로 되돌리기)
 import React, { useState } from 'react';
 import { API_MODE, auth } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -10,6 +11,7 @@ export default function SettingsPage() {
   const { user, company, handleError, logout } = useAuth();
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
 
+  // 비밀번호 바꾸기: 새 비밀번호 두 번 같은지 확인 → 서버에 바꾸기 요청
   const changePassword = async (e) => {
     e.preventDefault();
     if (pw.next !== pw.confirm) {
@@ -25,6 +27,7 @@ export default function SettingsPage() {
     }
   };
 
+  // 데모(브라우저 저장) 모드 전용: 모든 자료를 처음 샘플로 되돌리고 로그아웃
   const resetDemo = async () => {
     if (!window.confirm('모든 데이터를 샘플 데이터로 초기화합니다. 계속하시겠습니까?')) return;
     await auth.resetDemoData();

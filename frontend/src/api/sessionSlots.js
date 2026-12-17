@@ -16,13 +16,16 @@ export function isPcDevice() {
 }
 const SLOTS = { engineer: 'eng', manager: 'mgr' };
 export const APPS = ['staff', ...Object.keys(SLOTS)];
+// 모르는 값이면 일반 화면(staff)
 export const appOf = (v) => (SLOTS[v] ? v : 'staff');
 
+// 빈 칸 정리 (만료 시각 빼고 남은 게 없으면 null)
 const clean = (o) => {
   if (!o) return null;
   const { exp, ...rest } = o; // eslint-disable-line no-unused-vars
   return Object.keys(rest).length ? rest : null;
 };
+// 실장·기사 칸을 뺀 나머지 (일반 화면 로그인)
 const withoutSlots = (o) => {
   const out = { ...(o || {}) };
   Object.values(SLOTS).forEach((k) => delete out[k]);
@@ -36,18 +39,21 @@ const legacyEngineer = (full) => (full && full.engineerId && !full.userId ? { en
 // 업체 칸: { cos: { thegood: { …일반·mgr·eng·customer }, filelike: {…} } } — 업체 주소마다 따로 로그인
 //   co 가 없거나(운영자 화면) 예전 쿠키(cos 없음)면 맨 위를 그대로 봄 — 업체 칸이 하나라도 생기면 업체 화면은 그 업체 칸만 봄
 const validCo = (co) => /^[a-z0-9-]{2,30}$/.test(String(co || ''));
+// 업체 칸(cos)을 뺀 나머지
 const withoutCos = (o) => {
   if (!o) return o;
   const { cos, ...rest } = o; // eslint-disable-line no-unused-vars
   return rest;
 };
 
+// 저장된 전체 → 지금 탭(화면·업체)이 보는 로그인
 export function viewSession(full, app, co = '') {
   if (!full) return null;
   if (validCo(co) && full.cos) return viewSlot(full.cos[co] || null, app);
   return viewSlot(withoutCos(full), app);
 }
 
+// 한 업체 안에서 지금 화면 칸 고르기 (고객 로그인은 함께 보임)
 function viewSlot(full, app) {
   if (!full) return null;
   const slot = SLOTS[app];
@@ -74,6 +80,7 @@ export function mergeSession(full, app, data, co = '') {
   return { ...(merged || {}), cos: full.cos }; // 업체 칸은 그대로
 }
 
+// 한 업체 안에서 지금 화면 칸만 바꾸기
 function mergeSlot(full, app, data) {
   const base = clean(full) || {};
   const slot = SLOTS[app];
@@ -101,6 +108,7 @@ function mergeSlot(full, app, data) {
 //   /업체/m... → 기사모바일, /업체/t → 상담실장, /업체 (로그인 첫 주소) → 일반 화면 — 탭마다 기억(sessionStorage)
 //   상담실장은 로그인 뒤 /consult, /contracts/new 같은 일반 주소로 다니므로 주소만으로는 모름 → 탭에 기억한 값 사용
 const TAB_KEY = 'vb.app';
+// 주소로 화면 알아내기 (/업체/m → 기사, /업체/t → 실장)
 function pathApp(pathname) {
   const parts = String(pathname || '').split('/').filter(Boolean);
   const PAGES = ['c', 'e', 'm', 't', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
@@ -111,6 +119,7 @@ function pathApp(pathname) {
   return null; // 일반 주소 — 탭에 기억한 값
 }
 
+// 이 탭의 화면 (주소 → 없으면 탭에 기억한 값)
 export function tabApp() {
   if (typeof window === 'undefined') return 'staff';
   const byPath = pathApp(window.location.pathname);
@@ -149,6 +158,7 @@ export function tabCompany() {
   }
 }
 
+// 이 탭의 화면 기억
 export function setTabApp(app) {
   try {
     window.sessionStorage.setItem(TAB_KEY, appOf(app));

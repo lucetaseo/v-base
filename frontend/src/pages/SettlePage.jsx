@@ -1,3 +1,4 @@
+// 통계정보 > 기사정산 화면 (사무실)
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { settlements } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -18,6 +19,7 @@ const TABS = [
   ['', '전체'],
 ];
 
+// 기사정산 화면: 보름 기간 · 상태 · 기사로 골라 보고 [정산 완료]
 export default function SettlePage() {
   const { can, handleError } = useAuth();
   const [period, setPeriod] = useState(() => halfOf());
@@ -34,6 +36,7 @@ export default function SettlePage() {
       setRows([]);
     }
   }, [period, handleError]);
+  // 기간이 바뀌면 다시 읽기 (화면으로 돌아와도)
   useEffect(() => {
     load();
   }, [load]);
@@ -51,9 +54,12 @@ export default function SettlePage() {
     });
     return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   }, [rows]);
+  // 지금 고른 상태·기사에 맞는 줄만
   const shown = (rows || []).filter((r) => (!state || r.state === state) && (!who || r.engineerId === who));
+  // 상태 s 건수 (탭 옆 숫자)
   const count = (s) => (rows || []).filter((r) => (!s || r.state === s) && (!who || r.engineerId === who)).length;
 
+  // [정산 완료]: 조정 금액·메모와 함께 확정
   const confirm = async (r, adjust, memo) => {
     try {
       await settlements.confirm(r.contractId, r.engineerId, { adjust, memo });
@@ -62,6 +68,7 @@ export default function SettlePage() {
       handleError(e);
     }
   };
+  // 정산 완료 취소 → 정산 대기로
   const cancel = async (r) => {
     if (!window.confirm(`${r.customerName} · ${r.engineerName} 기사 정산 완료를 취소할까요? (정산 대기로 돌아갑니다)`)) return;
     try {
@@ -71,6 +78,7 @@ export default function SettlePage() {
       handleError(e);
     }
   };
+  // 그 기사·계약의 완료 사진 보기
   const showPhotos = async (r) => {
     try {
       const list = await settlements.photos(r.contractId, r.engineerId);
@@ -80,6 +88,7 @@ export default function SettlePage() {
       handleError(e);
     }
   };
+  // 지금 목록 엑셀로 내려받기
   const excel = () =>
     downloadExcel(
       shown.map((r) => ({
@@ -178,6 +187,7 @@ export default function SettlePage() {
   );
 }
 
+// 정산 한 줄: 금액 · 조정 · 메모 · [정산 완료] / [취소]
 function SettleRow({ r, onConfirm, onCancel, onPhotos }) {
   const [adjust, setAdjust] = useState('');
   const [memo, setMemo] = useState('');

@@ -1,3 +1,5 @@
+// 계약 상세 화면 — 탭: 계약정보(기본정보·도면) / 계약자(같은 계약자의 다른 현장) / 시공관리(시공 목록·입금·AS·사진) / 상담내역
+// 자재 요청·실물 계약서 사진·알림톡·계약서 보기도 여기서
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import PhotoPickButton from '../components/CameraButton.jsx';
 import { apartments, contracts as contractApi, materials as materialsApi } from '../api/index.js';
@@ -28,8 +30,10 @@ import { compressImage } from '../utils/image.js';
 import { CustomerLinkBox, TaxRequestLine } from '../components/CustomerLinkBox.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
+// 상세 화면의 탭 이름
 const TABS = ['계약정보', '계약자', '시공관리', '상담내역'];
 
+// 현장 주소 한 줄 (아파트 동·호)
 const siteText = (c) =>
   [c.aptName, c.dong && `${c.dong}동`, c.ho && `${c.ho}호`, c.aptType && `타입 : ${c.aptType}`, c.area && `평 : ${c.area}`]
     .filter(Boolean)
@@ -38,6 +42,7 @@ const siteText = (c) =>
 // AS 회차 이력 (예전 asInfo 하나만 있던 계약도 1회로)
 const asLogsOf = (c) => c.asLogs || (c.asInfo ? [c.asInfo] : []);
 
+// 일정 한 줄: 날짜(시간)
 const scheduleLine = (s) => (s?.date ? `${s.date}(${timeLabel(s) || '무관'})` : '');
 
 // 계약 상세: 같은 계약자·같은 현장의 시공들을 한 화면에서 관리
@@ -76,12 +81,14 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     setPendingDrawing(file);
   };
   useEffect(() => {
+    // 넘겨받은 도면 파일이 있으면 [계약정보] 탭의 도면 편집에 넣고 그 자리로 스크롤
     if (!pendingDrawing || tab !== '계약정보' || !drawingRef.current) return;
     drawingRef.current.addFile(pendingDrawing);
     setTimeout(() => document.querySelector('.dwg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); // 도면 칸으로 내려감
     setPendingDrawing(null);
   }, [pendingDrawing, tab]);
   const [asPhotos, setAsPhotos] = useState(null); // AS 사진 크게 보기 { images, title }
+  // AS 회차 사진 불러와 크게 보기
   const openAsPhotos = async (id, index) => {
     try {
       const list = await contractApi.asPhotos(id, index);
@@ -114,6 +121,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
   }, [contractId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    // 처음 열 때 계약 불러오기
     load();
   }, [load]);
 
@@ -125,6 +133,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
   const head = selected;
   const a = calcAmounts(selected);
 
+  // 작업 하나 실행 → 성공하면 알림 + 다시 불러오기, 실패하면 오류 안내 (여러 버튼 공통)
   const run = async (fn, okMsg) => {
     try {
       await fn();
@@ -135,6 +144,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     }
   };
 
+  // 시공 하나를 휴지통으로 (마지막 하나면 목록으로)
   const removeWork = (c) => {
     if (!window.confirm(`[${c.category}] 시공(No.${c.no})을 휴지통으로 이동하시겠습니까?`)) return;
     run(async () => {
@@ -149,6 +159,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     run(() => contractApi.setAs([c.id], false), 'AS 완료로 표시했습니다.');
   };
 
+  // 입금 등록/수정 저장
   const savePayment = async (form) => {
     const { contract, payment } = paymentModal;
     try {
@@ -168,6 +179,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     await load();
   };
 
+  // 입금 영수증 사진 크게 보기
   const openReceipt = async (contract, p) => {
     try {
       const r = await contractApi.receipt(contract.id, p.id);
@@ -177,6 +189,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     }
   };
 
+  // 입금 한 건 삭제
   const removePayment = (contract, p) => {
     if (!window.confirm(`${p.date} ${p.kind} ${won(p.amount)}원 입금 내역을 삭제하시겠습니까?`)) return;
     run(() => contractApi.removePayment(contract.id, p.id));
@@ -203,6 +216,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     }
   };
 
+  // [계약정보] 탭: 계약 기본 정보 · 시공 도면 · 실물 계약서 사진
   const basicInfo = (
     <>
       <h3 className="form-section-title">&gt; 계약정보</h3>
@@ -386,6 +400,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     </>
   );
 
+  // 시공정보 칸 (일정·담당·금액)
   const workInfo = (
     <>
       <h3 className="form-section-title">&gt; 시공정보 — No.{selected.no ?? '-'} {selected.category}</h3>
@@ -475,6 +490,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     </>
   );
 
+  // [시공관리] 탭: 같은 현장의 시공들 — 회차별 일정·입금·AS·사진
   const workList = (
     <>
       <h3 className="form-section-title">&gt; 상세시공</h3>
@@ -777,6 +793,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     </>
   );
 
+  // 진행상황: 기사 현장 보고·시공 기록
   const progressSection = (
     <>
       <h3 className="form-section-title" id="work-progress">&gt; 진행상황</h3>
@@ -825,6 +842,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     </>
   );
 
+  // 상담내역 한 줄 추가
   const addNote = async () => {
     if (!noteText.trim()) return;
     await run(() => contractApi.addNote(noteTarget, noteText));
@@ -1077,6 +1095,7 @@ function PaperPanel({ contract, canEdit, onChanged }) {
   const [view, setView] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  // 실물 계약서 사진 불러오기 (있을 때만)
   useEffect(() => {
     if (!count) return;
     contractApi
@@ -1085,6 +1104,7 @@ function PaperPanel({ contract, canEdit, onChanged }) {
       .catch(() => setPhotos([]));
   }, [contract.id, count]);
 
+  // 사진 추가 (최대 장수까지)
   const add = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
@@ -1105,6 +1125,7 @@ function PaperPanel({ contract, canEdit, onChanged }) {
       setBusy(false);
     }
   };
+  // 사진 삭제
   const remove = async (id) => {
     if (!window.confirm('이 사진을 지울까요?')) return;
     try {

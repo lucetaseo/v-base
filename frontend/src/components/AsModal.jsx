@@ -1,3 +1,4 @@
+// AS 접수 창
 import React, { useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import { backdrop } from '../utils/backdrop.js';
@@ -6,6 +7,7 @@ import { compressImage } from '../utils/image.js';
 import { currentHasFeature } from '../constants.js';
 import PhotoViewer from './PhotoViewer.jsx';
 
+// AS 사진 장수 한도
 export const AS_PHOTOS_MAX = 10; // AS 한 회차 사진 최대 장수 (서버와 같음, 5장씩 나눠 보냄)
 export const AS_PHOTOS_PER_SEND = 5;
 
@@ -23,6 +25,7 @@ export async function sendAs(api, ids, info) {
   }
 }
 
+// AS 접수 창 (bulk: 여러 계약을 한꺼번에 — 기사는 계약마다 자동)
 export default function AsModal({ title, onSave, onClose, engineers = [], defaultEngineerId, bulk = false }) {
   const pickEngineer = currentHasFeature('asEngineer');
   const [engineerId, setEngineerId] = useState(bulk ? 'auto' : defaultEngineerId ? String(defaultEngineerId) : '');
@@ -33,6 +36,7 @@ export default function AsModal({ title, onSave, onClose, engineers = [], defaul
   const [photos, setPhotos] = useState([]);
   const [view, setView] = useState(null);
 
+  // 사진 고르기: 줄여서 목록에 넣음 — 최대 장수까지만
   const pick = async (e) => {
     const files = [...e.target.files];
     e.target.value = '';
@@ -48,6 +52,7 @@ export default function AsModal({ title, onSave, onClose, engineers = [], defaul
     }
   };
 
+  // [접수]: 요청 내용 확인 → 저장
   const submit = async (e) => {
     e.preventDefault();
     if (!request.trim()) return setError('AS 요청 내용을 적어 주세요.');

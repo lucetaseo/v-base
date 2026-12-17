@@ -11,6 +11,7 @@ import { digitsOnly } from '../utils/format.js';
 
 export const TAX_KINDS = ['현금영수증', '세금계산서'];
 export const BIZ_CERT_KIND = 'bizCert';
+// 요청 종류 → 계약에 저장하는 칸 이름
 export const taxField = (kind) => (kind === '세금계산서' ? 'taxInvoice' : 'cashReceipt');
 
 // 요청 상태: '' (요청 없음) / '요청' / '완료'

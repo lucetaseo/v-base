@@ -1,3 +1,4 @@
+// 계약자관리 화면 (계약자 목록 · 등록 · 수정 · 삭제 · 엑셀)
 import React, { useCallback, useEffect, useState } from 'react';
 import { customers as customerApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -7,8 +8,10 @@ import Pagination from './Pagination.jsx';
 import { navigate } from '../router.js';
 import { backdrop } from '../utils/backdrop.js';
 
+// 한 쪽에 보일 계약자 수
 const PAGE_SIZE = 20;
 
+// 새 계약자 입력 양식
 const EMPTY_FORM = {
   id: null,
   userType: '개인',
@@ -21,6 +24,7 @@ const EMPTY_FORM = {
   address2: '',
 };
 
+// 계약자관리 화면 (주소에 ?new=1 이면 새 계약자 입력 창을 바로 엶)
 export default function CustomerManagement({ route }) {
   const openNew = route?.query.get('new') === '1';
   const { can, handleError } = useAuth();
@@ -40,10 +44,12 @@ export default function CustomerManagement({ route }) {
     }
   }, [appliedQuery, handleError]);
 
+  // 처음 열 때 목록 불러오기
   useEffect(() => {
     load();
   }, [load]);
 
+  // ?new=1 로 들어오면 입력 창 열고 주소 정리
   useEffect(() => {
     if (openNew) {
       if (canEdit) setForm({ ...EMPTY_FORM });
@@ -63,17 +69,20 @@ export default function CustomerManagement({ route }) {
       .catch(() => setDuplicates([]));
   }, [form?.phone1, form?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // [검색]: 검색어 적용, 1쪽으로
   const handleSearch = (e) => {
     e.preventDefault();
     setAppliedQuery(query);
     setPage(1);
   };
 
+  // 입력 칸 바꾸기 (전화번호는 하이픈 자동)
   const handleChange = (e) => {
     const { name, value } = e.target;
     setForm((prev) => ({ ...prev, [name]: name.startsWith('phone') ? formatPhone(value) : value }));
   };
 
+  // [저장]: 연락처 확인 → 새로 등록 또는 수정
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!isValidPhone(form.phone1)) {
@@ -95,6 +104,7 @@ export default function CustomerManagement({ route }) {
     }
   };
 
+  // 계약자 지우기 (한 번 묻고)
   const handleDelete = async (item) => {
     if (!window.confirm(`[${item.name}] 계약자를 삭제하시겠습니까?`)) return;
     try {
@@ -105,6 +115,7 @@ export default function CustomerManagement({ route }) {
     }
   };
 
+  // 지금 목록 엑셀로 내려받기
   const handleExport = () =>
     downloadExcel(
       list.map((c) => ({
