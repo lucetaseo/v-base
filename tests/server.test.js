@@ -3462,6 +3462,89 @@ test('도면 편집 고급 (drawingPro): 기본 꺼짐, 켜면 세부(되돌리�
   }
 });
 
+test('도면 2단계 (drawingPlus): 기본 꺼짐, 세부 5개 · 치수선(dim)·회로(circuit)는 켠 업체만 새로 저장(기존 것은 유지) · 고객에겐 회로 안 보임 · 자주 쓰는 배치 저장·지우기·기능 스위치', async () => {
+  const subs = ['drawingScale', 'drawingCircuit', 'drawingLayers', 'drawingSheet', 'drawingPresets'];
+  assert.equal(hasFeature({ features: {} }, 'drawingPlus'), false, '기본 꺼짐');
+  for (const k of subs) assert.equal(hasFeature({ features: { [k]: true } }, k), false, `${k}: 큰 기능 꺼지면 꺼짐`);
+  for (const k of subs) assert.equal(hasFeature({ features: { drawingPlus: true } }, k), true, `${k}: 큰 기능만 켜면 켜짐`);
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const img = 'data:image/png;base64,' + Buffer.from('plus-plan').toString('base64');
+  const dim = { id: 'd1', kind: 'dim', x: 10, y: 50, x2: 60, y2: 50, text: '3,600mm', color: '#111827', size: 2 };
+  const icons = [
+    { id: 'a', type: 'downlight', x: 10, y: 10, line: null, note: '', circuit: '  거실 1  ' },
+    { id: 'b', type: 'switch', x: 5, y: 5, line: null, note: '', circuit: '거실 1' },
+  ];
+  try {
+    // 꺼진 업체: 새 치수선·회로는 저장 안 됨, 배치 함수는 막힘
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '도면2단계', customerPhone: '010-7474-1111' });
+    let d = (await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 700, icons, shapes: [dim] })).drawing;
+    assert.equal(d.shapes.length, 0, '기능 꺼짐: 새 치수선 저장 안 됨');
+    assert.equal('circuit' in d.icons[0], false, '기능 꺼짐: 새 회로 저장 안 됨');
+    assert.equal((await admin('companies', 'drawingPresets')).status, 403);
+    assert.equal((await admin('companies', 'saveDrawingPreset', { name: 'x', icons: [{ type: 'downlight', x: 0, y: 0 }] })).status, 403);
+
+    // 켠 업체: 치수선(mm 숫자만)·회로(앞뒤 빈칸 정리) 저장
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingPlus: true } });
+    d = (await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: d.id, icons, shapes: [dim, { id: 'd2', kind: 'dim', x: 1, y: 1, x2: 2, y2: 2, text: 'abc', color: '#111827', size: 2 }] })).drawing;
+    assert.equal(d.shapes[0].kind, 'dim');
+    assert.equal(d.shapes[0].text, '3600', 'mm 는 숫자만');
+    assert.equal(d.shapes[1].text, '', '숫자가 없으면 빈칸 (축척으로 계산)');
+    assert.equal(d.icons[0].circuit, '거실 1');
+    assert.equal(d.icons[1].circuit, '거실 1');
+
+    // 다시 끄면: 이미 있던 치수선·회로는 그대로, 새 것만 막힘
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    d = (await admin.ok('contracts', 'saveDrawing', c.id, {
+      drawingId: d.id,
+      icons: [{ ...icons[0], circuit: '' }, { ...icons[1], circuit: '새 회로' }, { id: 'c', type: 'spot', x: 30, y: 30, line: null, circuit: '주방' }],
+      shapes: [{ ...dim, x2: 70 }, { id: 'd3', kind: 'dim', x: 1, y: 1, x2: 9, y2: 9, color: '#111827', size: 2 }],
+    })).drawing;
+    assert.deepEqual(d.icons.map((x) => x.circuit), ['거실 1', '거실 1', undefined], '꺼진 동안엔 회로를 바꾸거나 새로 못 넣음');
+    assert.deepEqual(d.shapes.map((x) => x.id), ['d1'], '꺼진 동안 새 치수선은 빠지고 있던 것은 남음');
+    assert.equal(d.shapes[0].x2, 70, '있던 치수선은 옮길 수 있음');
+
+    // 고객 화면: 회로·메모는 안 보임
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingPlus: true } });
+    await admin.ok('contracts', 'confirmDrawing', c.id, d.id);
+    const cust = client();
+    await cust.ok('customerApp', 'login', 'thegood', '도면2단계', '01074741111');
+    const cd = await cust.ok('customerApp', 'drawings', c.id);
+    assert.equal(cd.drawings[0].icons.length, 3);
+    assert.ok(cd.drawings[0].icons.every((x) => !('circuit' in x)), '고객에게 회로 안 보임');
+    assert.equal(cd.drawings[0].shapes[0].kind, 'dim', '치수선은 고객에게도 보임');
+
+    // 자주 쓰는 배치: 저장 → 목록 → 고치기 → 지우기
+    assert.deepEqual(await admin.ok('companies', 'drawingPresets'), []);
+    assert.equal((await admin('companies', 'saveDrawingPreset', { name: '', icons: [{ type: 'downlight', x: 0, y: 0 }] })).status, 400, '이름 필수');
+    assert.equal((await admin('companies', 'saveDrawingPreset', { name: '빈것' })).status, 400, '아이콘·도형 필수');
+    let list = await admin.ok('companies', 'saveDrawingPreset', {
+      name: ' 거실 3×2 ',
+      icons: [{ type: 'downlight', x: 0, y: 0, productId: 5, lineName: '다운라이트' }, { type: 'nope', x: 500, y: -3 }],
+      shapes: [{ kind: 'rect', x: 0, y: 0, x2: 10, y2: 5, color: '#ef4444', size: 2, lock: true }],
+    });
+    assert.equal(list.length, 1);
+    assert.equal(list[0].name, '거실 3×2');
+    assert.deepEqual(list[0].icons[1], { type: 'etc', x: 100, y: 0, note: '', productId: null, lineName: '' }, '잘못된 값 정리');
+    assert.equal('lock' in list[0].shapes[0], false, '배치 도형엔 잠금 안 남김');
+    assert.equal(list[0].byName, '장경국');
+    list = await admin.ok('companies', 'saveDrawingPreset', { id: list[0].id, name: '거실 세트', icons: [{ type: 'pendant', x: 1, y: 1 }] });
+    assert.equal(list.length, 1, '같은 id 면 고침');
+    assert.equal(list[0].name, '거실 세트');
+    assert.deepEqual(await admin.ok('companies', 'drawingPresets'), list);
+    assert.deepEqual(await admin.ok('companies', 'removeDrawingPreset', list[0].id), []);
+    // 세부만 끄면 막힘
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingPlus: true, drawingPresets: false } });
+    assert.equal((await admin('companies', 'drawingPresets')).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('도면 업데이트 (drawingUx): 기본 꺼짐, 켜면 세부 6개 켜짐 · 잠금(lock)은 켠 것만 저장되고 기존 도면 확정은 그대로', async () => {
   const subs = ['drawingUxLayout', 'drawingUxPlace', 'drawingUxView', 'drawingUxSafe', 'drawingUxHelp', 'drawingUxMobile'];
   assert.equal(hasFeature({ features: {} }, 'drawingUx'), false, '기본 꺼짐');

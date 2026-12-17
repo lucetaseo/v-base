@@ -180,6 +180,7 @@ const READ_ONLY = new Set([
   'contracts.receipt',
   'companies.publicInfo',
   'companies.toolHtml',
+  'companies.drawingPresets', // 도면 자주 쓰는 배치 (기능 drawingPresets)
   'scheduleSettings.get',
   'fairs.list',
   'engineerApp.myFairs',
@@ -244,6 +245,9 @@ const LIGHT_TABLES = {
   'companies.saveQuickLinks': [], // 업체 표만 바꿈
   'companies.toolUpload': [], // 사내 도구 HTML (기능 toolEmbed)
   'companies.toolHtml': [],
+  'companies.drawingPresets': [], // 도면 자주 쓰는 배치: 업체 표만
+  'companies.saveDrawingPreset': [],
+  'companies.removeDrawingPreset': [],
   'companies.saveContractTerms': [], // 업체 표만 바꿈 (운영자가 전체 업체 계약까지 읽지 않게)
 };
 

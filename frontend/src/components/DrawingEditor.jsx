@@ -1,9 +1,12 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { compressImage } from '../utils/image.js';
 import { PLAN_ACCEPT, planPages } from '../utils/planFile.js';
-import { products as productsApi } from '../api/index.js';
+import { companies as companiesApi, products as productsApi } from '../api/index.js';
 import { currentHasFeature } from '../constants.js';
 import { DRAG_MIME, HelpCard, ItemPicker, Minimap, StartGuide } from './DrawingUx.jsx';
+import { CircuitLayer, CircuitPanel, LayerToggles, PresetPanel } from './DrawingPlus.jsx';
+import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLen, shapeLen, shapesInLayers } from '../utils/drawingPlus.js';
+import { downloadDrawing } from '../utils/drawingImage.js';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
 //   공간별 도면(거실·안방·베란다 …) 위에 조명 아이콘을 놓고(누르기) · 옮기고(끌기) · 지우기, 확대·축소, 범례, 계약 상품 줄과 연결
@@ -17,6 +20,9 @@ import { DRAG_MIME, HelpCard, ItemPicker, Minimap, StartGuide } from './DrawingU
 //   renderInfo(icon, line): 보기 전용에서 아이콘을 눌렀을 때 보일 내용 (고객 화면: 제품 사진·사양 카드)
 //   helper: 도면 도우미 (기능 drawingTools) — 계약 품목 버튼(그 품목 아이콘 바로 놓기)·상품별 아이콘 색·견적서↔도면 확인·★스펙 도면
 //     api.sources(q)·api.copy(fromId, opts)·api.preview(fromId) 가 있으면 [같은 아파트 도면 불러오기]
+//   customer: 고객 화면 — 회로·보기 층·수량표 내려받기를 숨김
+//   도면 2단계 (기능 drawingPlus): 치수선·축척(drawingScale) · 회로(drawingCircuit) · 보기 층(drawingLayers)
+//     · 수량표 붙은 그림(drawingSheet) · 자주 쓰는 배치(drawingPresets) — 화면 조각은 DrawingPlus.jsx, 계산은 utils/drawingPlus.js
 export const ICONS = {
   downlight: { label: '다운라이트', short: 'DL', color: '#f59e0b' },
   recessed: { label: '우물·매입등', short: '매입', color: '#d97706' },
@@ -41,6 +47,7 @@ export const SHAPES = {
   line: { label: '선', mark: '／' },
   arrow: { label: '화살표', mark: '→' },
   text: { label: '글자', mark: 'T' },
+  dim: { label: '치수선', mark: '↔' }, // 기능 drawingScale
 };
 const SHAPE_COLORS = ['#ef4444', '#2563eb', '#16a34a', '#111827', '#f59e0b', '#9333ea'];
 // 도면 이름 — 공간별로 나눔. 새 도면은 아직 안 쓴 이름을 차례로 제안 (직접 입력도 됨)
@@ -54,6 +61,10 @@ const nextSpaceNames = (used, n) => {
 };
 // 지금 도구가 도형(선·네모·글자 등)인지
 const isShapeTool = (t) => typeof t === 'string' && t.startsWith('shape:');
+// 지금 도구가 '자주 쓰는 배치 놓기'인지 (기능 drawingPresets — 'preset:번호')
+const isPresetTool = (t) => typeof t === 'string' && t.startsWith('preset:');
+// 아이콘 하나를 놓는 도구인지 (도형·배치가 아님)
+const isIconTool = (t) => !!t && !isShapeTool(t) && !isPresetTool(t);
 
 // 아이콘 하나 그리기 (도면 위·목록 버튼 공통)
 export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave }) {
@@ -98,7 +109,7 @@ const colorStyle = (c) => (c ? { background: c } : {});
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // 도면 편집 본체 (밖에서 ref 로 addFile·저장 등을 부름)
-export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false }, ref) {
+export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false, customer = false }, ref) {
   const [list, setList] = useState(null);
   // 도면 도우미: 계약 품목의 아이콘 모양·색 (상품관리) — 화면이 이미 넣어 보냈으면 그대로, 아니면 상품 목록에서
   const [prodMap, setProdMap] = useState(null);
@@ -150,6 +161,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const uxSafe = canEdit && currentHasFeature('drawingUxSafe'); // 자동 저장 · 나가기 확인 · 잠금 · 지운 뒤 되돌리기
   const uxHelp = canEdit && currentHasFeature('drawingUxHelp'); // 단축키 카드 · 빈 도면 안내
   const uxMobile = canEdit && currentHasFeature('drawingUxMobile'); // 아래 버튼 줄 · 길게 눌러 여러 개 선택
+  // 도면 2단계 (기능 drawingPlus 의 세부 기능)
+  const plusScale = canEdit && currentHasFeature('drawingScale'); // 치수선 그리기·실제 길이(mm) 넣기 (그려진 치수선은 늘 보임)
+  const plusCircuit = !customer && currentHasFeature('drawingCircuit'); // 회로 묶기 (고객 화면엔 안 보임)
+  const plusLayers = !customer && currentHasFeature('drawingLayers'); // 보기 층
+  const plusSheet = !customer && currentHasFeature('drawingSheet'); // 수량표 붙은 그림 내려받기
+  const plusPresets = canEdit && currentHasFeature('drawingPresets'); // 자주 쓰는 배치
+  const [layers, setLayers] = useState(ALL_LAYERS);
+  const [presets, setPresets] = useState(null);
   const [full, setFull] = useState(false); // 크게 보기 (화면 가득)
   const [help, setHelp] = useState(false);
   const [recent, setRecent] = useState([]); // 최근 놓은 것 [{ type, line }]
@@ -640,6 +659,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       return;
     }
     if (isShapeTool(tool)) return; // 도형은 끌어서 그림 (onBoardDown)
+    if (isPresetTool(tool)) return placePreset(tool, posOf(e)); // 자주 쓰는 배치 놓기
     const ic = { id: newId(), type: tool, ...magnet(toGrid(posOf(e)), new Set()).p, line: toolLine === '' ? null : Number(toolLine), note: '' };
     change([...icons, ic]);
     addRecent(ic.type, ic.line);
@@ -661,7 +681,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     // 선택 도구로 빈 곳을 끌면 상자 안의 것을 모두 고름
     if (!tool && proMulti && e.pointerType !== 'touch') return startBox('select');
     // 아이콘 도구 + 한 번에 놓기(가로×세로 2개 이상): 끈 상자 안에 같은 간격으로
-    if (tool && !isShapeTool(tool) && proArray && arr.cols * arr.rows > 1) return startBox('array');
+    if (isIconTool(tool) && proArray && arr.cols * arr.rows > 1) return startBox('array');
     if (!isShapeTool(tool) || tool === 'shape:text') return;
     e.preventDefault();
     remember();
@@ -713,7 +733,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     const d = drag.current;
     if (!d) {
       // 놓을 자리 미리 보기 (기능 drawingUxPlace — 마우스)
-      if (uxPlace && tool && !isShapeTool(tool) && e.pointerType !== 'touch') setGhost(magnet(toGrid(posOf(e)), new Set()).p);
+      if (uxPlace && isIconTool(tool) && e.pointerType !== 'touch') setGhost(magnet(toGrid(posOf(e)), new Set()).p);
       return;
     }
     let { x, y } = posOf(e);
@@ -799,10 +819,12 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       setShapes((prev) =>
         prev.map((sh) => {
           if (sh.id !== d.draw || Math.abs(sh.x2 - sh.x) + Math.abs(sh.y2 - sh.y) > 1.5) return sh;
-          return { ...sh, x2: Math.min(100, sh.x + 10), y2: sh.kind === 'line' || sh.kind === 'arrow' ? sh.y : Math.min(100, sh.y + 7) };
+          return { ...sh, x2: Math.min(100, sh.x + 10), y2: sh.kind === 'line' || sh.kind === 'arrow' || sh.kind === 'dim' ? sh.y : Math.min(100, sh.y + 7) };
         }),
       );
       setDirty(true);
+      // 치수선을 처음 그렸는데 축척이 아직 없으면: 실제 길이를 물어봄 (넣으면 축척 기준)
+      if (plusScale && shapes.find((x) => x.id === d.draw)?.kind === 'dim' && !scaleK) setTimeout(() => askDimMm(d.draw), 0);
     } else if (d?.moved && !d.box) setDirty(true);
     setTimeout(() => (drag.current = null), 0);
   };
@@ -824,6 +846,162 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (selShape) changeShapes(shapes.filter((sh) => sh.id !== sel));
     else change(icons.filter((ic) => ic.id !== sel));
     setSel(null);
+  };
+
+  // ── 도면 2단계 (기능 drawingPlus) ──
+  const imgW = active?.w || 1000;
+  const imgH = active?.h || 700;
+  // 축척: 그림 1픽셀 = 몇 mm (실제 길이를 넣은 치수선 기준, 없으면 null)
+  const scaleK = mmPerPx(shapes, imgW, imgH);
+  // 치수선 실제 길이 묻기 (처음 그린 치수선)
+  const askDimMm = (id) => {
+    const v = window.prompt('이 치수선의 실제 길이(mm)를 아시면 넣어 주세요. (예: 3600)\n넣으면 축척 기준이 되어 다른 치수선·선 길이가 자동으로 계산됩니다.\n모르면 비워 두세요.', '');
+    const mm = String(v || '').replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 6);
+    if (!mm) return;
+    setShapes((prev) => prev.map((x) => (x.id === id ? { ...x, text: mm } : x)));
+    setDirty(true);
+  };
+  // 회로 (기능 drawingCircuit): 이름 → 색, 이을 순서
+  const cColors = plusCircuit ? circuitColors(icons) : {};
+  const cPaths = plusCircuit ? circuitPaths(icons, imgW, imgH) : [];
+  // 고른 아이콘들 (여러 개 또는 하나)
+  const pickedIcons = () => {
+    const set = new Set(picked());
+    return icons.filter((ic) => set.has(ic.id));
+  };
+  // 아이콘들에 회로 이름 붙이기 (name 이 '' 이면 회로 풀기)
+  const setCircuitOf = (ids, name) => {
+    const set = new Set(ids);
+    change(icons.map((ic) => (set.has(ic.id) ? (name ? { ...ic, circuit: name } : (({ circuit, ...r }) => r)(ic)) : ic))); // eslint-disable-line no-unused-vars
+  };
+  // 새 회로 이름 묻기 (거실 1, 거실 2 … 차례로 제안)
+  const askCircuitName = () => {
+    const base = active?.name || '회로';
+    let n = 1;
+    while (cColors[`${base} ${n}`]) n++;
+    const v = window.prompt('회로 이름 (같은 스위치로 켜지는 조명 묶음 — 예: 거실 1, 주방 펜던트)', `${base} ${n}`);
+    return v === null ? null : v.trim().slice(0, 20) || null;
+  };
+  // 고른 아이콘으로 새 회로
+  const newCircuit = () => {
+    const ids = pickedIcons().map((ic) => ic.id);
+    if (!ids.length) return;
+    const name = askCircuitName();
+    if (name) setCircuitOf(ids, name);
+  };
+  // 회로 이름 바꾸기 (그 회로 아이콘 모두)
+  const renameCircuit = (old) => {
+    const v = window.prompt('새 회로 이름', old);
+    const name = String(v || '').trim().slice(0, 20);
+    if (!name || name === old) return;
+    change(icons.map((ic) => (ic.circuit === old ? { ...ic, circuit: name } : ic)));
+  };
+  // 회로 풀기 (아이콘은 그대로, 묶음만 없앰)
+  const clearCircuit = (name) => {
+    if (!window.confirm(`[${name}] 회로 묶음을 풀까요? (아이콘은 그대로)`)) return;
+    setCircuitOf(icons.filter((ic) => ic.circuit === name).map((ic) => ic.id), '');
+  };
+  // 회로 아이콘 모두 고르기
+  const selectCircuit = (name) => {
+    const ids = icons.filter((ic) => ic.circuit === name).map((ic) => ic.id);
+    setTool(null);
+    setMulti(ids.length > 1 ? ids : []);
+    setSel(ids.length === 1 ? ids[0] : null);
+  };
+  // 회로 고르기 칸 (아이콘 하나·여러 개 공통)
+  const circuitSelect = (value, onPick, placeholder) => (
+    <select
+      className="input-text"
+      value={value}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (v === '__new') {
+          const name = askCircuitName();
+          if (name) onPick(name);
+        } else if (v !== '__keep') onPick(v);
+      }}
+      title="같은 스위치로 켜지는 조명 묶음"
+    >
+      {placeholder && <option value="__keep">{placeholder}</option>}
+      <option value="">회로 없음</option>
+      {Object.keys(cColors).map((n) => (
+        <option key={n} value={n}>〰 {n}</option>
+      ))}
+      <option value="__new">＋ 새 회로…</option>
+    </select>
+  );
+
+  // 자주 쓰는 배치 (기능 drawingPresets): 업체 목록 불러오기
+  useEffect(() => {
+    if (!plusPresets) return;
+    companiesApi.drawingPresets().then(setPresets).catch(() => setPresets([]));
+  }, [plusPresets]);
+  // 고른 것 → 배치로 저장 (왼쪽 위를 0 으로)
+  const savePreset = async () => {
+    const set = new Set(picked());
+    const ics = icons.filter((x) => set.has(x.id));
+    const shs = shapes.filter((x) => set.has(x.id));
+    if (!ics.length && !shs.length) return;
+    const xs = [...ics.map((x) => x.x), ...shs.flatMap((x) => [x.x, x.x2])];
+    const ys = [...ics.map((x) => x.y), ...shs.flatMap((x) => [x.y, x.y2])];
+    const ox = Math.min(...xs);
+    const oy = Math.min(...ys);
+    const name = window.prompt(`고른 ${ics.length + shs.length}개를 '자주 쓰는 배치'로 저장합니다.\n다른 도면·계약에서도 한 번에 놓을 수 있습니다.\n\n배치 이름 (예: 거실 다운라이트 3×2)`, '');
+    if (!name || !name.trim()) return;
+    try {
+      const list2 = await companiesApi.saveDrawingPreset({
+        name,
+        icons: ics.map((x) => ({ type: x.type, x: x.x - ox, y: x.y - oy, note: x.note, productId: lines[x.line]?.productId || null, lineName: lines[x.line]?.name || '' })),
+        shapes: shs.map((x) => ({ ...x, x: x.x - ox, y: x.y - oy, x2: x.x2 - ox, y2: x.y2 - oy })),
+      });
+      setPresets(list2);
+    } catch (e) {
+      onError?.(e);
+    }
+  };
+  // 배치 지우기
+  const removePreset = async (p) => {
+    if (!window.confirm(`[${p.name}] 배치를 지울까요? (업체 전체에서 지워집니다)`)) return;
+    try {
+      setPresets(await companiesApi.removeDrawingPreset(p.id));
+      if (tool === `preset:${p.id}`) setTool(null);
+    } catch (e) {
+      onError?.(e);
+    }
+  };
+  // 배치 놓기: 누른 자리를 가운데로, 제품은 이 계약의 같은 상품(없으면 같은 이름) 품목에 연결
+  const placePreset = (t, at) => {
+    const p = presets?.find((x) => `preset:${x.id}` === t);
+    if (!p) return;
+    const xs = [...p.icons.map((x) => x.x), ...p.shapes.flatMap((x) => [x.x, x.x2])];
+    const ys = [...p.icons.map((x) => x.y), ...p.shapes.flatMap((x) => [x.y, x.y2])];
+    const dx = Math.min(100 - Math.max(...xs), Math.max(0, at.x - Math.max(...xs) / 2));
+    const dy = Math.min(100 - Math.max(...ys), Math.max(0, at.y - Math.max(...ys) / 2));
+    const lineOf = (x) => {
+      let i = x.productId ? lines.findIndex((l) => Number(l.productId) === x.productId) : -1;
+      if (i < 0 && x.lineName) i = lines.findIndex((l) => l.name === x.lineName);
+      return i < 0 ? null : i;
+    };
+    const ni = p.icons.map((x) => ({ id: newId(), type: x.type, x: clamp100(x.x + dx), y: clamp100(x.y + dy), line: lineOf(x), note: x.note || '' }));
+    const ns = p.shapes.map((x) => ({ ...x, id: newId(), x: clamp100(x.x + dx), y: clamp100(x.y + dy), x2: clamp100(x.x2 + dx), y2: clamp100(x.y2 + dy) }));
+    remember();
+    setIcons([...icons, ...ni].slice(0, 400));
+    setShapes([...shapes, ...ns].slice(0, 300));
+    setDirty(true);
+    const ids = [...ni, ...ns].map((x) => x.id);
+    setMulti(ids.length > 1 ? ids : []);
+    setSel(ids.length === 1 ? ids[0] : null);
+  };
+  // 수량표 붙은 그림 내려받기 (기능 drawingSheet) — 지금 화면의 아이콘·도형 그대로, 보기 층 반영
+  const downloadSheet = async () => {
+    try {
+      setBusy('그림 만드는 중...');
+      await downloadDrawing({ ...active, icons, shapes }, '시공도면', { sheet: { lines }, layers, circuits: plusCircuit });
+    } catch (e) {
+      onError?.(e);
+    } finally {
+      setBusy('');
+    }
   };
   useEffect(() => {
     // 키보드 단축키 (Delete·Ctrl+Z·Ctrl+C/V·화살표 등)
@@ -1131,8 +1309,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {iconPalette}
     </>
   );
-  const shapeButtons = Object.entries(SHAPES).map(([k, v]) => (
-    <button key={k} type="button" className={`dwg-tool ${tool === `shape:${k}` ? 'active' : ''}`} onClick={() => setTool(`shape:${k}`)} title={k === 'text' ? '글자 넣기: 도면을 누르세요' : `${v.label} 그리기: 도면에서 끌어서 그리세요`}>
+  const shapeButtons = Object.entries(SHAPES).filter(([k]) => k !== 'dim' || plusScale).map(([k, v]) => (
+    <button key={k} type="button" className={`dwg-tool ${tool === `shape:${k}` ? 'active' : ''}`} onClick={() => setTool(`shape:${k}`)} title={k === 'text' ? '글자 넣기: 도면을 누르세요' : k === 'dim' ? '치수선: 벽 끝에서 끝까지 끌고 실제 길이(mm)를 넣으면 축척이 정해집니다' : `${v.label} 그리기: 도면에서 끌어서 그리세요`}>
       <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {uxLayout ? '' : v.label}
     </button>
   ));
@@ -1151,7 +1329,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       </select>
     </>
   );
-  const toolLineSel = tool && !isShapeTool(tool) && (
+  const toolLineSel = isIconTool(tool) && (
     <label className="sub-text">
       놓을 아이콘의 제품{' '}
       <select className="input-text" value={toolLine} onChange={(e) => setToolLine(e.target.value)}>
@@ -1215,7 +1393,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       ▦ {uxLayout ? '' : `격자 ${grid ? '켜짐' : '꺼짐'}`}
     </button>
   );
-  const arraySel = proArray && tool && !isShapeTool(tool) && (
+  const arraySel = proArray && isIconTool(tool) && (
     <span className="dwg-array">
       한 번에 놓기 가로
       <select className="input-text" value={arr.cols} onChange={(e) => setArr({ ...arr, cols: Number(e.target.value) })}>
@@ -1239,8 +1417,10 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         ? '도면을 누르면 그 자리에 글자를 넣습니다.'
         : isShapeTool(tool)
           ? `도면에서 끌면 [${SHAPES[tool.slice(6)].label}]이(가) 그려집니다. 고른 도형은 양 끝 손잡이로 크기 조절, 끌어서 옮김.`
+          : isPresetTool(tool)
+            ? `도면을 누르면 그 자리를 가운데로 [${presets?.find((p) => `preset:${p.id}` === tool)?.name || '배치'}]이(가) 한 번에 놓입니다. (✋ 를 누르면 그만)`
           : tool
-            ? `도면을 누르면 [${ICONS[tool].label}] 아이콘이 놓입니다.${uxPlace ? ' 목록에서 도면 위로 끌어다 놓아도 됩니다.' : ''}`
+            ? `도면을 누르면 [${ICONS[tool]?.label || ''}] 아이콘이 놓입니다.${uxPlace ? ' 목록에서 도면 위로 끌어다 놓아도 됩니다.' : ''}`
             : proMulti
               ? '아이콘을 누르면 선택, 끌면 옮김. 빈 곳을 끌거나 Shift+누르기로 여러 개 고르기 → 한꺼번에 옮기기·줄 맞춤. 화살표 키 조금씩, Ctrl+C·V 복사, Ctrl+D 복제, Delete 삭제'
               : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
@@ -1272,21 +1452,22 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         >
           <img src={active.image} alt={active.name} draggable={false} />
           {proSnap && grid && <div className="dwg-grid" style={{ backgroundSize: `${GRID}% ${GRID_Y}%` }} />}
-          <ShapeLayer w={active.w || 1000} h={active.h || 700} shapes={shapes} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} locked={uxSafe} />
-          {icons.map((ic) => (
+          <ShapeLayer w={imgW} h={imgH} shapes={shapesInLayers(shapes, layers)} k={scaleK} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} locked={uxSafe} />
+          {plusCircuit && layers.circuits && <CircuitLayer paths={cPaths} />}
+          {(layers.icons ? icons : []).map((ic) => (
             <DrawingIcon
               key={ic.id}
               type={ic.type}
               selected={ic.id === sel || multi.includes(ic.id)}
               className={isLocked(ic) ? 'locked' : ''}
               title={uxView ? false : [ICONS[ic.type]?.label, lineLabel(lines, ic.line), ic.note].filter(Boolean).join(' · ')}
-              style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)) }}
+              style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)), ...(plusCircuit && layers.circuits && cColors[ic.circuit] ? { outline: `3px solid ${cColors[ic.circuit]}`, outlineOffset: '2px' } : {}) }}
               onPointerDown={(e) => onIconDown(e, ic)}
               onPointerEnter={uxView ? () => setTip(ic.id) : undefined}
               onPointerLeave={uxView ? () => setTip((t) => (t === ic.id ? null : t)) : undefined}
             />
           ))}
-          {ghost && tool && !isShapeTool(tool) && ICONS[tool] &&
+          {ghost && isIconTool(tool) && ICONS[tool] &&
             Array.from({ length: ghostN.cols * ghostN.rows }, (_, k) => (
               <DrawingIcon
                 key={`g${k}`}
@@ -1301,6 +1482,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               <b>{ICONS[tipIcon.type]?.label}</b>
               {Number.isInteger(tipIcon.line) && lines[tipIcon.line] && <div>{lineLabel(lines, tipIcon.line)}</div>}
               {tipIcon.note && <div className="sub-text">{tipIcon.note}</div>}
+              {plusCircuit && tipIcon.circuit && <div className="sub-text">〰 회로 {tipIcon.circuit}</div>}
               {isLocked(tipIcon) && <div className="sub-text">🔒 잠김</div>}
             </div>
           )}
@@ -1383,6 +1565,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           </select>
         ) : null;
       })()}
+      {plusCircuit && pickedIcons().length > 0 && circuitSelect('__keep', (name) => setCircuitOf(pickedIcons().map((ic) => ic.id), name), `아이콘 ${pickedIcons().length}개 회로 지정…`)}
+      {scaleK && multi.length === 2 && pickedIcons().length === 2 && <span className="sub-text">두 아이콘 사이 ≈ {fmtMm(pxLen(pickedIcons()[0], pickedIcons()[1], imgW, imgH) * scaleK)}mm</span>}
       {uxSafe && (
         <>
           <button
@@ -1422,6 +1606,26 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     <div className="dwg-selected">
       <span className="dwg-shape-mark" style={{ color: selShape.color }}>{SHAPES[selShape.kind]?.mark}</span> <b>{SHAPES[selShape.kind]?.label}</b>
       {selShape.kind === 'text' && <input className="input-text" value={selShape.text} onChange={(e) => setSelShape({ text: e.target.value })} maxLength={100} placeholder="글자" />}
+      {selShape.kind === 'dim' && (
+        <label className="sub-text">
+          실제 길이{' '}
+          <input
+            className="input-text dwg-mm"
+            inputMode="numeric"
+            value={selShape.text}
+            onChange={(e) => setSelShape({ text: e.target.value.replace(/[^0-9]/g, '').replace(/^0+/, '').slice(0, 6) })}
+            placeholder={scaleK ? fmtMm(shapeLen(selShape, imgW, imgH) * scaleK) : '예: 3600'}
+            disabled={!plusScale}
+          />{' '}
+          mm {Number(selShape.text) > 0 ? '✓ 축척 기준' : scaleK ? '(비우면 축척으로 계산)' : '— 넣으면 축척 기준이 됩니다'}
+        </label>
+      )}
+      {scaleK && (selShape.kind === 'line' || selShape.kind === 'arrow') && <span className="sub-text">길이 ≈ {fmtMm(shapeLen(selShape, imgW, imgH) * scaleK)}mm</span>}
+      {scaleK && (selShape.kind === 'rect' || selShape.kind === 'ellipse') && (
+        <span className="sub-text">
+          가로 ≈ {fmtMm((Math.abs(selShape.x2 - selShape.x) * imgW * scaleK) / 100)} × 세로 ≈ {fmtMm((Math.abs(selShape.y2 - selShape.y) * imgH * scaleK) / 100)}mm
+        </span>
+      )}
       <span className="dwg-colors">
         {SHAPE_COLORS.map((c) => (
           <button key={c} type="button" className={selShape.color === c ? 'on' : ''} style={{ background: c }} onClick={() => setSelShape({ color: c })} title="색" />
@@ -1459,6 +1663,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
             ))}
           </select>
           <input className="input-text" value={selected.note} onChange={(e) => setSelected({ note: e.target.value })} placeholder="메모 (예: 거실 중앙, 높이 2.4m)" maxLength={100} />
+          {plusCircuit && circuitSelect(selected.circuit || '', (name) => setCircuitOf([selected.id], name))}
           {lockBox(selected, setSelected)}
           <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selected)}>아이콘 삭제</button>
         </>
@@ -1467,6 +1672,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       ) : (
         <span>
           <b>{ICONS[selected.type]?.label}</b> {lineLabel(lines, selected.line)} {selected.note && `· ${selected.note}`}
+          {plusCircuit && selected.circuit && ` · 〰 회로 ${selected.circuit}`}
         </span>
       )}
       <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
@@ -1563,6 +1769,38 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     </div>
   );
 
+  // 도면 2단계: 보기 층 + 수량표 그림 (도구 줄·보기 줄)
+  const plusBar = active && (plusLayers || plusSheet) && (
+    <div className="dwg-plus-bar">
+      {plusLayers && <LayerToggles layers={layers} setLayers={setLayers} hide={plusCircuit ? [] : ['circuits']} />}
+      {plusSheet && (
+        <button type="button" className="btn-link" onClick={downloadSheet} disabled={!!busy} title="도면 아래에 범례·제품별 수량·회로 표를 붙인 그림(PNG) — 지금 보이는 층 그대로">
+          🖼 수량표 붙은 그림 받기
+        </button>
+      )}
+      {scaleK && <span className="sub-text">📏 축척 맞춤 (1px ≈ {scaleK.toFixed(1)}mm)</span>}
+    </div>
+  );
+  // 회로 목록 · 자주 쓰는 배치
+  const pickedN = canEdit ? picked().length : 0;
+  const circuitBox = plusCircuit && active && (canEdit || cPaths.length > 0) && (
+    <CircuitPanel paths={cPaths} canEdit={canEdit} pickedCount={canEdit ? pickedIcons().length : 0} onNew={newCircuit} onRename={renameCircuit} onClear={clearCircuit} onSelect={selectCircuit} />
+  );
+  const presetBox = plusPresets && active && (
+    <PresetPanel
+      presets={presets}
+      tool={tool}
+      pickedCount={pickedN}
+      onPick={(p) => {
+        setTool(`preset:${p.id}`);
+        setMulti([]);
+        setSel(null);
+      }}
+      onSave={savePreset}
+      onRemove={removePreset}
+    />
+  );
+
   // 도면 목록 탭
   const tabsEl = (
     <div className="dwg-tabs">
@@ -1620,16 +1858,28 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               {arraySel}
             </div>
           )}
+          {plusBar}
           {hint}
         </div>
       )}
-      {!canEdit && <div className="dwg-zoom-row">{zoomBtns}</div>}
+      {!canEdit && (
+        <div className="dwg-zoom-row">
+          {zoomBtns}
+          {plusBar}
+        </div>
+      )}
       {stageEl}
       {countBar}
       {multiEl}
       {shapeSelEl}
       {iconSelEl}
       {legendEl}
+      {(circuitBox || presetBox) && (
+        <div className="dwg-plus-panels">
+          {circuitBox}
+          {presetBox}
+        </div>
+      )}
     </>
   );
 
@@ -1656,6 +1906,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           {helpBtn}
         </div>
         <div className="dwg-ux-center">
+          {plusBar}
           {stageEl}
           {countBar}
           {hint}
@@ -1679,6 +1930,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
             <h4>도형·글자 색·굵기</h4>
             <div className="dwg-palette">{penTools}</div>
           </section>
+          {presetBox && <section>{presetBox}</section>}
+          {circuitBox && <section>{circuitBox}</section>}
           <section>{legendEl}</section>
         </div>
       </div>
@@ -1968,8 +2221,10 @@ function PageChooser({ chooser, setChooser, onDone }) {
 }
 
 // 도형·선·글자 그리기 (도면 그림 위 SVG) — 좌표는 도면 그림 크기(w×h) 기준이라 확대해도 비율 그대로
-function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false }) {
+//   치수선(dim): 양 끝 짧은 세로 눈금 + 가운데 길이 글자 (k: 축척 — 없으면 shapes 안의 치수선으로 계산)
+function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false, k }) {
   if (!shapes.length) return null;
+  const kk = k === undefined ? mmPerPx(shapes, w, h) : k;
   // % 좌표 → 그림 픽셀
   const X = (v) => (v * w) / 100;
   const Y = (v) => (v * h) / 100;
@@ -1992,7 +2247,24 @@ function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = f
         let el;
         if (s.kind === 'rect') el = <rect x={X(x1)} y={Y(y1)} width={X(Math.abs(s.x2 - s.x))} height={Y(Math.abs(s.y2 - s.y))} {...common} />;
         else if (s.kind === 'ellipse') el = <ellipse cx={X((s.x + s.x2) / 2)} cy={Y((s.y + s.y2) / 2)} rx={X(Math.abs(s.x2 - s.x) / 2)} ry={Y(Math.abs(s.y2 - s.y) / 2)} {...common} />;
-        else if (s.kind === 'line' || s.kind === 'arrow')
+        else if (s.kind === 'dim') {
+          // 치수선: 선 + 양 끝 눈금(선에 수직) + 가운데 길이
+          const ax = X(s.x), ay = Y(s.y), bx = X(s.x2), by = Y(s.y2);
+          const len = Math.hypot(bx - ax, by - ay) || 1;
+          const nx = (-(by - ay) / len) * w * 0.008, ny = ((bx - ax) / len) * w * 0.008;
+          const fs = w * 0.004 * s.size + 8;
+          el = (
+            <g>
+              <line x1={ax} y1={ay} x2={bx} y2={by} stroke={s.color} strokeWidth={sw(s)} />
+              <line x1={ax - nx} y1={ay - ny} x2={ax + nx} y2={ay + ny} stroke={s.color} strokeWidth={sw(s)} />
+              <line x1={bx - nx} y1={by - ny} x2={bx + nx} y2={by + ny} stroke={s.color} strokeWidth={sw(s)} />
+              <text x={(ax + bx) / 2} y={(ay + by) / 2 - fs * 0.7} fill={s.color} fontSize={fs} fontWeight="700" textAnchor="middle" dominantBaseline="middle" stroke="#fff" strokeWidth={fs * 0.25} paintOrder="stroke">
+                {dimLabel(s, kk, w, h)}
+                {Number(s.text) > 0 ? ' ✓' : ''}
+              </text>
+            </g>
+          );
+        } else if (s.kind === 'line' || s.kind === 'arrow')
           el = <line x1={X(s.x)} y1={Y(s.y)} x2={X(s.x2)} y2={Y(s.y2)} stroke={s.color} strokeWidth={sw(s)} strokeLinecap="round" markerEnd={s.kind === 'arrow' ? `url(#dwg-arrow-${s.color.slice(1)})` : undefined} />;
         else
           el = (
