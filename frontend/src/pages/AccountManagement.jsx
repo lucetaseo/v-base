@@ -18,6 +18,7 @@ const featureMap = (company) =>
 import { addDays, today } from '../utils/date.js';
 import { formatPhone } from '../utils/format.js';
 import { backdrop } from '../utils/backdrop.js';
+import { appUrl } from '../utils/install.js';
 
 // 로그인한 사람에 따라 운영자 화면 또는 실장 계정 화면
 export default function AccountManagement() {
@@ -414,8 +415,15 @@ function SuperAdminView() {
 // ------------------------------------------------------------
 // 관리자: 실장 계정 발급 및 권한 위임
 // ------------------------------------------------------------
+// 자재 담당 계정: '자재 요청 처리' 권한만 (기능 materialApp 이 켜진 업체에서 /업체/material 로 로그인)
+const MATERIAL_PERMISSIONS = ['material.manage'];
+const isMaterialOnly = (perms = []) => perms.length > 0 && perms.every((p) => MATERIAL_PERMISSIONS.includes(p));
+
 function ManagerAccountsView() {
-  const { user, handleError } = useAuth();
+  const { user, handleError, company } = useAuth();
+  // 자재 담당 주소(/업체/material)를 쓰는 업체인지 — 자재 담당 등록 버튼·주소 안내를 이때만 보여 줌
+  const materialOn = hasFeature(company, 'materialApp');
+  const materialLink = materialOn && company?.code ? appUrl(company.code, 'material') : '';
   const [list, setList] = useState([]);
   const [form, setForm] = useState(null);
   const [teamList, setTeamList] = useState([]);
@@ -435,20 +443,30 @@ function ManagerAccountsView() {
   const seq = new Map([...list].sort((a, b) => a.id - b.id).map((m, i) => [m.id, i + 1]));
   const shown = [...list].sort((a, b) => b.id - a.id).filter((m) => !query || m.name.includes(query) || m.loginId.includes(query));
 
-  // [실장 등록] 창 열기 (기본 권한 체크)
-  const openNew = () =>
+  // [실장 등록] 창 열기 (기본 권한 체크) — material 이면 자재 담당용으로 채워서 엶
+  const openNew = (material) =>
     setForm({
       id: null,
       loginId: '',
       password: '',
       name: '',
       phone: '',
-      permissions: DEFAULT_MANAGER_PERMISSIONS,
+      permissions: material === true ? MATERIAL_PERMISSIONS : DEFAULT_MANAGER_PERMISSIONS,
       dataScope: DATA_SCOPES.ALL,
       teamId: '',
       department: '',
-      position: '실장',
+      position: material === true ? '자재담당' : '실장',
     });
+
+  // 자재 담당 주소 복사 (자재 담당님 휴대폰으로 보내기)
+  const copyMaterialLink = async () => {
+    try {
+      await navigator.clipboard.writeText(materialLink);
+      window.alert('자재 담당 주소를 복사했습니다. 아이디·비밀번호와 함께 자재 담당님께 보내 주세요.');
+    } catch {
+      window.prompt('아래 주소를 복사해 주세요.', materialLink);
+    }
+  };
 
   // 권한 하나 체크·해제
   const togglePerm = (key) =>
@@ -503,6 +521,12 @@ function ManagerAccountsView() {
           <li>유피스 PC 및 박람회 태블릿에서 전자계약 시스템을 사용할 직원 계정을 등록/관리합니다.</li>
           <li>실장 계정을 만들고 메뉴별 권한을 체크해 위임합니다. 체크하지 않은 메뉴는 실장 화면에 보이지 않습니다.</li>
           <li>데이터 범위를 “본인 작성 건만”으로 설정하면 실장은 자기가 등록한 계약만 조회/수정할 수 있습니다.</li>
+          {materialOn && (
+            <li>
+              자재 담당은 [📦 자재 담당 등록]으로 만듭니다 (권한 &apos;자재 요청 처리&apos;만). 로그인 주소: <code>{materialLink}</code>{' '}
+              <button type="button" className="btn-link" onClick={copyMaterialLink}>주소 복사</button>
+            </li>
+          )}
         </ul>
       </div>
       <div className="customer-action-bar">
@@ -510,9 +534,14 @@ function ManagerAccountsView() {
           <input className="customer-search-input" placeholder="이름/아이디" value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" className="btn-search-icon">🔍</button>
         </div>
-        <button type="button" className="btn-add-customer" onClick={openNew}>
+        <button type="button" className="btn-add-customer" onClick={() => openNew(false)}>
           + 사용자 등록
         </button>
+        {materialOn && (
+          <button type="button" className="btn-add-customer" onClick={() => openNew(true)}>
+            📦 자재 담당 등록
+          </button>
+        )}
       </div>
 
       <div className="table-responsive">
@@ -541,7 +570,12 @@ function ManagerAccountsView() {
               <tr key={m.id}>
                 <td>{seq.get(m.id)}</td>
                 <td>{m.loginId}</td>
-                <td className="bold-text">{m.name}</td>
+                <td className="bold-text">
+                  {m.name}
+                  {materialOn && m.permissions.includes('material.manage') && (
+                    <div className="sub-text">{isMaterialOnly(m.permissions) ? '📦 자재 담당' : '📦 자재 주소 로그인 가능'}</div>
+                  )}
+                </td>
                 <td>{[m.department || teamName(m.teamId), m.position].filter(Boolean).join(' / ') || '-'}</td>
                 <td>{m.phone || '-'}</td>
                 <td>{m.dataScope === DATA_SCOPES.OWN ? '본인 작성 건만' : '업체 전체'}</td>
@@ -612,6 +646,14 @@ function ManagerAccountsView() {
             </label>
           </Row>
           <Row label="메뉴 권한">
+            {materialOn && (
+              <div className="sub-text">
+                <button type="button" className="btn-link" onClick={() => setForm({ ...form, permissions: MATERIAL_PERMISSIONS })}>
+                  📦 자재 담당 권한만 남기기
+                </button>{' '}
+                — &apos;자재 요청 처리&apos; 권한이 있으면 자재 담당 주소({materialLink})로 로그인할 수 있습니다.
+              </div>
+            )}
             <div className="perm-grid">
               {groups.map((g) => (
                 <div key={g} className="perm-group">

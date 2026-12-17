@@ -57,7 +57,7 @@
 | `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
 | `engineerSettle` | 기사 정산 | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx, EngineerApp.jsx `/m/settle` |
 | `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
-| `materialApp` | 자재 담당 전용 주소 `/업체/material` (로그인 칸 'mat', 직원 + `material.manage`) | services.js `auth.login`(kind `material`), api/sessionSlots.js `SLOTS`, server/page.js `KINDS`, vercel.json | pages/MaterialApp.jsx, App.jsx `pathKind`, LoginPage.jsx |
+| `materialApp` | 자재 담당 전용 주소 `/업체/material` (로그인 칸 'mat', 직원 + `material.manage`) | services.js `auth.login`(kind `material`), api/sessionSlots.js `SLOTS`, server/page.js `KINDS`, vercel.json | pages/MaterialApp.jsx, App.jsx `pathKind`, LoginPage.jsx, AccountManagement.jsx(사용자관리 [자재 담당 등록]) |
 | `materialCalendar` | 특이 자재 달력 (상품 `special` → 시공일 달력·발송 체크 `specialShip`) | api/materials.js `specialMaterials` | components/SpecialMaterialCalendar.jsx, MaterialPage.jsx, MasterSettings.jsx(상품) |
 | `stockShortage` | 계약 대비 재고 부족 (재고 품목 `productIds` × 앞으로 시공할 계약 수량) | services.js `stocks.shortage`·`saveItem` | pages/StockPage.jsx |
 | `scheduleMemoNote` | 일정 메모 = 기사전달사항 (`engineerNote` 한 칸) | contracts.js `setScheduleMemo`, schedule.js `schedules.list` | components/ScheduleManagement.jsx `HouseholdInfo` |
