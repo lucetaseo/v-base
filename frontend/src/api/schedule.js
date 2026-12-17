@@ -244,6 +244,7 @@ export const schedules = {
   async list({ from, to, category, engineerId, status } = {}) {
     const { db, user } = await authorize('schedule.view');
     const engineer = engineerId && engineerId !== 'none' ? db.engineers.find((e) => e.id === Number(engineerId)) : null;
+    const memoNote = hasFeature(companyOf(db, user), 'scheduleMemoNote');
     const out = [];
     readableContracts(db, user) // 일정관리는 회사 전체 일정 (다른 사람 계약은 금액 가림·보기만)
       .filter((c) => !c.deletedAt)
@@ -258,6 +259,7 @@ export const schedules = {
             if (!mine) return;
           }
           const view = contractView(c, user, db);
+          if (memoNote) view.scheduleMemo = c.engineerNote || ''; // 일정 메모 = 기사전달사항 (기능 scheduleMemoNote)
           out.push({ ...view.schedules[stepIndex], stepIndex, contract: view });
         });
       });

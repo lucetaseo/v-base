@@ -154,6 +154,51 @@ export const materials = {
   },
 };
 
+// ---------------- 특이 자재 달력 (기능 materialCalendar) ----------------
+//   상품관리에서 '특이 자재'(실링팬·식탁등 등)로 표시한 상품이 든 계약만, 시공일(회차) 기준으로 달력에
+//   자재 담당이 회차마다 [발송] 체크 → 계약의 specialShip: { [회차]: { at, byName } }
+// 계약의 특이 자재 품목들 (이름 ×수량)
+function specialLines(db, c) {
+  const special = new Set(db.products.filter((p) => p.companyId === c.companyId && p.special).map((p) => p.id));
+  return (c.lineItems || []).filter((l) => l.productId && special.has(Number(l.productId))).map((l) => ({ name: l.name, qty: Number(l.qty) || 1 }));
+}
+export const specialMaterials = {
+  // from~to 시공일의 특이 자재 일정 [{ contractId, stepIndex, date, time, customerName, address, items, shipped }]
+  async calendar({ from = '', to = '' } = {}) {
+    const { db, user } = await office();
+    requireFeature(db, user, 'materialCalendar');
+    const out = [];
+    live(db, user)
+      .filter((c) => c.status !== '취소')
+      .forEach((c) => {
+        const items = specialLines(db, c);
+        if (!items.length) return;
+        (c.schedules || []).forEach((s, stepIndex) => {
+          if (!s.date || (from && s.date < from) || (to && s.date > to)) return;
+          const ship = c.specialShip?.[stepIndex] || null;
+          out.push({ contractId: c.id, stepIndex, date: s.date, time: s.time || s.ampm || '', customerName: c.customerName, address: formatAddress(c), category: c.category, items, shipped: !!ship, shippedAt: ship?.at || '', shippedBy: ship?.byName || '' });
+        });
+      });
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.customerName.localeCompare(b.customerName, 'ko'));
+  },
+  // 발송 체크 / 풀기 (자재 요청 처리 권한)
+  async setShipped(contractId, stepIndex, shipped = true) {
+    const { db, user } = await office();
+    requireFeature(db, user, 'materialCalendar');
+    if (!can(user, 'material.manage')) throw new ApiError('자재 요청 처리 권한이 없습니다.', 'FORBIDDEN');
+    const c = officeContract(db, user, contractId);
+    const i = Number(stepIndex);
+    if (!Number.isInteger(i) || !c.schedules?.[i]) throw new ApiError('시공 회차를 찾을 수 없습니다.', 'NOT_FOUND');
+    const next = { ...(c.specialShip || {}) };
+    if (shipped) next[i] = { at: nowIso(), byName: user.name };
+    else delete next[i];
+    c.specialShip = next;
+    c.updatedAt = nowIso();
+    saveDb(db);
+    return { shipped: !!shipped };
+  },
+};
+
 // ---------------- 기사모바일 ----------------
 async function engineer() {
   const ctx = await authorizeEngineer();

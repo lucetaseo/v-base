@@ -10,11 +10,13 @@ import { setTabApp, tabApp } from '../api/sessionSlots.js';
 // kind: 로그인 주소별 화면
 //   'engineer' /업체주소/m  기사모바일 (기사 계정만)
 //   'manager'  /업체주소/t  상담실장 (직원 계정만, 로그인 뒤 화면은 일반화면과 같음)
+//   'material' /업체주소/material  자재 담당 (직원 계정 + '자재 요청 처리' 권한, 자재 요청 화면만)
 //   'staff'    /업체주소    일반화면 (관리자·실장, 없으면 기사)
 //   기사 아이디와 직원 아이디가 같아도 로그인하는 주소로 구분됨
 const KINDS = {
   engineer: { label: '기사모바일', sub: '시공기사 전용 · 내 일정 확인과 완료 보고' },
   manager: { label: '상담실장', sub: '상담 실장 전용 · 계약 등록과 상담 관리' },
+  material: { label: '자재 담당', sub: '자재 담당 전용 · 자재 요청 접수와 발송 처리' },
   staff: { label: '일반화면', sub: '전자계약 · 시공일정 관리 (관리자 · 실장)' },
 };
 // 예전에 기억해 두던 아이디는 지움 (아이디 자동 저장 기능 없앰 — 같은 기기를 여럿이 쓰는 경우)
@@ -40,7 +42,7 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
     companies.publicInfo(companyCode).then(setCompany).catch(() => setCompany(null));
   }, [companyCode]);
   // 탭 이름: 업체 주소 없으면 운영자 로그인
-  const shortName = !companyCode ? 'VerityBase 운영자' : `${company?.name || ''} ${kind === 'engineer' ? '기사' : kind === 'manager' ? '상담' : ''}`.trim();
+  const shortName = !companyCode ? 'VerityBase 운영자' : `${company?.name || ''} ${kind === 'engineer' ? '기사' : kind === 'manager' ? '상담' : kind === 'material' ? '자재' : ''}`.trim();
   usePageTitle(companyCode ? `${label} 로그인 · ${company?.name ? `${company.name} ` : ''}VerityBase` : 'VerityBase 운영자 로그인', shortName);
   const [loginId, setLoginId] = useState('');
   const [password, setPassword] = useState('');

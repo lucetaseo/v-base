@@ -1,8 +1,8 @@
 // 통계정보 > 재고체크 화면
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { stocks } from '../api/index.js';
+import { products as productsApi, stocks } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { currentPurchaseCategories } from '../constants.js';
+import { currentHasFeature, currentPurchaseCategories } from '../constants.js';
 import { today } from '../utils/date.js';
 import { downloadExcel } from '../utils/excel.js';
 
@@ -20,7 +20,7 @@ const cleanQty = (v) => v.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1');
 const low = (r) => r.minQty > 0 && r.qty <= r.minQty;
 
 // 새 품목 입력 양식
-const emptyItem = () => ({ name: '', category: '공통', spec: '', unit: '통', minQty: '', startQty: '', memo: '' });
+const emptyItem = () => ({ name: '', category: '공통', spec: '', unit: '통', minQty: '', startQty: '', memo: '', productIds: [] });
 // 새 입고·사용·실사 기록 입력 양식
 const emptyMove = () => ({ itemId: '', date: today(), type: '사용', qty: '', memo: '' });
 
@@ -51,6 +51,24 @@ export default function StockPage() {
   const [mode, setMode] = useState('use'); // 위쪽 입력창: 'use' 물품 사용(입고·실사) / 'item' 물품 등록
   const topRef = useRef(null);
   const qtyRef = useRef(null);
+  // 계약 대비 재고 부족 (기능 stockShortage): 재고 품목에 상품 연결 → 시공일 잡힌 계약 수량과 비교
+  const shortOn = currentHasFeature('stockShortage');
+  const [productList, setProductList] = useState([]);
+  const [shortage, setShortage] = useState({}); // { 재고 품목 번호: { need, short, contracts } }
+  const [productQ, setProductQ] = useState('');
+  const loadShortage = useCallback(() => {
+    if (!shortOn) return;
+    stocks
+      .shortage()
+      .then((list) => setShortage(Object.fromEntries(list.map((x) => [x.id, x]))))
+      .catch(() => setShortage({}));
+  }, [shortOn]);
+  // 연결할 상품 목록 · 부족 계산 불러오기
+  useEffect(() => {
+    if (!shortOn) return;
+    productsApi.list().then(setProductList).catch(() => setProductList([]));
+    loadShortage();
+  }, [shortOn, loadShortage]);
 
   const load = useCallback(
     () =>
@@ -76,6 +94,7 @@ export default function StockPage() {
     try {
       await fn();
       await load();
+      loadShortage();
     } catch (err) {
       handleError(err);
     } finally {
@@ -107,6 +126,7 @@ export default function StockPage() {
     setTimeout(() => qtyRef.current?.focus(), 300);
   };
   const lowCount = rows.filter((r) => r.active !== false && low(r)).length;
+  const shortCount = Object.values(shortage).filter((x) => x.short > 0).length;
 
   // 품목 저장 (새로 / 수정)
   const saveItem = (e) => {
@@ -155,6 +175,7 @@ export default function StockPage() {
         <li>실사: 창고에서 실제로 세어 본 남은 수량을 적으면 그 수량으로 맞춰집니다.</li>
         <li>[매입관리]에서 매입을 등록할 때 재고 품목을 고르면 입고가 함께 기록됩니다.</li>
         <li>부족 알림 수량을 정해 두면 그 이하로 남았을 때 빨간색으로 표시됩니다.</li>
+        {shortOn && <li>품목 [수정]에서 <b>연결 상품</b>(예: 실링팬 상품)을 고르면, 오늘 이후 시공일이 잡힌 계약의 수량 합계와 재고를 비교해 모자라면 &apos;계약 예정&apos; 칸에 빨간색으로 보입니다.</li>}
       </ul>
 
       <div className="stock-mode" ref={topRef}>
@@ -246,6 +267,29 @@ export default function StockPage() {
           <span>메모</span>
           <input className="input-text" value={item.memo} onChange={(e) => setItem({ ...item, memo: e.target.value })} />
         </label>
+        {shortOn && (
+          <div className="wide stock-products">
+            <span>
+              연결 상품 <small className="sub-text">— 이 자재가 들어가는 상품(예: 실링팬 상품). 시공일 잡힌 계약의 수량이 재고보다 많으면 빨간색 &apos;계약 대비 부족&apos;</small>
+            </span>
+            <input className="input-text" value={productQ} onChange={(e) => setProductQ(e.target.value)} placeholder="상품 이름 찾기" />
+            <div className="stock-product-list">
+              {productList
+                .filter((p) => (item.productIds || []).includes(p.id) || (productQ.trim() && p.name.includes(productQ.trim())))
+                .slice(0, 40)
+                .map((p) => {
+                  const on = (item.productIds || []).includes(p.id);
+                  return (
+                    <label key={p.id} className={`radio-item ${on ? 'on' : ''}`}>
+                      <input type="checkbox" checked={on} onChange={() => setItem({ ...item, productIds: on ? item.productIds.filter((x) => x !== p.id) : [...(item.productIds || []), p.id] })} /> {p.name}
+                      <small className="sub-text"> {p.category}</small>
+                    </label>
+                  );
+                })}
+              {!(item.productIds || []).length && !productQ.trim() && <span className="sub-text">상품 이름을 적으면 고를 수 있습니다.</span>}
+            </div>
+          </div>
+        )}
         <div className="purchase-form-actions">
           <button type="submit" className="btn-dark-lg sm" disabled={saving}>
             {item.id ? '품목 수정 저장' : '+ 품목 등록'}
@@ -301,6 +345,13 @@ export default function StockPage() {
           <b>{lowCount}개</b>
           <small>부족 알림 수량 이하</small>
         </div>
+        {shortOn && (
+          <div className={`amount-card ${shortCount ? 'due' : 'done'}`}>
+            <span>계약 대비 부족</span>
+            <b>{shortCount}개</b>
+            <small>시공일 잡힌 계약 수량보다 재고가 적음</small>
+          </div>
+        )}
       </div>
 
       <div className="table-responsive">
@@ -312,6 +363,7 @@ export default function StockPage() {
               <th>색상·규격</th>
               <th>현재고</th>
               <th>부족 알림</th>
+              {shortOn && <th>계약 예정</th>}
               <th>최근 기록</th>
               <th />
             </tr>
@@ -319,7 +371,7 @@ export default function StockPage() {
           <tbody>
             {shown.length === 0 && (
               <tr>
-                <td colSpan={7} className="no-data">등록된 재고 품목이 없습니다. 위에서 품목을 등록해 주세요.</td>
+                <td colSpan={shortOn ? 8 : 7} className="no-data">등록된 재고 품목이 없습니다. 위에서 품목을 등록해 주세요.</td>
               </tr>
             )}
             {shown.map((r) => {
@@ -337,6 +389,18 @@ export default function StockPage() {
                     {low(r) && ' · 부족'}
                   </td>
                   <td className="text-right nowrap">{r.minQty ? `${num(r.minQty)} ${r.unit}` : '-'}</td>
+                  {shortOn && (
+                    <td className="text-right nowrap" title={(shortage[r.id]?.contracts || []).map((x) => `${x.date} ${x.customerName} ${num(x.qty)}${r.unit}`).join('\n')}>
+                      {!shortage[r.id] ? (
+                        <span className="sub-text">상품 연결 안 함</span>
+                      ) : (
+                        <>
+                          {num(shortage[r.id].need)} {r.unit}
+                          {shortage[r.id].short > 0 && <b className="text-red"> · {num(shortage[r.id].short)} 부족</b>}
+                        </>
+                      )}
+                    </td>
+                  )}
                   <td className="nowrap sub-text">{last ? `${last.date} ${last.type} ${num(last.qty)}` : '-'}</td>
                   <td className="nowrap" onClick={(e) => e.stopPropagation()}>
                     {r.active !== false && (
@@ -356,7 +420,7 @@ export default function StockPage() {
                       type="button"
                       className="btn-link"
                       onClick={() => {
-                        setItem({ ...r, minQty: String(r.minQty || '') });
+                        setItem({ ...r, minQty: String(r.minQty || ''), productIds: r.productIds || [] });
                         setMode('item');
                         topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }}
@@ -391,6 +455,19 @@ export default function StockPage() {
               닫기
             </button>
           </h3>
+          {shortOn && shortage[picked.id]?.contracts.length > 0 && (
+            <div className="stock-need">
+              <b>시공일 잡힌 계약 {shortage[picked.id].contracts.length}건 · 필요 {num(shortage[picked.id].need)} {picked.unit}</b>
+              {shortage[picked.id].short > 0 && <b className="text-red"> · {num(shortage[picked.id].short)} {picked.unit} 부족</b>}
+              <ul>
+                {shortage[picked.id].contracts.map((x) => (
+                  <li key={x.id}>
+                    {x.date} {x.customerName} — {num(x.qty)} {picked.unit}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="table-responsive">
             <table className="customer-table">
               <thead>

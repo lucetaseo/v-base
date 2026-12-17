@@ -93,6 +93,7 @@ export const SERVICE_NAMES = [
   'photoArchive',
   'backup',
   'materials',
+  'specialMaterials',
   'settlements',
   'callLogs',
   'purchases',

@@ -39,7 +39,8 @@ function webMode() {
 export const isStandalone = () =>
   typeof window !== 'undefined' && (!!window.matchMedia?.('(display-mode: standalone)').matches || !!window.matchMedia?.('(display-mode: window-controls-overlay)').matches || window.navigator.standalone === true);
 
-const KIND = { staff: '', manager: 't', engineer: 'm' };
+const KIND = { staff: '', manager: 't', engineer: 'm', material: 'material' };
+const ICON_KIND = { manager: 't', engineer: 'm' }; // 따로 그린 아이콘이 있는 화면 (자재 담당은 기본 아이콘)
 
 // 로그인한 업체·화면에 맞는 앱 정보로 바꿈 (로그인 뒤 /contracts 같은 주소로 다녀도 설치하면 업체 첫 화면으로)
 export function setAppManifest(code, app) {
@@ -50,8 +51,8 @@ export function setAppManifest(code, app) {
   if (link.getAttribute('href') !== href) link.setAttribute('href', href);
   // 아이폰 홈 화면 아이콘도 화면별로 (상담실장 초록 · 기사모바일 주황)
   const apple = document.querySelector('link[rel="apple-touch-icon"]');
-  const kind = KIND[app] ?? '';
-  if (apple) apple.setAttribute('href', `/apple-touch-icon${kind ? `-${kind}` : ''}.png`);
+  const icon = ICON_KIND[app] || '';
+  if (apple) apple.setAttribute('href', `/apple-touch-icon${icon ? `-${icon}` : ''}.png`);
 }
 
 // 이 화면의 주소 (브라우저처럼 열리는 바로가기용은 ?web=1)

@@ -43,5 +43,6 @@ export const {
   photoArchive,
   backup,
   materials,
+  specialMaterials,
   settlements,
 } = impl;

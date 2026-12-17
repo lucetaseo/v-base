@@ -97,6 +97,7 @@ const SERVICES = {
   photoArchive: services.photoArchive,
   backup: services.backup,
   materials: services.materials,
+  specialMaterials: services.specialMaterials,
   settlements: services.settlements,
 };
 const BLOCKED = new Set(['auth.resetDemoData']);
@@ -114,6 +115,7 @@ const READ_ONLY = new Set([
   'callLogs.list',
   'purchases.list',
   'stocks.list',
+  'stocks.shortage',
   'customers.list',
   'customers.findByPhone',
   'contracts.list',
@@ -131,6 +133,7 @@ const READ_ONLY = new Set([
   'contracts.taxRequests',
   'materials.list',
   'materials.count',
+  'specialMaterials.calendar',
   'settlements.list',
   'contracts.drawingSources',
   'contracts.typePlans',
@@ -176,6 +179,7 @@ const READ_ONLY = new Set([
   'engineerApp.stepPhotos',
   'contracts.receipt',
   'companies.publicInfo',
+  'companies.toolHtml',
   'scheduleSettings.get',
   'fairs.list',
   'engineerApp.myFairs',
@@ -208,7 +212,7 @@ const LIGHT_TABLES = {
   'purchases.save': ['purchases', 'stocks'], // 재고 입고 연결
   'purchases.remove': ['purchases', 'stocks'],
   'stocks.list': ['stocks'],
-  'stocks.saveItem': ['stocks'],
+  'stocks.saveItem': ['stocks', 'products'], // 연결 상품 확인 (기능 stockShortage)
   'stocks.removeItem': ['stocks'],
   'stocks.addMove': ['stocks'],
   'stocks.removeMove': ['stocks'],
@@ -238,6 +242,8 @@ const LIGHT_TABLES = {
   'companies.termsSettings': [], // 계약조건: 업체 표만
   'auditLogs.list': [], // 수정 로그: 로그 표만 (scope.auditLogs)
   'companies.saveQuickLinks': [], // 업체 표만 바꿈
+  'companies.toolUpload': [], // 사내 도구 HTML (기능 toolEmbed)
+  'companies.toolHtml': [],
   'companies.saveContractTerms': [], // 업체 표만 바꿈 (운영자가 전체 업체 계약까지 읽지 않게)
 };
 

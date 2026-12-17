@@ -7722,8 +7722,15 @@ a.import-no:hover {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
   padding: 4px;
 }
-.quick-links-pop a {
+.quick-links-pop a,
+.quick-links-pop button {
   display: flex;
+  width: 100%;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
   flex-direction: column;
   padding: 8px 10px;
   border-radius: 6px;
@@ -7732,10 +7739,12 @@ a.import-no:hover {
   font-size: 14px;
   font-weight: 600;
 }
-.quick-links-pop a:hover {
+.quick-links-pop a:hover,
+.quick-links-pop button:hover {
   background: #ebf4ff;
 }
-.quick-links-pop a .sub-text {
+.quick-links-pop a .sub-text,
+.quick-links-pop button .sub-text {
   font-weight: 400;
   font-size: 11px;
 }
@@ -7882,4 +7891,182 @@ a.import-no:hover {
   .dwg-mbar button.on { background: #eff6ff; }
   .dwg-mbar button:disabled { opacity: 0.35; }
   .dwg-bighit .dwg-icon::after { inset: -14px; }
+}
+
+/* ===== 사내 도구 화면 안에서 열기 (기능 toolEmbed) ===== */
+.tool-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+}
+.tool-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #d6dbe3;
+  background: #f7f9fc;
+}
+.tool-viewer-bar b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-viewer-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}
+.ql-html {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+
+/* ===== 자재 담당 주소 (기능 materialApp) ===== */
+.material-app-body {
+  padding: 12px;
+}
+.material-standalone .page-header {
+  margin-bottom: 8px;
+}
+.material-standalone .page-header .notice-list {
+  font-size: 13px;
+}
+
+/* ===== 특이 자재 달력 (기능 materialCalendar) ===== */
+.smc-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.smc-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  max-width: 720px;
+}
+.smc-week {
+  text-align: center;
+  font-size: 12px;
+  color: #64748b;
+  padding: 2px 0;
+}
+.smc-cell {
+  position: relative;
+  min-height: 52px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: #fff;
+  padding: 4px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+.smc-cell.empty {
+  border: 0;
+  background: none;
+  cursor: default;
+}
+.smc-cell.today {
+  border-color: #3b82f6;
+}
+.smc-cell.picked {
+  background: #ebf4ff;
+  border-color: #2563eb;
+}
+.smc-day {
+  font-size: 13px;
+}
+.smc-badge {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+.smc-badge.left {
+  background: #ef4444;
+  color: #fff;
+}
+.smc-badge.done {
+  background: #dcfce7;
+  color: #15803d;
+}
+.smc-title {
+  margin: 14px 0 6px;
+}
+.smc-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 720px;
+}
+.smc-list li {
+  border: 1px solid #fecaca;
+  background: #fff7f7;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.smc-list li.shipped {
+  border-color: #bbf7d0;
+  background: #f6fef9;
+}
+.smc-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+}
+.smc-items {
+  margin: 4px 0;
+  font-size: 14px;
+}
+.smc-ship {
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* ===== 계약 대비 재고 부족 (기능 stockShortage) ===== */
+.stock-products {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stock-product-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  max-height: 160px;
+  overflow: auto;
+}
+.stock-product-list .radio-item.on {
+  font-weight: 700;
+}
+.stock-need {
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 14px;
+}
+.stock-need ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
 }

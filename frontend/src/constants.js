@@ -104,7 +104,9 @@ export const FEATURES = [
   { key: 'scheduleWhoFilter', parent: 'scheduleBoard', label: '그날 담당별로 골라 보기', on: true },
   { key: 'scheduleMemo', parent: 'scheduleBoard', label: '일정 메모 (집마다 특이사항 · 달력에 📝 표시)', on: true },
   { key: 'scheduleUnitInfo', parent: 'scheduleBoard', label: '세대 정보 펼치기 (상세일정에서 이름 누르면)', on: true },
+  { key: 'scheduleMemoNote', parent: 'scheduleBoard', label: '일정 메모 = 기사전달사항 (한 칸으로 연동 — 달력에서 고치면 기사모바일·계약서에도)', on: true },
   { key: 'quickLinks', label: '바로가기 링크 (상단 [🔗 바로가기] — 사내 도구·매뉴얼·공유 폴더 주소, 기사모바일에도 고를 수 있음)', on: false },
+  { key: 'toolEmbed', parent: 'quickLinks', label: '사내 도구를 프로그램 화면 안에서 열기 (주소 붙이기 · HTML 파일 올리기)', on: true },
   { key: 'contractCopy', label: '계약 복사 (계약 상세 [📄 계약 복사] — 시공 품목·금액·메모까지 같은 내용으로 새 계약 작성)', on: false },
   { key: 'drawingPro', label: '도면 편집 고급 (되돌리기 · 여러 개 선택·정렬 · 여러 개 한 번에 놓기 · 격자·자석 맞춤 · 손가락 확대)', on: false },
   { key: 'drawingUndo', parent: 'drawingPro', label: '되돌리기 · 다시하기 (Ctrl+Z · Ctrl+Y)', on: true },
@@ -128,6 +130,9 @@ export const FEATURES = [
   { key: 'aptTypePlans', label: '아파트 타입별 기본 도면 (아파트관리에서 타입·평면도 등록 → 같은 아파트·타입 계약 도면에서 바로 불러오기 · 계약 도면을 기본 도면으로 저장)', on: false },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
+  { key: 'materialApp', parent: 'materialRequest', label: '자재 담당 전용 주소 (/업체주소/material — 자재 요청 화면만, 휴대폰 앱 설치)', on: true },
+  { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
+  { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)

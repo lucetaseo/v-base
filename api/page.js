@@ -1,5 +1,5 @@
 // Vercel 서버 함수: 업체 로그인 주소의 첫 화면 (실제 처리는 server/page.js)
-//   vercel.json 에서 /:업체, /:업체/(t|m|c), /:업체/c/:고유값 → /api/page?code=&kind=
+//   vercel.json 에서 /:업체, /:업체/(t|m|c|material), /:업체/c/:고유값 → /api/page?code=&kind=
 //   ?manifest=1 이면 그 주소의 홈 화면 앱 정보(manifest)
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
