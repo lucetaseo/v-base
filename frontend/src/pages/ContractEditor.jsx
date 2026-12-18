@@ -143,7 +143,8 @@ function initialForm(contract, company, user) {
 // prefillFrom: 이 계약과 같은 계약자·현장으로 새 시공을 추가할 때 원본 계약 id
 // prefillCategory: 계약 상세의 [+ 청소] 등으로 들어오면 그 구분으로 시작
 // prefillCopy: 계약 복사 (기능 contractCopy) — 이 계약의 품목·금액·메모까지 같은 내용으로 새 계약
-export default function ContractEditor({ contractId, prefillFrom, prefillCategory, prefillCopy, engineers, onClose }) {
+//   autoQuote: 계약 상세의 [📋 도면으로 견적 만들기]에서 왔을 때 — 도면 칸의 견적 만들기 창을 바로 엶 (기능 drawingQuote)
+export default function ContractEditor({ contractId, prefillFrom, prefillCategory, prefillCopy, engineers, onClose, autoQuote = false }) {
   const { user, company, can, handleError } = useAuth();
   const isEdit = !!contractId;
   const showAmount = can('contract.amount');
@@ -646,7 +647,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
         {currentHasFeature('drawings') && (
           <>
             <h3 className="form-section-title">&gt; 시공 도면</h3>
-            <DrawingEditor ref={drawingRef} deferred api={drawingDraft.api} lines={form.lineItems} canEdit onError={handleError} helper={currentHasFeature('drawingTools')} />
+            <DrawingEditor ref={drawingRef} deferred api={drawingDraft.api} lines={form.lineItems} onLines={(lines) => set('lineItems', lines)} autoQuote={autoQuote} canEdit onError={handleError} helper={currentHasFeature('drawingTools')} />
           </>
         )}
 

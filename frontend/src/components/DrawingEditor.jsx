@@ -5,6 +5,7 @@ import { companies as companiesApi, products as productsApi } from '../api/index
 import { currentHasFeature } from '../constants.js';
 import { DRAG_MIME, HelpCard, ItemPicker, Minimap, StartGuide } from './DrawingUx.jsx';
 import { CircuitLayer, CircuitPanel, LayerToggles, PresetPanel } from './DrawingPlus.jsx';
+import DrawingQuote from './DrawingQuote.jsx';
 import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLen, shapeLen, shapesInLayers } from '../utils/drawingPlus.js';
 import { downloadDrawing } from '../utils/drawingImage.js';
 
@@ -21,6 +22,8 @@ import { downloadDrawing } from '../utils/drawingImage.js';
 //   helper: 도면 도우미 (기능 drawingTools) — 계약 품목 버튼(그 품목 아이콘 바로 놓기)·상품별 아이콘 색·견적서↔도면 확인·★스펙 도면
 //     api.sources(q)·api.copy(fromId, opts)·api.preview(fromId) 가 있으면 [같은 아파트 도면 불러오기]
 //   customer: 고객 화면 — 회로·보기 층·수량표 내려받기를 숨김
+//   도면으로 견적 만들기 (기능 drawingQuote): onLines(새 품목 줄) — 계약 등록·수정 화면(deferred)에서 품목을 바로 고침, autoQuote 면 창을 바로 엶
+//     quoteLink() — 계약 상세에서는 계약 수정 화면으로 보냄 (품목을 고치려면 계약 저장이 필요해서)
 //   도면 2단계 (기능 drawingPlus): 치수선·축척(drawingScale) · 회로(drawingCircuit) · 보기 층(drawingLayers)
 //     · 수량표 붙은 그림(drawingSheet) · 자주 쓰는 배치(drawingPresets) — 화면 조각은 DrawingPlus.jsx, 계산은 utils/drawingPlus.js
 export const ICONS = {
@@ -60,6 +63,8 @@ const nextSpaceNames = (used, n) => {
   return out;
 };
 // 지금 도구가 도형(선·네모·글자 등)인지
+// 보통 견적에 넣지 않는 아이콘 (견적서 ↔ 도면 확인 · 도면으로 견적 만들기에서 따로 셈)
+export const NOT_PRICED = ['switch', 'outlet', 'etc'];
 const isShapeTool = (t) => typeof t === 'string' && t.startsWith('shape:');
 // 지금 도구가 '자주 쓰는 배치 놓기'인지 (기능 drawingPresets — 'preset:번호')
 const isPresetTool = (t) => typeof t === 'string' && t.startsWith('preset:');
@@ -109,7 +114,7 @@ const colorStyle = (c) => (c ? { background: c } : {});
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // 도면 편집 본체 (밖에서 ref 로 addFile·저장 등을 부름)
-export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false, customer = false }, ref) {
+export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false, customer = false, onLines, quoteLink, autoQuote = false }, ref) {
   const [list, setList] = useState(null);
   // 도면 도우미: 계약 품목의 아이콘 모양·색 (상품관리) — 화면이 이미 넣어 보냈으면 그대로, 아니면 상품 목록에서
   const [prodMap, setProdMap] = useState(null);
@@ -167,6 +172,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const plusLayers = !customer && currentHasFeature('drawingLayers'); // 보기 층
   const plusSheet = !customer && currentHasFeature('drawingSheet'); // 수량표 붙은 그림 내려받기
   const plusPresets = canEdit && currentHasFeature('drawingPresets'); // 자주 쓰는 배치
+  const plusQuote = canEdit && currentHasFeature('drawingQuote') && !!(onLines || quoteLink); // 도면으로 견적 만들기
+  const [quoteOpen, setQuoteOpen] = useState(false);
   const [layers, setLayers] = useState(ALL_LAYERS);
   const [presets, setPresets] = useState(null);
   const [full, setFull] = useState(false); // 크게 보기 (화면 가득)
@@ -931,6 +938,14 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     </select>
   );
 
+  // 계약 상세의 [📋 도면으로 견적 만들기]로 왔으면: 도면 목록을 다 불러온 뒤 견적 만들기 창을 한 번 엶
+  const autoQuoted = useRef(false);
+  useEffect(() => {
+    if (!autoQuote || !plusQuote || !onLines || list === null || autoQuoted.current) return;
+    autoQuoted.current = true;
+    setQuoteOpen(true);
+  }, [list === null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 자주 쓰는 배치 (기능 drawingPresets): 업체 목록 불러오기
   useEffect(() => {
     if (!plusPresets) return;
@@ -1178,7 +1193,42 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   allIcons.forEach((ic) => {
     if (Number.isInteger(ic.line)) placed[ic.line] = (placed[ic.line] || 0) + 1;
   });
-  const unlinked = allIcons.filter((ic) => !Number.isInteger(ic.line)).length;
+  // 제품 연결 안 된 아이콘 — 스위치·콘센트·기타는 보통 견적에 넣지 않으므로 '다름' 경고에서 빼고 따로 셈
+  const unlinked = allIcons.filter((ic) => !Number.isInteger(ic.line) && !NOT_PRICED.includes(ic.type)).length;
+  const unlinkedEtc = allIcons.filter((ic) => !Number.isInteger(ic.line) && NOT_PRICED.includes(ic.type)).length;
+  // 도면으로 견적 만들기 [적용]: 품목 수량 바꾸기 + 새 품목 추가 → 제품 연결 안 된 아이콘을 새 품목에 연결 (모든 도면)
+  const applyQuote = async ({ qty, add, link }) => {
+    setQuoteOpen(false);
+    const q = new Map(qty);
+    const kindOf = (p) => (p.kind && p.kind !== '패키지' ? '추가시공품목' : '패키지');
+    const added = add.map(({ product: p, count }) => ({
+      productId: p.id,
+      kind: kindOf(p),
+      name: p.name,
+      detail: [p.detail, p.freeDetail && `[무료시공] ${p.freeDetail}`].filter(Boolean).join('\n'),
+      qty: count,
+      unitPrice: p.price,
+    }));
+    onLines([...rawLines.map((l, i) => (q.has(i) ? { ...l, qty: q.get(i) } : l)), ...added]);
+    // 아이콘 종류 → 연결할 품목 줄 (기존 줄 번호 또는 새 줄 'new:k')
+    const to = Object.fromEntries(Object.entries(link).map(([t, v]) => [t, String(v).startsWith('new:') ? rawLines.length + Number(String(v).slice(4)) : v]));
+    if (!Object.keys(to).length) return;
+    const relink = (ics) => ics.map((ic) => (!Number.isInteger(ic.line) && to[ic.type] !== undefined ? { ...ic, line: to[ic.type] } : ic));
+    change(relink(icons));
+    // 다른 도면도 (계약 등록·수정 화면 보관함 — 계약 [저장] 때 함께 저장)
+    try {
+      const others = list.filter((d) => d.id !== activeId && (d.icons || []).some((ic) => !Number.isInteger(ic.line) && to[ic.type] !== undefined));
+      for (const d of others) await api.save({ drawingId: d.id, icons: relink(d.icons) });
+      if (others.length) setList((l) => l.map((d) => (others.includes(d) ? { ...d, icons: relink(d.icons) } : d)));
+    } catch (e) {
+      onError?.(e);
+    }
+  };
+  const quoteBtn = plusQuote && active && (
+    <button type="button" className="btn-dark-sm dwg-quote-btn" onClick={() => (onLines ? setQuoteOpen(true) : quoteLink())} title={onLines ? '모든 도면의 아이콘 수로 계약 품목을 채웁니다' : '계약 수정 화면에서 도면 아이콘 수로 품목을 채웁니다'}>
+      📋 도면으로 견적 만들기
+    </button>
+  );
   // 이 도면 → 아파트 타입 기본 도면으로 저장 (아이콘·도형까지, 아이콘 제품은 품목 이름으로)
   const saveAsType = async () => {
     if (dirty) return window.alert('저장하지 않은 변경이 있습니다. 먼저 [💾 도면 저장]을 눌러 주세요.');
@@ -1345,9 +1395,13 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {deferred ? (
         <span className="sub-text">{dirty ? '✎ 고치는 중 — ' : ''}계약 [저장] 때 함께 저장됩니다</span>
       ) : (
-        <button type="button" className="btn-dark-sm" onClick={save} disabled={!dirty || !!busy}>
-          {dirty ? '💾 도면 저장' : '저장됨'}
-        </button>
+        dirty ? (
+          <button type="button" className="btn-dark-sm" onClick={save} disabled={!!busy}>
+            💾 도면 저장
+          </button>
+        ) : (
+          <span className="dwg-saved" title="고친 내용이 없습니다 — 아이콘·도형을 고치면 [💾 도면 저장] 버튼이 나옵니다">✔ 저장됨</span>
+        )
       )}
       {uxSafe && auto && !deferred && <span className={`dwg-auto ${auto.startsWith('⚠') ? 'bad' : ''}`}>{auto}</span>}
       {confirmable && !deferred && (
@@ -1362,7 +1416,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       )}
       {specOn && !deferred && (
         <button type="button" className={`btn-link ${active.spec ? 'dwg-spec-on' : ''}`} onClick={toggleSpec} title="★ 스펙 도면은 같은 아파트 다른 계약에서 [도면 불러오기] 할 때 맨 위에 나옵니다">
-          {active.spec ? '★ 스펙 도면' : '☆ 스펙 도면으로'}
+          {active.spec ? '★ 스펙 도면 (해제)' : '☆ 스펙 도면으로 지정'}
         </button>
       )}
       {api.saveAsType && !deferred && (
@@ -1370,12 +1424,12 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           🏢 기본 도면으로 저장
         </button>
       )}
-      <button type="button" className="btn-link" onClick={rename}>이름 바꾸기</button>
-      <label className="btn-link">
-        그림 바꾸기
+      <button type="button" className="btn-link" onClick={rename} title="공간 이름 (거실·안방 …)">✏ 이름 변경</button>
+      <label className="btn-link" title="아이콘·도형은 그대로 두고 바탕 도면 그림만 바꿉니다">
+        🖼 도면 그림 교체
         <input type="file" accept={PLAN_ACCEPT} onChange={replaceImage} hidden />
       </label>
-      <button type="button" className="btn-text-danger" onClick={removeActive}>도면 삭제</button>
+      <button type="button" className="btn-text-danger" onClick={removeActive}>🗑 도면 삭제</button>
     </>
   );
   const undoBtns = proUndo && (
@@ -1390,7 +1444,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   );
   const gridBtn = proSnap && (
     <button type="button" className={`dwg-tool ${grid ? 'active' : ''}`} onClick={() => setGrid((g) => !g)} title="격자를 보이고 놓는 자리를 격자에 맞춤 (자석 맞춤은 늘 켜짐)">
-      ▦ {uxLayout ? '' : `격자 ${grid ? '켜짐' : '꺼짐'}`}
+      ▦ {uxLayout ? '' : '격자'}
     </button>
   );
   const arraySel = proArray && isIconTool(tool) && (
@@ -1422,7 +1476,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           : tool
             ? `도면을 누르면 [${ICONS[tool]?.label || ''}] 아이콘이 놓입니다.${uxPlace ? ' 목록에서 도면 위로 끌어다 놓아도 됩니다.' : ''}`
             : proMulti
-              ? '아이콘을 누르면 선택, 끌면 옮김. 빈 곳을 끌거나 Shift+누르기로 여러 개 고르기 → 한꺼번에 옮기기·줄 맞춤. 화살표 키 조금씩, Ctrl+C·V 복사, Ctrl+D 복제, Delete 삭제'
+              ? '누르기 = 고르기 · 끌기 = 옮기기 · 빈 곳 끌기(또는 Shift+누르기) = 여러 개 고르기 · Delete = 지우기'
               : '아이콘을 누르면 선택, 끌면 옮겨집니다. 선택한 아이콘은 아래에서 제품 연결·메모·삭제 (Delete 키로도 삭제).'}
       {uxHelp && (
         <button type="button" className="btn-link" onClick={() => setHelp(true)}>
@@ -1701,7 +1755,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           </div>
         )}
       </div>
-      {quoteOn && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} />}
+      {quoteOn && !renderInfo && lines.length > 0 && <QuoteCheck lines={lines} placed={placed} unlinked={unlinked} unlinkedEtc={unlinkedEtc} />}
+      {quoteBtn}
     </>
   );
   const fullBtn = uxLayout && (
@@ -1839,26 +1894,36 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const classicEditor = active && (
     <>
       {canEdit && (
-        <div className="dwg-toolbar">
-          {placeTools}
-          <div className="dwg-palette dwg-shape-tools">
-            <span className="sub-text">도형·글자</span>
-            {shapeButtons}
-            {penTools}
+        <div className="dwg-toolbar dwg-rows">
+          {/* 줄마다 이름표: 도면(저장·확정) / 놓기(아이콘) / 그리기(도형·글자) / 편집·보기 */}
+          <div className="dwg-row">
+            <span className="dwg-row-label">도면</span>
+            <div className="dwg-row-body">{docActions}</div>
           </div>
-          <div className="inline-fields">
-            {toolLineSel}
-            {zoomBtns}
-            {docActions}
-          </div>
-          {(proUndo || proSnap || proArray) && (
-            <div className="dwg-pro">
-              {undoBtns}
-              {gridBtn}
+          <div className="dwg-row">
+            <span className="dwg-row-label">놓기</span>
+            <div className="dwg-row-body">
+              {placeTools}
+              {toolLineSel}
               {arraySel}
             </div>
-          )}
-          {plusBar}
+          </div>
+          <div className="dwg-row">
+            <span className="dwg-row-label">그리기</span>
+            <div className="dwg-row-body">
+              {shapeButtons}
+              {penTools}
+            </div>
+          </div>
+          <div className="dwg-row">
+            <span className="dwg-row-label">편집·보기</span>
+            <div className="dwg-row-body">
+              {undoBtns}
+              {gridBtn}
+              {zoomBtns}
+              {plusBar}
+            </div>
+          </div>
           {hint}
         </div>
       )}
@@ -1964,6 +2029,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       )}
       {mobileBar}
       {toastEl}
+      {quoteOpen && <DrawingQuote lines={rawLines} icons={allIcons} onApply={applyQuote} onClose={() => setQuoteOpen(false)} />}
       {help && <HelpCard on={{ place: uxPlace, undo: proUndo, multi: proMulti, touch: proTouch, mobile: uxMobile, safe: uxSafe }} onClose={() => setHelp(false)} />}
       {picker && (
         <SourcePicker
@@ -1992,7 +2058,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
 });
 
 // 견적서 ↔ 도면 확인: 계약 품목마다 계약 수량과 모든 도면의 아이콘 수 비교 + 제품 연결 안 된 아이콘
-function QuoteCheck({ lines, placed, unlinked }) {
+function QuoteCheck({ lines, placed, unlinked, unlinkedEtc = 0 }) {
   const rows = lines.map((l, i) => ({ l, n: placed[i] || 0, q: Number(l.qty || 1) }));
   const bad = rows.filter((r) => r.n !== r.q).length + (unlinked ? 1 : 0);
   return (
@@ -2014,6 +2080,11 @@ function QuoteCheck({ lines, placed, unlinked }) {
             <tr className="diff">
               <td colSpan={3}>견적서에 없는(제품 연결 안 된) 아이콘 {unlinked}개</td>
               <td>아이콘을 눌러 제품 연결</td>
+            </tr>
+          )}
+          {unlinkedEtc > 0 && (
+            <tr>
+              <td colSpan={4} className="sub-text">스위치·콘센트·기타 {unlinkedEtc}개는 견적과 따로 셉니다 (확인에서 뺌)</td>
             </tr>
           )}
         </tbody>
