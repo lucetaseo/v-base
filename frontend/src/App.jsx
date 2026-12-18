@@ -1,6 +1,6 @@
 // 화면 전체 틀 — 주소(URL)를 보고 어떤 화면을 보여 줄지 정하고, 위쪽 메뉴를 그림
 //   로그인 전: 로그인·서명·고객 화면 / 로그인 뒤: MainLayout(메뉴 + 각 화면)
-import React, { useEffect, useState } from 'react';
+import React, { Fragment, useEffect, useState } from 'react';
 import { linkProps, match, navigate, useRoute } from './router.js';
 import './App.css';
 
@@ -84,19 +84,19 @@ const MENUS = [
     icon: '⚙️',
     always: true,
     subs: [
-      { key: 'users', label: '사용자관리', path: '/settings/users', visible: (u) => u.role === ROLES.ADMIN },
-      { key: 'engineers', label: '기사관리', path: '/settings/engineers', perm: 'settings.manage' },
-      { key: 'teams', label: '팀관리', path: '/settings/teams', perm: 'settings.manage' },
-      { key: 'products', label: '상품관리', path: '/settings/products', perm: 'settings.manage' },
-      { key: 'apartments', label: '아파트관리', path: '/settings/apartments', perm: 'settings.manage' },
-      { key: 'scheduleSetting', label: '일정관리설정', path: '/settings/schedule', perm: 'settings.manage' },
-      { key: 'import', label: '데이터 가져오기', path: '/settings/import', visible: (u) => u.role === ROLES.ADMIN },
-      { key: 'files', label: '회사 자료 백업', path: '/settings/files', feature: 'companyFiles', visible: (u) => u.role === ROLES.ADMIN || u.role === ROLES.MANAGER },
-      { key: 'photoArchive', label: '시공 사진 정리', path: '/settings/photos', feature: 'photoArchive', visible: (u) => u.role === ROLES.ADMIN },
-      { key: 'backup', label: '전체 자료 내려받기', path: '/settings/backup', feature: 'dataExport', visible: (u) => u.role === ROLES.ADMIN },
-      { key: 'quickLinks', label: '바로가기 링크', path: '/settings/links', perm: 'settings.manage', feature: 'quickLinks' },
-      { key: 'logs', label: '수정로그', path: '/settings/logs', visible: (u) => u.role === ROLES.ADMIN },
-      { key: 'me', label: '내 정보', path: '/me' },
+      { key: 'users', group: 'base', label: '사용자관리', path: '/settings/users', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'engineers', group: 'base', label: '기사관리', path: '/settings/engineers', perm: 'settings.manage' },
+      { key: 'teams', group: 'base', label: '팀관리', path: '/settings/teams', perm: 'settings.manage' },
+      { key: 'products', group: 'base', label: '상품관리', path: '/settings/products', perm: 'settings.manage' },
+      { key: 'apartments', group: 'base', label: '아파트관리', path: '/settings/apartments', perm: 'settings.manage' },
+      { key: 'scheduleSetting', group: 'base', label: '일정관리설정', path: '/settings/schedule', perm: 'settings.manage' },
+      { key: 'import', group: 'data', label: '데이터 가져오기', path: '/settings/import', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'files', group: 'data', label: '회사 자료 백업', path: '/settings/files', feature: 'companyFiles', visible: (u) => u.role === ROLES.ADMIN || u.role === ROLES.MANAGER },
+      { key: 'photoArchive', group: 'data', label: '시공 사진 정리', path: '/settings/photos', feature: 'photoArchive', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'backup', group: 'data', label: '전체 자료 내려받기', path: '/settings/backup', feature: 'dataExport', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'quickLinks', group: 'data', label: '바로가기 링크', path: '/settings/links', perm: 'settings.manage', feature: 'quickLinks' },
+      { key: 'logs', group: 'mine', label: '수정로그', path: '/settings/logs', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'me', group: 'mine', label: '내 정보', path: '/me' },
     ],
   },
 ];
@@ -400,10 +400,14 @@ function MainLayout({ route }) {
       {/* 하위 메뉴 탭 (휴대폰에서도 이동할 수 있도록 화면에 표시) */}
       {current && current.subs.length > 1 && (
         <div className="sub-nav">
-          {current.subs.map((s) => (
-            <a key={s.key} className={subActive(s) ? 'active' : ''} {...linkProps(s.path, go)}>
-              {s.label}
-            </a>
+          {current.subs.map((s, i, arr) => (
+            <Fragment key={s.key}>
+              {/* 설정 탭 묶음 사이 구분선: 기본 정보 | 자료·백업 | 기록·내 정보 */}
+              {i > 0 && s.group && arr[i - 1].group && s.group !== arr[i - 1].group && <span className="sub-nav-sep" aria-hidden="true" />}
+              <a className={subActive(s) ? 'active' : ''} {...linkProps(s.path, go)}>
+                {s.label}
+              </a>
+            </Fragment>
           ))}
         </div>
       )}

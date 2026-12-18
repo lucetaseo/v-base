@@ -36,9 +36,9 @@ export default function SettingsPage() {
 
   return (
     <div className="page-card">
-      <h2>설정</h2>
+      <h2>내 정보</h2>
 
-      <h3 className="section-title">내 정보</h3>
+      <h3 className="section-title">계정</h3>
       <table className="form-grid-table narrow-table">
         <tbody>
           <tr><td className="label-col">아이디</td><td className="input-col">{user.loginId}</td></tr>
@@ -63,7 +63,7 @@ export default function SettingsPage() {
       </form>
 
       <p className="sub-text" style={{ marginTop: 30 }}>
-        브랜드·구분 코드, 알림톡 템플릿 관리는 추후 설정 메뉴에 추가됩니다. 계약서의 계약 조건은 고정이며, 바꾸실 때는 개발 담당에게 요청해 주세요.
+        계약서의 계약 조건과 알림톡 문구는 운영자(VerityBase)가 업체별로 넣어 드립니다. 바꾸실 내용은 운영자에게 알려 주세요.
       </p>
 
       {API_MODE === 'demo' && (

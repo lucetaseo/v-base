@@ -6093,7 +6093,8 @@ button.paper-add { font: inherit; }
 }
 
 /* 데이터 가져오기 제목 번호: 누르면 양식 받기 */
-a.import-no {
+a.import-no,
+span.import-no {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -8150,4 +8151,36 @@ a.import-no:hover {
   .detail-right-section.schedule-pick-hint {
     display: none;
   }
+}
+
+/* 설정 탭 묶음 사이 구분선 */
+.sub-nav-sep {
+  flex-shrink: 0;
+  width: 1px;
+  margin: 6px 6px 0;
+  background: #b8c2d6;
+}
+
+/* 일정관리설정: 저장 버튼을 좁은 표 바로 아래 왼쪽에 */
+.form-bottom-btns.under-narrow {
+  justify-content: flex-start;
+  max-width: 640px;
+}
+
+/* 운영자 업체 목록: 좁은 칸 글자가 세로로 쪼개지지 않게 */
+.company-list th,
+.company-list td:not(:first-child) {
+  white-space: nowrap;
+}
+.company-list td:first-child {
+  min-width: 260px;
+}
+.company-features summary {
+  cursor: pointer;
+  color: #1a6fe0;
+}
+.company-features div {
+  margin-top: 4px;
+  text-align: left;
+  white-space: normal;
 }

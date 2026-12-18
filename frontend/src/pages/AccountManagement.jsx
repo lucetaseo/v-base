@@ -202,7 +202,7 @@ function SuperAdminView() {
       </div>
 
       <div className="table-responsive">
-        <table className="customer-table">
+        <table className="customer-table company-list">
           <thead>
             <tr>
               <th>업체명</th>
@@ -224,15 +224,24 @@ function SuperAdminView() {
                     {c.name}
                     <div className="sub-text">브랜드: {c.brands.join(', ')}</div>
                     <div className="sub-text">시공 구분: {companyCategories(c).join(' · ')}</div>
-                    {FEATURES.some((f) => !f.on && !f.parent && hasFeature(c, f.key)) && (
-                      <div className="sub-text">켠 업체 전용·새 기능: {FEATURES.filter((f) => !f.on && !f.parent && hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
-                    )}
-                    {FEATURES.some((f) => f.parent && hasFeature(c, f.parent) && !hasFeature(c, f.key)) && (
-                      <div className="sub-text">끈 세부 기능: {FEATURES.filter((f) => f.parent && hasFeature(c, f.parent) && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
-                    )}
-                    {FEATURES.some((f) => f.on && !f.parent && !hasFeature(c, f.key)) && (
-                      <div className="sub-text">끈 기본 기능: {FEATURES.filter((f) => f.on && !f.parent && !hasFeature(c, f.key)).map((f) => f.label.split(' (')[0]).join(' · ')}</div>
-                    )}
+                    {/* 기능 목록이 길어 표가 찌그러지지 않게 접어 둠 — 누르면 펼침 */}
+                    {(() => {
+                      const onNew = FEATURES.filter((f) => !f.on && !f.parent && hasFeature(c, f.key));
+                      const offSub = FEATURES.filter((f) => f.parent && hasFeature(c, f.parent) && !hasFeature(c, f.key));
+                      const offBase = FEATURES.filter((f) => f.on && !f.parent && !hasFeature(c, f.key));
+                      if (!onNew.length && !offSub.length && !offBase.length) return null;
+                      const names = (fs) => fs.map((f) => f.label.split(' (')[0]).join(' · ');
+                      return (
+                        <details className="sub-text company-features">
+                          <summary>
+                            기능: 켠 새 기능 {onNew.length}개{offSub.length + offBase.length > 0 && ` · 끈 기능 ${offSub.length + offBase.length}개`}
+                          </summary>
+                          {onNew.length > 0 && <div>켠 업체 전용·새 기능: {names(onNew)}</div>}
+                          {offSub.length > 0 && <div>끈 세부 기능: {names(offSub)}</div>}
+                          {offBase.length > 0 && <div>끈 기본 기능: {names(offBase)}</div>}
+                        </details>
+                      );
+                    })()}
                     {c.code ? (
                       <div className="company-url">
                         <a href={`/${c.code}`} target="_blank" rel="noreferrer">{window.location.host}/{c.code}</a>
