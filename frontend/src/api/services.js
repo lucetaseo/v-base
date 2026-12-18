@@ -24,6 +24,7 @@ import {
 } from './runtime.js';
 import { ROLES, DATA_SCOPES, permissionsOf, isOwnScopeOnly, ALL_PERMISSION_KEYS, can } from '../auth/permissions.js';
 import { digitsOnly, formatPhone } from '../utils/format.js';
+import { PAGES } from '../routePages.js';
 import { CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENTS, brandTerms, companyCategories, hasFeature, parseCategories, parseFeatures, purchaseCategories, termsSource } from '../constants.js';
 import { today } from '../utils/date.js';
 import { AUDIT_KEEP_DAYS, UNDO_KEEP, auditText, skipAudit, undoComparable } from './audit.js';
@@ -229,7 +230,8 @@ export const auth = {
 // ============================================================
 
 // 업체 주소 코드: veritybase.vercel.app/{코드}  (영문 소문자로 시작, 영문 소문자·숫자·-, 2~20자)
-export const RESERVED_CODES = ['admin', 'api', 'sign', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'settings', 'me', 'engineer', 'assets', 'login', 'uffice', 'www', 'c', 'e', 'm'];
+// 화면 이름(routePages.js)과 몇 가지 예약어는 업체 코드로 못 씀
+export const RESERVED_CODES = [...PAGES, 'login', 'uffice', 'www'];
 // 업체 주소 코드 검사 (영문 소문자로 시작, 다른 업체와 겹치면 안 됨)
 function normalizeCode(db, code, exceptId) {
   const v = String(code || '').trim().toLowerCase();

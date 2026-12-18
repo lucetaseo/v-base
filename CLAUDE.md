@@ -36,7 +36,7 @@
 - `session.js` 쿠키 / `health.js` `/api/rpc` 점검 / `bizgo.js` 알림톡 발송 / `ocr.js` 계약서 스캔(Claude, `ANTHROPIC_API_KEY`)
 
 화면 `frontend/src/`
-- `App.jsx` 메뉴·주소 연결 / `pages/ContractPage.jsx` 계약 목록 / `ContractDetail.jsx` 계약 상세 / `ContractEditor.jsx` 계약 등록·수정
+- `App.jsx` 메뉴·주소 연결(새 첫 주소 단어는 `routePages.js` 에) / `pages/ContractPage.jsx` 계약 목록 / `ContractDetail.jsx` 계약 상세 / `ContractEditor.jsx` 계약 등록·수정
 - `pages/StatsPage.jsx` 통계(매출·매입·차액) / `PurchasePage.jsx` 매입관리 / `StockPage.jsx` 재고체크 / `SettlePage.jsx` 기사정산 (통계정보 하위, 기능 `purchases`·`stocks`·`engineerSettle`)
 - `pages/EngineerApp.jsx` 기사모바일 / `ConsultHome.jsx` 상담실장 / `CustomerApp.jsx` 고객확인 / `SignPage.jsx` 서명 / `AccountManagement.jsx` 운영자 업체·계정
 - `pages/settings/` 설정 화면들(가져오기·회사 자료 백업·알림톡·계약조건·수정로그·기사/팀/상품/아파트) / `components/ScheduleManagement.jsx` 일정 달력
