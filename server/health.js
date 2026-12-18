@@ -31,6 +31,7 @@ export async function healthReport() {
     },
     DB연결: '확인 전',
     사진저장소: has('SUPABASE_URL') && has('SUPABASE_SERVICE_ROLE_KEY') ? '설정됨 (새 사진은 Supabase Storage 에 저장)' : '설정 안 됨 (사진은 DB 에 저장) — SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 필요',
+    사진드라이브백업: `구글 ${has('GOOGLE_DRIVE_CLIENT_ID') && has('GOOGLE_DRIVE_CLIENT_SECRET') ? '설정됨' : '설정 안 됨'} · 원드라이브 ${has('ONEDRIVE_CLIENT_ID') && has('ONEDRIVE_CLIENT_SECRET') ? '설정됨' : '설정 안 됨'}`,
   };
   if (!has('DATABASE_URL')) {
     report.DB연결 = 'DATABASE_URL 이 없어 확인할 수 없습니다.';

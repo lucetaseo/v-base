@@ -131,3 +131,10 @@ export async function removeObjects(paths) {
   });
   if (!r.ok) throw new Error(`지우기 실패 ${r.status}`);
 }
+
+// 저장소 파일 하나 내려받기 → Buffer (사진 드라이브 백업 — server/drive.js)
+export async function downloadObject(path) {
+  const r = await fetch(`${base()}/storage/v1/object/${bucket()}/${path}`, { headers: headers() });
+  if (!r.ok) throw new Error(`사진을 저장소에서 읽지 못했습니다 (${r.status}).`);
+  return Buffer.from(await r.arrayBuffer());
+}

@@ -36,5 +36,7 @@ export const alimtalkGateway = () => adapter.alimtalk || null;
 export const fileStore = () => adapter.files || null;
 // 계약서 스캔(OCR, Claude) — 서버에서만. 브라우저 데모 모드는 null
 export const ocrGateway = () => adapter.ocr || null;
+// 사진 드라이브 백업(구글·원드라이브) — 서버에서만 (server/drive.js). 브라우저 데모 모드는 null
+export const driveGateway = () => adapter.drive || null;
 
 export { nextId } from './seed.js';

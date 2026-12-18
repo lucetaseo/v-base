@@ -28,6 +28,7 @@
 - 화면 보기 편하게 기능 `uiTidy`(화면만: App.jsx `ui-tidy`·`SearchFilter.jsx` 조건 더보기·달력 기사 칸, CSS 는 App.css 끝)
 - 바로가기 링크 `companies.saveQuickLinks`(업체 `quickLinks`, 화면 `pages/settings/QuickLinksPage.jsx`) / 계약 복사는 화면만(`utils/contract.js` 의 `copyPrefill`, 주소 `/contracts/new?copy=번호`)
 - `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)
+- `photoDrive.js` 사진 드라이브 백업 `photoDrive`(기능 `photoDrive`, 구글·원드라이브 — 실제 연결·ZIP·올리기는 서버 `server/drive.js`, 열쇠는 `drive_links` 표에 암호화, 화면 `pages/settings/PhotoDrivePage.jsx`)
 - `files.js` 회사 자료 백업 `companyFiles`(파일은 Supabase Storage, 목록은 업체 정보 `files`)
 - `audit.js` 수정로그 문구·되돌리기 자료 / `numbering.js` 계약번호(계약일 순) / `seed.js` 데모 자료·`migrate()` / `sessionSlots.js` 탭별 로그인 칸
 - `constants.js`(src 바로 아래) 브랜드·시공 구분·`FEATURES` 기능 스위치
@@ -35,6 +36,7 @@
 서버 `server/`
 - `handler.js` 요청 처리(호출 목록 `SERVICES`·`READ_ONLY`·`LIGHT_TABLES`·`FOCUS_CALLS`, 잠금·BUSY)
 - `pg.js` DB 읽기/쓰기(`loadSnapshot`·`persistChanges`) / `photoStore.js` 사진 저장소 / `page.js` 업체 주소별 첫 화면·앱 정보(manifest·아이콘)
+- `drive.js` 사진 드라이브 백업(구글·원드라이브 연결·월별 ZIP·자동 6개월, 환경변수 `GOOGLE_DRIVE_*`·`ONEDRIVE_*`)
 - `session.js` 쿠키 / `health.js` `/api/rpc` 점검 / `bizgo.js` 알림톡 발송 / `ocr.js` 계약서 스캔(Claude, `ANTHROPIC_API_KEY`)
 
 화면 `frontend/src/`
