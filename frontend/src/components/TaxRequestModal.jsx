@@ -14,6 +14,68 @@ const bizNo = (n) => (String(n).length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 5
 // 날짜만 (2026-12-13)
 const day = (iso) => (iso ? iso.slice(0, 10) : '');
 
+// 오늘 날짜 (2026-12-18, 이 컴퓨터 시간)
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// 발급 정보 한 줄 (승인번호 · 금액 · 발급일)
+export const issueText = (r) => [r.issueNo && `승인 ${r.issueNo}`, r.issueAmount != null && `${won(r.issueAmount)}원`, r.issueDate].filter(Boolean).join(' · ');
+
+// [발급 완료] 때 승인번호·발급 금액·발급일 적는 창 (기능 taxIssueInfo)
+//   req: { kind, customerName, amount(계약 금액, 모르면 null) } / onDone({ issueNo, issueAmount, issueDate }) — 실패하면 오류를 던짐
+export function TaxDoneDialog({ req, onDone, onClose }) {
+  const [form, setForm] = useState({ issueNo: '', issueAmount: req.amount != null ? String(req.amount) : '', issueDate: todayKey() });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // [발급 완료] — 창은 부른 쪽이 닫음
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await onDone(form);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="modal-overlay" {...backdrop(onClose)}>
+      <form className="customer-reg-modal tax-done-modal" onMouseDown={(e) => e.stopPropagation()} onSubmit={submit}>
+        <div className="modal-top-bar">
+          <h3>&gt; {req.kind} 발급 완료</h3>
+          <button type="button" className="modal-close-x" onClick={onClose}>
+            &times;
+          </button>
+        </div>
+        <p className="sub-text">
+          {req.customerName} 고객 {req.kind}를 국세청(홈택스)에서 발급한 뒤 적어 주세요. 빈 칸으로 두어도 됩니다.
+        </p>
+        <label className="tax-done-field">
+          승인번호
+          <input value={form.issueNo} onChange={set('issueNo')} placeholder="국세청 승인번호" autoFocus />
+        </label>
+        <label className="tax-done-field">
+          발급 금액
+          <input value={form.issueAmount} onChange={set('issueAmount')} inputMode="numeric" placeholder="원" />
+        </label>
+        <label className="tax-done-field">
+          발급일
+          <input type="date" value={form.issueDate} onChange={set('issueDate')} />
+        </label>
+        <p className="sub-text">[발급 완료]를 누르면 계약의 {req.kind} 칸이 '발행완료'로 바뀌고, 고객 화면에도 발급일·금액·승인번호가 보입니다.</p>
+        <div className="form-bottom-btns">
+          <button type="submit" className="btn-dark-lg" disabled={busy}>
+            발급 완료
+          </button>
+          <button type="button" className="btn-dark-lg sm cancel" onClick={onClose}>
+            취소
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 // 요청 목록 창 (onOpenContract: 계약 열기, onChanged: 발급 완료 뒤 목록 새로 고침)
 export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) {
   const { can, handleError } = useAuth();
@@ -21,6 +83,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
   const [rows, setRows] = useState(null);
   const [photo, setPhoto] = useState(null);
   const [busy, setBusy] = useState(0);
+  const [doneFor, setDoneFor] = useState(null); // 승인번호 적는 창을 연 줄 (기능 taxIssueInfo)
 
   // 요청 / 완료 / 전체 탭이 바뀌면 다시 불러오기
   useEffect(() => {
@@ -38,12 +101,14 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
     };
   }, [state, handleError]);
 
-  // [발급 완료] ↔ 되돌리기
-  const toggleDone = async (r) => {
-    if (r.state !== '완료' && !window.confirm(`${r.customerName} 고객 ${r.kind}를 국세청에서 발급하셨나요?\n[확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
+  // [발급 완료] ↔ 되돌리기 (info: 승인번호·금액·발급일)
+  const toggleDone = async (r, info = null) => {
+    if (r.state !== '완료' && !info && currentHasFeature('taxIssueInfo')) return setDoneFor(r); // 먼저 승인번호 적는 창
+    if (r.state !== '완료' && !info && !window.confirm(`${r.customerName} 고객 ${r.kind}를 국세청에서 발급하셨나요?\n[확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
     setBusy(r.contractId);
     try {
-      const nr = await contractApi.setTaxDone(r.contractId, r.state !== '완료');
+      const nr = await contractApi.setTaxDone(r.contractId, r.state !== '완료', info);
+      setDoneFor(null);
       setRows((list) => (state ? list.filter((x) => x.contractId !== r.contractId) : list.map((x) => (x.contractId === r.contractId ? { ...x, ...nr } : x))));
       onChanged?.();
     } catch (e) {
@@ -79,7 +144,8 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
         ...(r.amount != null ? { 계약금액: r.amount } : {}),
         남긴말: r.memo,
         요청일: day(r.requestedAt),
-        발급일: day(r.doneAt),
+        발급일: r.issueDate || day(r.doneAt),
+        ...(currentHasFeature('taxIssueInfo') ? { 승인번호: r.issueNo || '', 발급금액: r.issueAmount ?? '' } : {}),
         처리자: r.doneByName,
       })),
       '영수증요청',
@@ -134,7 +200,8 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
                 {rows.map((r) => (
                   <tr key={r.contractId}>
                     <td>
-                      <span className={`tax-chip ${r.state === '완료' ? 'done' : ''}`}>{r.state === '완료' ? `발급 ${day(r.doneAt)}` : '요청'}</span>
+                      <span className={`tax-chip ${r.state === '완료' ? 'done' : ''}`}>{r.state === '완료' ? `발급 ${r.issueDate || day(r.doneAt)}` : '요청'}</span>
+                      {r.state === '완료' && (r.issueNo || r.issueAmount != null) && <div className="sub-text">{issueText({ ...r, issueDate: '' })}</div>}
                     </td>
                     <td>{r.kind}</td>
                     <td>
@@ -172,6 +239,7 @@ export default function TaxRequestModal({ onClose, onOpenContract, onChanged }) 
         <p className="sub-text">국세청(홈택스)에서 발급한 뒤 [발급 완료]를 누르면 계약의 현금영수증·세금계산서 칸이 '발행완료'로 바뀌고 고객 화면에도 보입니다.</p>
       </div>
       {photo && <PhotoViewer images={photo.images} title={photo.title} onClose={() => setPhoto(null)} />}
+      {doneFor && <TaxDoneDialog req={doneFor} onDone={(info) => toggleDone(doneFor, info)} onClose={() => setDoneFor(null)} />}
     </div>
   );
 }

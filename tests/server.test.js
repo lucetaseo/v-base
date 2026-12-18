@@ -3794,3 +3794,153 @@ test('사내 도구 화면 안에서 열기 (toolEmbed): 화면 안에서 열기
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('현금영수증 발급 정보 (taxIssueInfo): [발급 완료] 때 승인번호·금액·발급일 저장 → 목록·고객 화면·변경이력, 잘못된 값 거부, 완료 취소면 지움, 세부 스위치 끄면 무시', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '승인번호고객', customerPhone: '010-8383-1111', totalAmount: 330000 });
+  const cust = client();
+  await cust.ok('customerApp', 'login', 'thegood', '승인번호고객', '01083831111');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { taxRequest: true } });
+    await cust.ok('customerApp', 'requestTax', c.id, { kind: '현금영수증', number: '01083831111' });
+    // 잘못된 값은 거부 (아무것도 안 바뀜)
+    assert.equal((await admin('contracts', 'setTaxDone', c.id, true, { issueNo: '12#34' })).status, 400);
+    assert.equal((await admin('contracts', 'setTaxDone', c.id, true, { issueAmount: '-5' })).status, 400);
+    assert.equal((await admin('contracts', 'setTaxDone', c.id, true, { issueDate: '2026-13-40' })).status, 400);
+    assert.equal((await admin.ok('contracts', 'get', c.id)).cashReceipt, '발행요청');
+    // 발급 완료 + 승인번호·금액(쉼표)·발급일
+    const row = await admin.ok('contracts', 'setTaxDone', c.id, true, { issueNo: ' 1234-5678 ', issueAmount: '330,000', issueDate: '2026-12-17' });
+    assert.equal(row.issueNo, '1234-5678');
+    assert.equal(row.issueAmount, 330000);
+    assert.equal(row.issueDate, '2026-12-17');
+    const listed = (await admin.ok('contracts', 'taxRequests', { state: '완료' })).find((x) => x.contractId === c.id);
+    assert.equal(listed.issueNo, '1234-5678');
+    const req = (await cust.ok('customerApp', 'me')).contracts.find((x) => x.id === c.id).tax.request;
+    assert.deepEqual([req.state, req.issueNo, req.issueAmount, req.issueDate], ['완료', '1234-5678', 330000, '2026-12-17'], '고객 화면에도');
+    const h = (await admin.ok('contracts', 'get', c.id)).history.find((x) => x.action === '현금영수증 발급 완료');
+    assert.match(h.changes[0].to, /승인번호 1234-5678/);
+    // 완료 취소 → 발급 정보도 지움
+    const undone = await admin.ok('contracts', 'setTaxDone', c.id, false);
+    assert.equal(undone.issueNo, undefined);
+    assert.equal(undone.state, '요청');
+    // 세부 스위치 끄면 발급 정보는 무시 (발급 완료는 그대로 됨)
+    await sup.ok('companies', 'update', good.id, { features: { taxRequest: true, taxIssueInfo: false } });
+    const plain = await admin.ok('contracts', 'setTaxDone', c.id, true, { issueNo: '9999' });
+    assert.equal(plain.state, '완료');
+    assert.equal(plain.issueNo, undefined, '스위치 꺼지면 저장 안 함');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('기사 세금계산서 발행 알림 (settleInvoice): 기사가 보름치 정산 완료 건에 발행 알림 → 사무실 목록 표시·확인·확인 취소, 알림 취소, 권한·세부 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const p = await admin.ok('products', 'save', { name: '계산서등', category: '줄눈', price: 20000, contractPrice: 7000 });
+  const c = await admin.ok('contracts', 'create', {
+    ...base,
+    customerName: '계산서고객',
+    customerPhone: '010-8484-1111',
+    lineItems: [{ productId: p.id, name: '계산서등', qty: 3, unitPrice: 20000 }],
+    schedules: [{ date: '2026-12-02', time: '09:00', assignType: 'engineer', engineerId: gongId }],
+  });
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const period = { from: day, to: day };
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true, settleInvoice: false } });
+    await eng.ok('engineerApp', 'addLinePhotos', c.id, '계산서등#1', [`data:image/png;base64,${'Q'.repeat(400)}`]);
+    assert.equal((await eng('engineerApp', 'invoiceIssued', period)).status, 403, '세부 스위치 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true } });
+    assert.equal((await eng('engineerApp', 'invoiceIssued', period)).status, 400, '정산 완료 건이 없으면 알릴 것 없음');
+    await admin.ok('settlements', 'confirm', c.id, gongId, {});
+    assert.equal((await eng('engineerApp', 'invoiceIssued', {})).status, 400, '기간 필요');
+    // 기사: 발행했어요 → 1건 21,000원
+    const sent = await eng.ok('engineerApp', 'invoiceIssued', { ...period, memo: '승인 77' });
+    assert.deepEqual(sent, { count: 1, amount: 21000 });
+    assert.equal((await eng('engineerApp', 'invoiceIssued', period)).status, 400, '이미 알린 건은 다시 안 됨');
+    let mine = (await eng.ok('engineerApp', 'mySettlements', period)).find((x) => x.contractId === c.id);
+    assert.ok(mine.invoiceAt);
+    assert.equal(mine.invoiceCheckedAt, '');
+    // 사무실 목록에 표시 → [확인] → 기사는 알림 취소 불가
+    let row = (await admin.ok('settlements', 'list', { ...period, state: '정산 완료' })).find((x) => x.contractId === c.id);
+    assert.equal(row.invoiceMemo, '승인 77');
+    assert.equal((await eng('settlements', 'checkInvoice', c.id, gongId)).status, 403, '기사는 사무실 확인 불가');
+    row = await admin.ok('settlements', 'checkInvoice', c.id, gongId, true);
+    assert.ok(row.invoiceCheckedAt);
+    assert.equal(row.invoiceCheckedBy.length > 0, true);
+    assert.equal((await eng('engineerApp', 'invoiceIssued', { ...period, send: false })).status, 400, '확인된 건은 기사가 취소 못 함');
+    // 확인 취소 → 기사 알림 취소 가능 → 다시 알릴 수 있음
+    await admin.ok('settlements', 'checkInvoice', c.id, gongId, false);
+    assert.equal((await eng.ok('engineerApp', 'invoiceIssued', { ...period, send: false })).count, 1);
+    mine = (await eng.ok('engineerApp', 'mySettlements', period)).find((x) => x.contractId === c.id);
+    assert.equal(mine.invoiceAt, '');
+    assert.equal((await admin('settlements', 'checkInvoice', c.id, gongId, true)).status, 404, '알림 없는 건은 확인 불가');
+    assert.ok((await admin.ok('contracts', 'get', c.id)).history.some((h) => h.action === '기사 세금계산서'));
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('상담 문구 모음 (cannedMessages): 설정 권한이 문구·그림 추가·수정·삭제, 직원은 보기만, 기사 불가, 다른 업체와 섞이지 않음, 기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  await admin.ok('users', 'create', { loginId: 'cannedview', password: 'can12345', name: '상담원', permissions: ['contract.view'] });
+  const viewer = client();
+  await viewer.ok('auth', 'login', 'cannedview', 'can12345');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const img = `data:image/png;base64,${'R'.repeat(600)}`;
+  try {
+    assert.equal((await admin('canned', 'list')).status, 403, '기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { cannedMessages: true } });
+    assert.deepEqual(await admin.ok('canned', 'list'), { items: [], canEdit: true });
+    assert.equal((await admin('canned', 'save', { title: '  ' })).status, 400, '이름 필요');
+    let list = await admin.ok('canned', 'save', { group: '시공 안내', title: '시공 전날 안내', text: '내일 오전 9시에 방문합니다.\n주차 부탁드립니다.' });
+    const id = list[0].id;
+    list = await admin.ok('canned', 'save', { title: '색온도 안내', text: '전구색·주백색·주광색이 있습니다.' });
+    assert.equal(list[1].group, '기본', '묶음 비우면 기본');
+    // 그림 붙이기·빼기
+    let ims = await admin.ok('canned', 'addImage', id, img);
+    assert.equal(ims.length, 1);
+    assert.equal((await admin('canned', 'addImage', id, 'data:text/html;base64,AAAA')).status, 400, '그림만');
+    ims = await admin.ok('canned', 'addImage', id, img);
+    assert.equal((await admin.ok('canned', 'list')).items.find((x) => x.id === id).imageCount, 2);
+    ims = await admin.ok('canned', 'removeImage', id, ims[0].id);
+    assert.equal(ims.length, 1);
+    // 직원: 보기·그림 받기만
+    const seen = await viewer.ok('canned', 'list');
+    assert.equal(seen.canEdit, false);
+    assert.equal(seen.items.find((x) => x.id === id).text, '내일 오전 9시에 방문합니다.\n주차 부탁드립니다.');
+    assert.deepEqual((await viewer.ok('canned', 'images', id)).map((x) => x.image), [img]);
+    assert.equal((await viewer('canned', 'save', { title: '몰래' })).status, 403);
+    assert.equal((await viewer('canned', 'addImage', id, img)).status, 403);
+    assert.equal((await eng('canned', 'list')).status, 403, '기사 불가');
+    // 수정 · 삭제 (그림도 같이)
+    list = await admin.ok('canned', 'save', { id, group: '시공 안내', title: '시공 전날 안내 (수정)', text: '바뀐 문구' });
+    assert.equal(list.find((x) => x.id === id).title, '시공 전날 안내 (수정)');
+    assert.equal(list.find((x) => x.id === id).imageCount, 1, '수정해도 그림 수 유지');
+    list = await admin.ok('canned', 'remove', id);
+    assert.ok(!list.some((x) => x.id === id));
+    assert.equal((await admin('canned', 'images', id)).status, 404);
+    // 다른 업체에는 안 보임
+    const other = (await sup.ok('companies', 'list')).find((x) => x.code !== 'thegood' && x.active !== false);
+    if (other) assert.ok(!(other.cannedMessages || []).length);
+    await sup.ok('companies', 'update', good.id, { features: { cannedMessages: false } });
+    assert.equal((await viewer('canned', 'list')).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

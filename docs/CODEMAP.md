@@ -49,14 +49,15 @@
 | `householdLinks` | 세대 참고 링크(30개) | contracts.js `cleanLinks` | ContractEditor.jsx |
 | `customerHelp` · `customerScheduleText` | 고객 페이지 달력·상담 버튼 · 조명 시공일만 | contracts.js `customerApp` | CustomerApp.jsx |
 | `customerLinkExpiry` · `customerLinkOnly` | 고객 링크 30일 · 링크로만 | contracts.js `customerLink`·`linkLogin`, services.js `auth` | ContractDetail.jsx |
-| `taxRequest` (세부: `taxReqCash`·`taxReqInvoice`·`taxReqCert`·`taxReqExcel`) | 현금영수증·세금계산서 요청 (고객 화면 `tax.kinds`·`tax.cert`) | api/taxRequests.js | components/TaxRequestModal.jsx, ContractPage.jsx, CustomerApp.jsx |
+| `taxRequest` (세부: `taxReqCash`·`taxReqInvoice`·`taxReqCert`·`taxReqExcel`·`taxIssueInfo`) | 현금영수증·세금계산서 요청 (고객 화면 `tax.kinds`·`tax.cert`) / `taxIssueInfo`: [발급 완료] 때 승인번호·금액·발급일 (`cleanIssueInfo`, 계약 `taxRequest.issueNo`·`issueAmount`·`issueDate`) | api/taxRequests.js, contracts.js `setTaxDone` | components/TaxRequestModal.jsx(`TaxDoneDialog`), CustomerLinkBox.jsx, ContractPage.jsx, CustomerApp.jsx |
 | `photoArchive` | 시공 사진 정리 | api/photoArchive.js | pages/settings/PhotoArchivePage.jsx |
 | `callLog` | 상담내역 | services.js `callLogs` | App.jsx |
 | `scheduleBoard` (세부: `scheduleTeamColor`·`scheduleWhoFilter`·`scheduleMemo`·`scheduleUnitInfo`) | 일정 달력 개선(팀 색·필터·메모·세대 정보) — 화면 변수 `teamColorOn`·`whoOn`·`memoOn`·`unitOn` | contracts.js `setScheduleMemo` | ScheduleManagement.jsx, MasterSettings.jsx(팀 색) |
 | `scheduleLock` | 시공일·기사배정 권한 | contracts.js | ContractEditor.jsx |
 | `quickLinks` | 바로가기 링크 | services.js `companies.saveQuickLinks`, `auth.me` | pages/settings/QuickLinksPage.jsx, App.jsx, EngineerApp.jsx |
 | `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
-| `engineerSettle` | 기사 정산 | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx, EngineerApp.jsx `/m/settle` |
+| `engineerSettle` (세부: `settleInvoice`) | 기사 정산 / `settleInvoice`: 기사 세금계산서 발행 알림 (`engineerApp.invoiceIssued` → 정산 `settles[기사].invoice` → `settlements.checkInvoice`) | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx(`MySettle`), EngineerApp.jsx `/m/settle` |
+| `cannedMessages` | 상담 문구 모음 (업체 `cannedMessages`, 그림은 사진 표 kind `cannedImage`·contractId `CANNED_SLOT`) | api/canned.js (`canned.*`), server/handler.js `CANNED_IMAGE_CALLS` | components/CannedMessages.jsx (`CannedButton`), App.jsx 상단 버튼 |
 | `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
 | `materialApp` | 자재 담당 전용 주소 `/업체/material` (로그인 칸 'mat', 직원 + `material.manage`) | services.js `auth.login`(kind `material`), api/sessionSlots.js `SLOTS`, server/page.js `KINDS`, vercel.json | pages/MaterialApp.jsx, App.jsx `pathKind`, LoginPage.jsx, AccountManagement.jsx(사용자관리 [자재 담당 등록]) |
 | `materialCalendar` | 특이 자재 달력 (상품 `special` → 시공일 달력·발송 체크 `specialShip`) | api/materials.js `specialMaterials` | components/SpecialMaterialCalendar.jsx, MaterialPage.jsx, MasterSettings.jsx(상품) |

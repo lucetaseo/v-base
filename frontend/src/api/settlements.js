@@ -7,7 +7,9 @@
 //   4) 사무실(권한 settle.manage)이 확인 → '정산 완료' (그때 금액을 고정해 c.settles 에 남김, 추가·차감 금액 가능)
 //   기간: 보름 단위 (1~15일 / 16일~말일) — 시공 완료일(마지막 품목 사진 날, 한국 날짜) 기준
 //   c.lineDone: { [lineKey]: { engineerId, engineerName, at, count } }
-//   c.settles:  { [engineerId]: { engineerName, base, adjust, memo, amount, lines: [{ name, qty, price }], doneAt, doneBy } }
+//   c.settles:  { [engineerId]: { engineerName, base, adjust, memo, amount, lines: [{ name, qty, price }], doneAt, doneBy, invoice } }
+//   기사 세금계산서 발행 알림 (기능 settleInvoice): 기사가 보름치 정산 완료 건에 [🧾 계산서 발행했어요]
+//     → 그 건마다 invoice: { at, memo, checkedAt, checkedBy } → 사무실 기사정산 화면에 표시, 정산 담당이 [확인]
 // ============================================================
 import { ApiError, authorize, authorizeEngineer, nowIso, requireFeature } from './core.js';
 import { saveDb } from './runtime.js';
@@ -73,6 +75,10 @@ export function settleRowsOf(db, c) {
       doneAt: s?.doneAt || '',
       doneDate: kstDate(s?.doneAt), // 정산일 (한국 날짜)
       doneBy: s?.doneBy || '',
+      invoiceAt: s?.invoice?.at || '', // 기사가 세금계산서 발행했다고 알린 때 (기능 settleInvoice)
+      invoiceMemo: s?.invoice?.memo || '',
+      invoiceCheckedAt: s?.invoice?.checkedAt || '',
+      invoiceCheckedBy: s?.invoice?.checkedBy || '',
     };
   });
 }
@@ -156,6 +162,21 @@ export const settlements = {
     const c = findSettleContract(db, user, contractId);
     const keys = new Set(Object.entries(c.lineDone || {}).filter(([, d]) => d.engineerId === Number(engineerId)).map(([k]) => k));
     return listStepPhotos(db, c).filter((p) => keys.has(p.lineKey));
+  },
+
+  // 기사 세금계산서 발행 알림 [확인] / 확인 취소 (기능 settleInvoice)
+  async checkInvoice(contractId, engineerId, checked = true) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    requireFeature(db, user, 'settleInvoice');
+    const c = findSettleContract(db, user, contractId);
+    const s = c.settles?.[Number(engineerId)];
+    if (!s?.invoice) throw new ApiError('기사가 세금계산서 발행을 알린 건이 아닙니다.', 'NOT_FOUND');
+    c.settles = { ...c.settles, [Number(engineerId)]: { ...s, invoice: { ...s.invoice, checkedAt: checked ? nowIso() : '', checkedBy: checked ? user.name : '' } } };
+    addHistory(c, user, '기사 세금계산서', [{ label: `${s.engineerName} 기사`, from: checked ? '발행 알림' : '확인', to: checked ? '확인' : '확인 취소' }]);
+    c.updatedAt = nowIso();
+    saveDb(db);
+    return settleRowsOf(db, c).find((r) => r.engineerId === Number(engineerId));
   },
 
   // 정산 완료 되돌리기 (잘못 눌렀을 때)
@@ -257,6 +278,29 @@ export const engineerSettle = {
   async mySettlements({ from, to } = {}) {
     const { db, user } = await authorizeEngineer();
     requireFeature(db, user, FEATURE);
-    return allRows(db, user.companyId, { from, to, engineerId: user.engineerId }).map(({ address, status, memo, doneBy, ...r }) => ({ ...r, memo }));
+    return allRows(db, user.companyId, { from, to, engineerId: user.engineerId }).map(({ address, status, memo, doneBy, invoiceCheckedBy, ...r }) => ({ ...r, memo }));
+  },
+
+  // 세금계산서 발행했어요 (기능 settleInvoice): 이 기간 내 정산 완료 건 중 아직 알리지 않은 것 모두 → 사무실 기사정산 화면에 표시
+  //   send=false 면 알림 취소 (사무실이 아직 [확인] 안 한 것만)
+  async invoiceIssued({ from, to, memo = '', send = true } = {}) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, FEATURE);
+    requireFeature(db, user, 'settleInvoice');
+    if (!isDateKey(from) || !isDateKey(to)) throw new ApiError('정산 기간을 골라 주세요.');
+    const rows = allRows(db, user.companyId, { from, to, state: '정산 완료', engineerId: user.engineerId }).filter((r) => (send ? !r.invoiceAt : r.invoiceAt && !r.invoiceCheckedAt));
+    if (!rows.length) throw new ApiError(send ? '이 기간에 계산서를 알릴 정산 완료 건이 없습니다.' : '취소할 알림이 없습니다. (사무실이 이미 확인한 건은 취소할 수 없습니다)');
+    const note = String(memo || '').trim().slice(0, 200);
+    const at = nowIso();
+    rows.forEach((r) => {
+      const c = db.contracts.find((x) => x.id === r.contractId);
+      const s = c.settles[user.engineerId];
+      const { invoice, ...rest } = s; // eslint-disable-line no-unused-vars
+      c.settles = { ...c.settles, [user.engineerId]: send ? { ...rest, invoice: { at, memo: note, checkedAt: '', checkedBy: '' } } : rest };
+      addHistory(c, user, '기사 세금계산서', [{ label: `${s.engineerName} 기사`, from: send ? '-' : '발행 알림', to: send ? `발행 알림 (${won(s.amount)}원)` : '알림 취소' }]);
+      c.updatedAt = at;
+    });
+    saveDb(db);
+    return { count: rows.length, amount: rows.reduce((sum, r) => sum + r.amount, 0) };
   },
 };

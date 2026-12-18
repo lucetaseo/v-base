@@ -1170,13 +1170,16 @@ export const contracts = {
       })
       .sort((x, y) => (x.state === y.state ? String(y.requestedAt).localeCompare(String(x.requestedAt)) : x.state === '요청' ? -1 : 1));
   },
-  // 발급 완료 / 완료 취소
-  async setTaxDone(id, done = true) {
+  // 발급 완료 / 완료 취소 — info: { issueNo 승인번호, issueAmount 발급 금액, issueDate 발급일 } (기능 taxIssueInfo 가 꺼져 있으면 무시)
+  async setTaxDone(id, done = true, info = null) {
     const { db, user } = await authorize('contract.edit');
     requireFeature(db, user, 'taxRequest');
     const c = findContract(db, user, id);
-    const r = setTaxDone(c, user, !!done);
-    addHistory(c, user, done ? `${c.taxRequest.kind} 발급 완료` : `${c.taxRequest.kind} 발급 완료 취소`, [{ label: c.taxRequest.kind, from: r.before, to: r.after }]);
+    const withInfo = !!done && !!info && hasFeature(companyOf(db, user), 'taxIssueInfo');
+    const r = setTaxDone(c, user, !!done, withInfo ? info : null);
+    const t = c.taxRequest;
+    const detail = [t.issueNo && `승인번호 ${t.issueNo}`, t.issueAmount != null && `${won(t.issueAmount)}원`, t.issueDate].filter(Boolean).join(' · ');
+    addHistory(c, user, done ? `${t.kind} 발급 완료` : `${t.kind} 발급 완료 취소`, [{ label: t.kind, from: r.before, to: detail ? `${r.after} (${detail})` : r.after }]);
     saveDb(db);
     return taxRequestRow(c);
   },

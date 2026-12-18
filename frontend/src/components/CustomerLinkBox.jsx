@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import { contracts as contractApi } from '../api/index.js';
 import PhotoViewer from './PhotoViewer.jsx';
+import { TaxDoneDialog, issueText } from './TaxRequestModal.jsx';
+import { currentHasFeature } from '../constants.js';
 
 // 사업자번호(10자리)·전화번호를 읽기 쉽게 하이픈(-) 넣기
 const numText = (n) => (String(n).length === 10 ? `${n.slice(0, 3)}-${n.slice(3, 5)}-${n.slice(5)}` : String(n).replace(/^(\d{3})(\d{3,4})(\d{4})$/, '$1-$2-$3'));
@@ -70,11 +72,14 @@ export function TaxRequestLine({ contract, canEdit, onChanged, onError }) {
   const r = contract.taxRequest;
   const done = contract[r.kind === '세금계산서' ? 'taxInvoice' : 'cashReceipt'] === '발행완료';
   const [photo, setPhoto] = useState(null);
-  // 발급 완료 ↔ 다시 미발급 (고객 화면에도 반영)
-  const toggle = async () => {
-    if (!done && !window.confirm(`국세청에서 ${r.kind}를 발급하셨나요? [확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
+  const [asking, setAsking] = useState(false); // 승인번호 적는 창 (기능 taxIssueInfo)
+  // 발급 완료 ↔ 다시 미발급 (고객 화면에도 반영) — info: 승인번호·금액·발급일
+  const toggle = async (info = null) => {
+    if (!done && !info && currentHasFeature('taxIssueInfo')) return setAsking(true);
+    if (!done && !info && !window.confirm(`국세청에서 ${r.kind}를 발급하셨나요? [확인]을 누르면 '발급 완료'로 바뀌고 고객 화면에도 보입니다.`)) return;
     try {
-      await contractApi.setTaxDone(contract.id, !done);
+      await contractApi.setTaxDone(contract.id, !done, info);
+      setAsking(false);
       onChanged();
     } catch (e) {
       onError(e);
@@ -92,7 +97,8 @@ export function TaxRequestLine({ contract, canEdit, onChanged, onError }) {
   };
   return (
     <div className="cust-link-box">
-      <span className={`tax-chip ${done ? 'done' : ''}`}>{done ? `발급 완료 ${day(r.doneAt)}` : '요청'}</span>
+      <span className={`tax-chip ${done ? 'done' : ''}`}>{done ? `발급 완료 ${r.issueDate || day(r.doneAt)}` : '요청'}</span>
+      {done && (r.issueNo || r.issueAmount != null) && <span className="sub-text">{issueText({ ...r, issueDate: '' })}</span>}
       <b>{r.kind}</b>
       <span>
         {numText(r.number)}
@@ -107,11 +113,12 @@ export function TaxRequestLine({ contract, canEdit, onChanged, onError }) {
         </button>
       )}
       {canEdit && (
-        <button type="button" className={done ? 'btn-link' : 'btn-dark-sm'} onClick={toggle}>
+        <button type="button" className={done ? 'btn-link' : 'btn-dark-sm'} onClick={() => toggle()}>
           {done ? '완료 취소' : '발급 완료'}
         </button>
       )}
       {photo && <PhotoViewer images={photo} title={`${contract.customerName} — 사업자등록증`} onClose={() => setPhoto(null)} />}
+      {asking && <TaxDoneDialog req={{ kind: r.kind, customerName: contract.customerName, amount: null }} onDone={(info) => toggle(info)} onClose={() => setAsking(false)} />}
     </div>
   );
 }

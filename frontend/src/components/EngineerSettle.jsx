@@ -9,6 +9,7 @@ import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
+import { currentHasFeature } from '../constants.js';
 
 // 사진을 몇 장씩 나눠 보낼지
 const PER_SEND = 5; // 서버가 한 번에 받는 장수 (stepPhotos.js STEP_PHOTOS_PER_SEND)
@@ -190,6 +191,28 @@ export function MySettle() {
   const sum = (s) => (rows || []).filter((r) => r.state === s).reduce((t, r) => t + r.amount, 0);
   // 상태 s 인 정산 건수
   const n = (s) => (rows || []).filter((r) => r.state === s).length;
+  // 세금계산서 발행 알림 (기능 settleInvoice): 정산 완료 건 중 아직 안 알린 것 / 알렸지만 사무실이 아직 확인 안 한 것
+  const invoiceOn = currentHasFeature('settleInvoice');
+  const doneRows = (rows || []).filter((r) => r.state === '정산 완료');
+  const notSent = doneRows.filter((r) => !r.invoiceAt);
+  const waiting = doneRows.filter((r) => r.invoiceAt && !r.invoiceCheckedAt);
+  const [memo, setMemo] = useState('');
+  const [sending, setSending] = useState(false);
+  // [🧾 계산서 발행했어요] / [알림 취소]
+  const sendInvoice = async (send) => {
+    if (!send && !window.confirm('세금계산서 발행 알림을 취소할까요? (사무실이 아직 확인하지 않은 것만 취소됩니다)')) return;
+    setSending(true);
+    try {
+      const r = await engineerApp.invoiceIssued({ from: period.from, to: period.to, memo, send });
+      if (send) window.alert(`${r.count}건 ${won(r.amount)}원 — 사무실에 세금계산서 발행을 알렸습니다.`);
+      setMemo('');
+      load();
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setSending(false);
+    }
+  };
   return (
     <div className="engineer-body">
       <div className="settle-period">
@@ -218,6 +241,29 @@ export function MySettle() {
           <small>{n('정산 완료')}건</small>
         </div>
       </div>
+      {invoiceOn && doneRows.length > 0 && (
+        <div className="my-invoice-box">
+          {notSent.length > 0 ? (
+            <>
+              <b>
+                🧾 정산 완료 {notSent.length}건 {won(notSent.reduce((t, r) => t + r.amount, 0))}원
+              </b>
+              <span className="sub-text">세금계산서를 발행하셨으면 눌러 주세요. 사무실 기사정산 화면에 바로 표시됩니다.</span>
+              <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="남길 말 (예: 승인번호, 발행일)" maxLength={200} />
+              <button type="button" className="btn-dark-lg" disabled={sending} onClick={() => sendInvoice(true)}>
+                🧾 계산서 발행했어요
+              </button>
+            </>
+          ) : (
+            <span>🧾 이 기간 계산서 발행 알림 보냄 · 사무실 확인 {doneRows.length - waiting.length}/{doneRows.length}건</span>
+          )}
+          {waiting.length > 0 && (
+            <button type="button" className="btn-link" disabled={sending} onClick={() => sendInvoice(false)}>
+              알림 취소
+            </button>
+          )}
+        </div>
+      )}
       <p className="sub-text">계약 › [품목 완료 사진]을 모든 품목에 올리면 정산 대기로 넘어갑니다. 진행 중은 기간과 상관없이 모두 보입니다.</p>
       {!rows ? (
         <p className="page-loading">불러오는 중...</p>
@@ -240,6 +286,7 @@ export function MySettle() {
                 </div>
                 {r.missing > 0 && <div className="settle-warn">사진 없는 품목: {r.missingNames.join(', ')}</div>}
                 {r.finishedDate && <div className="sub-text">시공 완료 {r.finishedDate}{r.doneDate ? ` · 정산 ${r.doneDate}` : ''}</div>}
+                {invoiceOn && r.invoiceAt && <div className="sub-text">🧾 계산서 발행 알림 {r.invoiceAt.slice(0, 10)}{r.invoiceCheckedAt ? ' · 사무실 확인' : ' · 확인 기다림'}</div>}
               </button>
             );
           })}

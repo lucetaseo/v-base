@@ -53,6 +53,7 @@ export { photoArchive } from './photoArchive.js';
 export { backup } from './backup.js';
 export { materials, specialMaterials } from './materials.js';
 export { settlements } from './settlements.js';
+export { canned } from './canned.js';
 export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from './schedule.js';
 
 // ============================================================

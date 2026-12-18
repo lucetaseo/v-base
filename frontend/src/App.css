@@ -8184,3 +8184,38 @@ a.import-no:hover {
   text-align: left;
   white-space: normal;
 }
+
+/* 현금영수증·세금계산서 [발급 완료] 때 승인번호·금액·발급일 적는 창 (기능 taxIssueInfo) */
+.tax-done-modal { max-width: 420px; display: flex; flex-direction: column; gap: 10px; }
+.tax-done-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.tax-done-field input { padding: 8px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 15px; }
+
+/* 기사 세금계산서 발행 알림 (기능 settleInvoice) — 사무실 기사정산 · 기사모바일 [정산] */
+.settle-invoice-alert { display: block; width: 100%; margin: 8px 0; padding: 10px 14px; border: 1px solid #f0b429; background: #fff8e1; color: #7a4d00; border-radius: 8px; font-weight: 600; text-align: left; cursor: pointer; }
+.settle-invoice { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: #fff3cd; color: #7a4d00; font-size: 13px; }
+.settle-invoice.checked { background: #e6f4ea; color: #1e6b34; }
+.my-invoice-box { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; padding: 12px; border: 1px solid #f0b429; background: #fffbea; border-radius: 10px; }
+.my-invoice-box input { padding: 8px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 15px; }
+
+/* 상담 문구 모음 (기능 cannedMessages) — 상단 [💬 상담 문구] 창 */
+.canned-modal { width: min(760px, 96vw); max-height: 90vh; display: flex; flex-direction: column; gap: 10px; position: relative; }
+.canned-bar { display: flex; gap: 8px; align-items: center; }
+.canned-search { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 15px; }
+.canned-groups { display: flex; flex-wrap: wrap; gap: 6px; }
+.canned-list { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.canned-card { border: 1px solid #dde2ec; border-radius: 10px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 8px; }
+.canned-card-head { display: flex; align-items: center; gap: 8px; }
+.canned-group { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #eef2fb; color: #2f5bea; white-space: nowrap; }
+.canned-admin { margin-left: auto; display: flex; gap: 10px; }
+.canned-text { margin: 0; white-space: pre-wrap; word-break: keep-all; font-family: inherit; font-size: 14px; line-height: 1.55; color: #333; background: #f7f8fb; border-radius: 6px; padding: 8px 10px; max-height: 180px; overflow-y: auto; }
+.canned-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.canned-images { display: flex; flex-wrap: wrap; gap: 10px; }
+.canned-thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 120px; }
+.canned-thumb img { width: 120px; height: 90px; object-fit: contain; background: #f2f4f8; border: 1px solid #dde2ec; border-radius: 6px; }
+.canned-toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); background: #14213d; color: #fff; padding: 8px 16px; border-radius: 20px; font-size: 14px; white-space: nowrap; }
+.canned-editor { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.canned-editor label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+.canned-editor input, .canned-editor textarea { padding: 8px 10px; border: 1px solid #ccd; border-radius: 6px; font-size: 15px; font-family: inherit; font-weight: 400; }
+.canned-editor-images { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
+.canned-add-image { width: 120px; height: 90px; display: flex !important; align-items: center; justify-content: center; border: 2px dashed #b8c2d6; border-radius: 6px; color: #4a5568; cursor: pointer; font-weight: 400 !important; }
+.btn-link.danger { color: #c0392b; }

@@ -39,6 +39,7 @@ import PhotoArchivePage from './pages/settings/PhotoArchivePage.jsx';
 import CompanyFilesPage from './pages/settings/CompanyFilesPage.jsx';
 import BackupPage from './pages/settings/BackupPage.jsx';
 import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.jsx';
+import { CannedButton } from './components/CannedMessages.jsx';
 import { EngineerSettings, TeamSettings, ProductSettings, ApartmentSettings, ScheduleSettings } from './pages/settings/MasterSettings.jsx';
 
 // 메뉴 정의. 새 메뉴는 여기에 추가하고 주소(path)와 필요한 권한(perm)만 지정하면 됩니다.
@@ -409,6 +410,7 @@ function MainLayout({ route }) {
             </button>
           )}
           {hasFeature(company, 'quickLinks') && <QuickLinksMenu links={company?.quickLinks} />}
+          {hasFeature(company, 'cannedMessages') && <CannedButton />}
         </div>
         <div className="welcome">
           {API_MODE === 'demo' && (
