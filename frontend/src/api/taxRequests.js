@@ -1,12 +1,14 @@
 // ============================================================
 // 고객 현금영수증 · 세금계산서 요청 (기능 taxRequest)
 //   고객 페이지에서 요청 → 계약의 현금영수증/세금계산서 칸이 '발행요청' → 사무실(회계)이 국세청에서 발급 후 [발급 완료]
-//   계약의 taxRequest: { kind, number, name, email, memo, photoCount, requestedAt, doneAt, doneByName }
+//   계약의 taxRequest: { kind, number, name, email, memo, photoCount, requestedAt, doneAt, doneByName, issueNo, issueAmount, issueDate }
+//     issueNo·issueAmount·issueDate: [발급 완료] 때 사무실이 적는 국세청 승인번호·발급 금액·발급일 (기능 taxIssueInfo)
 //     kind '현금영수증': number = 휴대폰번호 또는 사업자번호 / '세금계산서': number = 사업자번호, name = 상호, email = 계산서 받을 메일
 //   상태는 계약의 기존 칸(cashReceipt / taxInvoice: 발행요청 · 발행완료)을 그대로 씀 — 계약 수정 화면에서 바꿔도 같이 바뀜
 //   사업자등록증 사진: paymentReceipts 표에 kind 'bizCert' (계약 목록에는 싣지 않고 볼 때만 읽음)
 // ============================================================
 import { ApiError, nowIso } from './core.js';
+import { isDateKey } from '../utils/date.js';
 import { digitsOnly } from '../utils/format.js';
 
 export const TAX_KINDS = ['현금영수증', '세금계산서'];
@@ -43,7 +45,7 @@ export function cleanTaxInput(input = {}) {
 export function taxRequestView(c) {
   const r = c.taxRequest;
   if (!r) return null;
-  return { kind: r.kind, number: r.number, name: r.name || '', email: r.email || '', memo: r.memo || '', photoCount: r.photoCount || 0, requestedAt: r.requestedAt, state: taxStateOf(c), doneAt: r.doneAt || '' };
+  return { kind: r.kind, number: r.number, name: r.name || '', email: r.email || '', memo: r.memo || '', photoCount: r.photoCount || 0, requestedAt: r.requestedAt, state: taxStateOf(c), doneAt: r.doneAt || '', ...issueOf(r) };
 }
 
 // 사무실 목록 한 줄
@@ -64,17 +66,48 @@ export function taxRequestRow(c, extra = {}) {
     state: taxStateOf(c),
     doneAt: r.doneAt || '',
     doneByName: r.doneByName || '',
+    ...issueOf(r),
     ...extra,
   };
 }
 
-// 사무실 [발급 완료] / [완료 취소]
-export function setTaxDone(c, user, done) {
+// 발급 정보 (적은 것만) — 승인번호·발급 금액·발급일
+const issueOf = (r) => ({
+  ...(r.issueNo ? { issueNo: r.issueNo } : {}),
+  ...(r.issueAmount != null ? { issueAmount: r.issueAmount } : {}),
+  ...(r.issueDate ? { issueDate: r.issueDate } : {}),
+});
+
+// [발급 완료] 때 적은 값 → 깨끗한 값 (빈 칸은 빼고, 틀리면 안내 오류)
+export function cleanIssueInfo(info = {}) {
+  const issueNo = String(info.issueNo || '').replace(/\s+/g, '').slice(0, 40);
+  if (issueNo && !/^[0-9A-Za-z-]+$/.test(issueNo)) throw new ApiError('승인번호는 숫자·영문·- 만 넣어 주세요.');
+  const raw = String(info.issueAmount ?? '').replace(/[,\s원]/g, '');
+  const issueAmount = raw === '' ? null : Math.round(Number(raw));
+  if (issueAmount != null && (!Number.isFinite(issueAmount) || issueAmount < 0 || issueAmount > 10000000000)) throw new ApiError('발급 금액을 확인해 주세요.');
+  const issueDate = String(info.issueDate || '').slice(0, 10);
+  // 모양(2026-12-18)과 실제 있는 날짜인지 (13월·40일 거부)
+  const real = (d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+  if (issueDate && (!isDateKey(issueDate) || !real(issueDate))) throw new ApiError('발급일을 확인해 주세요.');
+  return { issueNo, issueAmount, issueDate };
+}
+
+// 사무실 [발급 완료] / [완료 취소] — info: 승인번호·금액·발급일 (기능 taxIssueInfo 일 때만 넘어옴, 완료 취소면 지움)
+export function setTaxDone(c, user, done, info = null) {
   const r = c.taxRequest;
   if (!r) throw new ApiError('고객 요청이 없는 계약입니다.', 'NOT_FOUND');
   const field = taxField(r.kind);
   const before = c[field] || '';
   c[field] = done ? '발행완료' : '발행요청';
-  c.taxRequest = { ...r, doneAt: done ? nowIso() : '', doneByName: done ? user.name : '' };
+  const { issueNo, issueAmount, issueDate, ...rest } = r; // eslint-disable-line no-unused-vars
+  const issue = done && info ? cleanIssueInfo(info) : {};
+  c.taxRequest = {
+    ...rest,
+    doneAt: done ? nowIso() : '',
+    doneByName: done ? user.name : '',
+    ...(issue.issueNo ? { issueNo: issue.issueNo } : {}),
+    ...(issue.issueAmount != null ? { issueAmount: issue.issueAmount } : {}),
+    ...(issue.issueDate ? { issueDate: issue.issueDate } : {}),
+  };
   return { field, before, after: c[field] };
 }

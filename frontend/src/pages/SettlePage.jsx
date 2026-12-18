@@ -8,6 +8,7 @@ import { won } from '../utils/format.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
+import { currentHasFeature } from '../constants.js';
 
 // 통계정보 > 기사정산 (기능 engineerSettle, 권한 settle.manage)
 //   기사가 품목마다 완료 사진 → 모든 품목에 사진이 있으면 '정산 대기' → 여기서 [정산 완료]
@@ -78,6 +79,19 @@ export default function SettlePage() {
       handleError(e);
     }
   };
+  // 기사 세금계산서 발행 알림 [확인] / 확인 취소 (기능 settleInvoice)
+  const checkInvoice = async (r, checked) => {
+    try {
+      await settlements.checkInvoice(r.contractId, r.engineerId, checked);
+      load();
+    } catch (e) {
+      handleError(e);
+    }
+  };
+  // 아직 확인 안 한 기사 계산서 알림 (이 기간)
+  const invoiceOn = currentHasFeature('settleInvoice');
+  const newInvoices = invoiceOn ? (rows || []).filter((r) => r.invoiceAt && !r.invoiceCheckedAt) : [];
+
   // 그 기사·계약의 완료 사진 보기
   const showPhotos = async (r) => {
     try {
@@ -107,6 +121,7 @@ export default function SettlePage() {
         '사진 없는 품목': r.missingNames.join(', '),
         정산일: r.doneDate,
         처리자: r.doneBy,
+        ...(invoiceOn ? { '기사 계산서 발행 알림': r.invoiceAt ? r.invoiceAt.slice(0, 10) : '', '계산서 확인': r.invoiceCheckedAt ? `${r.invoiceCheckedAt.slice(0, 10)} ${r.invoiceCheckedBy}` : '' } : {}),
       })),
       '기사정산',
       `기사정산_${period.from}_${period.to}`,
@@ -158,6 +173,12 @@ export default function SettlePage() {
         </div>
       )}
 
+      {newInvoices.length > 0 && (
+        <button type="button" className="settle-invoice-alert" onClick={() => setState('정산 완료')}>
+          🧾 기사 세금계산서 발행 알림 {newInvoices.length}건 — 확인해 주세요 ({[...new Set(newInvoices.map((r) => r.engineerName))].join(', ')})
+        </button>
+      )}
+
       <div className="tax-req-bar">
         {TABS.map(([k, label]) => (
           <button key={k || 'all'} type="button" className={`btn-preset ${state === k ? 'active' : ''}`} onClick={() => setState(k)}>
@@ -178,7 +199,7 @@ export default function SettlePage() {
       ) : (
         <div className="settle-list">
           {shown.map((r) => (
-            <SettleRow key={`${r.contractId}-${r.engineerId}`} r={r} onConfirm={confirm} onCancel={cancel} onPhotos={showPhotos} />
+            <SettleRow key={`${r.contractId}-${r.engineerId}`} r={r} onConfirm={confirm} onCancel={cancel} onPhotos={showPhotos} onInvoice={invoiceOn ? checkInvoice : null} />
           ))}
         </div>
       )}
@@ -188,7 +209,7 @@ export default function SettlePage() {
 }
 
 // 정산 한 줄: 금액 · 조정 · 메모 · [정산 완료] / [취소]
-function SettleRow({ r, onConfirm, onCancel, onPhotos }) {
+function SettleRow({ r, onConfirm, onCancel, onPhotos, onInvoice }) {
   const [adjust, setAdjust] = useState('');
   const [memo, setMemo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -222,6 +243,16 @@ function SettleRow({ r, onConfirm, onCancel, onPhotos }) {
           <span className="sub-text">
             {r.adjust ? `도급가 ${won(r.base)} + 추가·차감 ${won(r.adjust)}${r.memo ? ` (${r.memo})` : ''} · ` : ''}
             {r.doneDate} {r.doneBy} 정산
+          </span>
+        )}
+        {onInvoice && r.invoiceAt && (
+          <span className={`settle-invoice ${r.invoiceCheckedAt ? 'checked' : ''}`}>
+            🧾 기사 계산서 발행 {r.invoiceAt.slice(0, 10)}
+            {r.invoiceMemo && ` (${r.invoiceMemo})`}
+            {r.invoiceCheckedAt ? ` · ${r.invoiceCheckedAt.slice(0, 10)} ${r.invoiceCheckedBy} 확인 ` : ' '}
+            <button type="button" className={r.invoiceCheckedAt ? 'btn-link' : 'btn-dark-sm'} onClick={() => onInvoice(r, !r.invoiceCheckedAt)}>
+              {r.invoiceCheckedAt ? '확인 취소' : '확인'}
+            </button>
           </span>
         )}
         <span className="settle-actions">

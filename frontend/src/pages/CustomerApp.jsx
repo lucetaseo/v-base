@@ -355,7 +355,9 @@ function CustTax({ contract, onSaved }) {
           🧾 {req.kind} {req.state === '완료' ? '발급 완료' : '요청됨 — 업체에서 확인 후 발급합니다'}
           <div className="sub-text">
             {req.kind === '세금계산서' ? `사업자번호 ${req.number} · ${req.name}` : `번호 ${req.number}`} · 요청 {formatKoreanDate(req.requestedAt.slice(0, 10))}
-            {req.state === '완료' && req.doneAt && ` · 발급 ${formatKoreanDate(req.doneAt.slice(0, 10))}`}
+            {req.state === '완료' && (req.issueDate || req.doneAt) && ` · 발급 ${formatKoreanDate(req.issueDate || req.doneAt.slice(0, 10))}`}
+            {req.state === '완료' && req.issueAmount != null && ` · ${Number(req.issueAmount).toLocaleString('ko-KR')}원`}
+            {req.state === '완료' && req.issueNo && ` · 승인번호 ${req.issueNo}`}
           </div>
         </div>
       )}

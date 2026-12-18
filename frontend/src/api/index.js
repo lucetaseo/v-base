@@ -45,4 +45,5 @@ export const {
   materials,
   specialMaterials,
   settlements,
+  canned,
 } = impl;
