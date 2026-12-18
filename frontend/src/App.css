@@ -1699,7 +1699,8 @@ body {
 /* 진행상황/통계 */
 .stat-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  /* auto-fit: 카드 수만큼 한 줄을 꽉 채움 (카드 하나만 다음 줄로 떨어지지 않게) */
+  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
   gap: 10px;
 }
 
@@ -1721,6 +1722,7 @@ body {
 .stat-label {
   font-size: 12px;
   color: #666;
+  word-break: keep-all; /* "전자계약 서명대기" 가 글자 중간에서 끊기지 않게 */
 }
 
 .stat-value {
@@ -3064,7 +3066,8 @@ input[type='month'] {
 
 .amount-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* 카드 수(2~4개)에 맞춰 한 줄에 나란히 (차액 카드만 아래로 떨어지지 않게) */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 10px;
   margin: 8px 0 12px;
 }
@@ -8114,3 +8117,37 @@ a.import-no:hover {
 .dwg-side .dwg-check { overflow: hidden; }
 .dwg-side .dwg-check table { width: 100%; table-layout: fixed; }
 .dwg-side .dwg-check td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 설정 목록 표(상품·기사 등): 머리글·'미입력'이 두 줄로 쪼개지지 않게 */
+.master-list th,
+.master-list td .sub-text {
+  white-space: nowrap;
+}
+
+/* 재고체크 품목 등록: 연결 상품 칸은 한 줄 전체 */
+.purchase-form .stock-products {
+  grid-column: 1 / -1;
+}
+
+/* 일정관리: 날짜를 고르기 전 오른쪽 빈칸 안내 */
+.detail-right-section.schedule-pick-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 240px;
+  border-style: dashed;
+  color: #64748b;
+  text-align: center;
+  padding: 20px;
+}
+.schedule-pick-hint b {
+  font-size: 16px;
+  color: #334155;
+}
+@media (max-width: 768px) {
+  .detail-right-section.schedule-pick-hint {
+    display: none;
+  }
+}

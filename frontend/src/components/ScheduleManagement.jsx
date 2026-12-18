@@ -350,7 +350,7 @@ export default function ScheduleManagement() {
   return (
     <div className="page-card">
       <div className="page-header">
-        <h2>기사일정관리</h2>
+        <h2>일정관리</h2>
         <ul className="notice-list">
           <li>계약서에 입력된 시공일정(1~4차)과 배정 기사, 기사 휴무가 날짜별로 표시됩니다.</li>
           <li>날짜를 클릭하면 우측에 상세 일정이 표시되며, 일정/기사 변경은 계약서에 바로 반영됩니다.</li>
@@ -364,22 +364,22 @@ export default function ScheduleManagement() {
 
       <div className="schedule-filter-bar">
         <select className="schedule-select" value={filter.category} onChange={(e) => setFilter({ ...filter, category: e.target.value })}>
-          <option value="">전체</option>
+          <option value="">전체 구분</option>
           {currentCategories().map((c) => <option key={c} value={c}>{c}</option>)}
           {currentHasFeature('fair') && <option value={FAIR_ONLY}>박람회</option>}
         </select>
         <select className="schedule-select" value={filter.engineerId} onChange={(e) => setFilter({ ...filter, engineerId: e.target.value })}>
-          <option value="">기사선택</option>
+          <option value="">전체 기사</option>
           <option value="none">미배정</option>
           {engineers.map((en) => <option key={en.id} value={en.id}>{en.name}({en.category})</option>)}
         </select>
         <select className="schedule-select" value={filter.view} onChange={(e) => setFilter({ ...filter, view: e.target.value })}>
-          <option value="">구분</option>
+          <option value="">시공+휴무</option>
           <option value="work">시공</option>
           <option value="off">휴무</option>
         </select>
         <select className="schedule-select" value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
-          <option value="">시공상태</option>
+          <option value="">전체 상태</option>
           {WORK_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
         <span className="sub-text" style={{ alignSelf: 'center' }}>
@@ -471,6 +471,13 @@ export default function ScheduleManagement() {
           </div>
         </div>
 
+        {!selectedDate && (
+          // 날짜를 아직 안 골랐을 때 오른쪽 빈칸 안내 (휴대폰에서는 숨김)
+          <div className="detail-right-section schedule-pick-hint">
+            <b>📅 날짜를 눌러 주세요</b>
+            <span>왼쪽 달력에서 날짜를 누르면 그날 시공 일정·휴무가 여기에 나옵니다.</span>
+          </div>
+        )}
         {selectedDate && (
           <div className="detail-right-section mobile-bottom-sheet">
             <div className="detail-panel-header">

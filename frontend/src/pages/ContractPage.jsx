@@ -343,11 +343,6 @@ function ContractList({ mode = 'main', engineers }) {
         engineers={engineers}
         actions={
           <>
-            {!trash && can('contract.create') && (
-              <button type="button" className="btn-dark-lg sm" onClick={() => navigateForward('/contracts/new')}>
-                + 계약등록
-              </button>
-            )}
             {can('excel.export') && (
               <button type="button" className="btn-dark-lg sm" onClick={handleExport}>
                 📄 엑셀다운로드
