@@ -289,7 +289,7 @@ function MySchedules() {
     setPicked(today());
   };
 
-  // 목록 보기: '오늘 이후 30일'에서는 오늘 일정이 없어도 오늘 칸을 맨 위에 표시
+  // 목록 보기: '앞으로 30일'에서는 오늘 일정이 없어도 오늘 칸을 맨 위에 표시
   const grouped = useMemo(() => {
     const map = {};
     if (view === 'calendar') map[picked] = [];
@@ -319,7 +319,7 @@ function MySchedules() {
     <div className="engineer-body">
       <div className="radio-btn-group engineer-view-tags">
         {tag('calendar', '달력')}
-        {tag('upcoming', '오늘 이후 30일')}
+        {tag('upcoming', '앞으로 30일')}
         {tag('past', '지난 30일')}
         {asOn && (
           <label className={`radio-tag as-tag ${view === 'as' ? 'selected' : ''}`}>

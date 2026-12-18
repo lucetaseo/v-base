@@ -771,7 +771,7 @@ export function ScheduleSettings() {
             </tr>
           </tbody>
         </table>
-        <div className="form-bottom-btns">
+        <div className="form-bottom-btns under-narrow">
           <button type="submit" className="btn-dark-lg">저장</button>
           <button type="button" className="btn-dark-lg cancel" onClick={() => setForm({ ...DEFAULT_SCHEDULE_SETTINGS })}>기본값으로</button>
         </div>

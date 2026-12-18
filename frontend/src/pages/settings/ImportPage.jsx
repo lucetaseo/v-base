@@ -53,9 +53,14 @@ const templateLink = (kind) => ({ href: templateUrl(kind), download: `${TEMPLATE
 function ImportTitle({ no, kind, children }) {
   return (
     <h3>
-      <a className="import-no" {...templateLink(kind)} title="눌러서 양식 엑셀 받기">
-        {no}
-      </a>{' '}
+      {/* 양식이 없는 칸(상품·아파트 붙여넣기)은 번호만 같은 모양으로 */}
+      {kind ? (
+        <a className="import-no" {...templateLink(kind)} title="눌러서 양식 엑셀 받기">
+          {no}
+        </a>
+      ) : (
+        <span className="import-no">{no}</span>
+      )}{' '}
       {children}
     </h3>
   );
@@ -498,7 +503,7 @@ function ProductImport() {
 
   return (
     <section className="import-box">
-      <h3>4. 상품 목록</h3>
+      <ImportTitle no={4}>상품 목록</ImportTitle>
       <p className="sub-text">
         예전 프로그램 상품 목록 화면을 <b>번호부터 노출여부까지 통째로 복사</b>해 아래에 붙여넣거나, 엑셀(첫 줄 제목: <b>상품명, 구분, 품목, 상세품목, 노출여부</b>)을 고르세요. 노출여부 N 은 비활성으로 들어가고, 품목이 비어 있으면 상품명으로 짐작합니다. 가격은 0 으로 들어가니 [상품관리]에서 넣어 주세요. 같은 상품명·상세품목은 건너뜁니다.
       </p>
@@ -606,7 +611,7 @@ function ApartmentImport() {
 
   return (
     <section className="import-box">
-      <h3>5. 아파트 목록</h3>
+      <ImportTitle no={5}>아파트 목록</ImportTitle>
       <p className="sub-text">
         예전 프로그램 아파트 목록 화면을 <b>번호부터 아파트명까지 통째로 복사</b>해 붙여넣거나, 엑셀(첫 줄 제목: <b>시도, 시군구, 아파트명</b>)을 고르세요. 이미 있는 아파트(띄어쓰기 무시 같은 이름)는 지역이 비어 있으면 지역만 채우고, 아니면 건너뜁니다.
       </p>
