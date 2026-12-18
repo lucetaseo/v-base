@@ -58,6 +58,7 @@
 | `contractCopy` | 계약 복사 | (화면만) utils/contract.js `copyPrefill` | ContractDetail.jsx, ContractPage.jsx `?copy=` |
 | `engineerSettle` (세부: `settleInvoice`) | 기사 정산 / `settleInvoice`: 기사 세금계산서 발행 알림 (`engineerApp.invoiceIssued` → 정산 `settles[기사].invoice` → `settlements.checkInvoice`) | api/settlements.js | pages/SettlePage.jsx, components/EngineerSettle.jsx(`MySettle`), EngineerApp.jsx `/m/settle` |
 | `cannedMessages` | 상담 문구 모음 (업체 `cannedMessages`, 그림은 사진 표 kind `cannedImage`·contractId `CANNED_SLOT`) | api/canned.js (`canned.*`), server/handler.js `CANNED_IMAGE_CALLS` | components/CannedMessages.jsx (`CannedButton`), App.jsx 상단 버튼 |
+| `uiTidy` | 화면 보기 편하게 (기본 켜짐 · 화면만, 서버 함수 없음) — 휴대폰: 계약 검색 [조건 더보기]·상단 줄이기·메뉴 줄 흐림·지금 메뉴로 밀기·계약 상세 탭 한 줄 / 달력 기사 칸 이름+건수 | — | App.jsx(`ui-tidy` 클래스·메뉴 밀기), components/SearchFilter.jsx(`filter-more`), ScheduleManagement.jsx(`sb-name`·`sb-n`), App.css 끝 '화면 보기 편하게' |
 | `materialRequest` | 자재 요청 | api/materials.js | pages/MaterialPage.jsx, components/MaterialRequests.jsx, ContractDetail.jsx `materialSection` |
 | `materialApp` | 자재 담당 전용 주소 `/업체/material` (로그인 칸 'mat', 직원 + `material.manage`) | services.js `auth.login`(kind `material`), api/sessionSlots.js `SLOTS`, server/page.js `KINDS`, vercel.json | pages/MaterialApp.jsx, App.jsx `pathKind`, LoginPage.jsx, AccountManagement.jsx(사용자관리 [자재 담당 등록]) |
 | `materialCalendar` | 특이 자재 달력 (상품 `special` → 시공일 달력·발송 체크 `specialShip`) | api/materials.js `specialMaterials` | components/SpecialMaterialCalendar.jsx, MaterialPage.jsx, MasterSettings.jsx(상품) |

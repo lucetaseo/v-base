@@ -143,6 +143,7 @@ export const FEATURES = [
   { key: 'materialApp', parent: 'materialRequest', label: '자재 담당 전용 주소 (/업체주소/material — 자재 요청 화면만, 휴대폰 앱 설치)', on: true },
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
+  { key: 'uiTidy', label: '화면 보기 편하게 (휴대폰: 계약 검색 조건 접기·상단 줄이기·메뉴 옆으로 밀기 표시, 계약 상세 탭 한 줄, 일정 달력 기사 칸 한 줄)', on: true },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)

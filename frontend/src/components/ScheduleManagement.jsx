@@ -82,6 +82,7 @@ export default function ScheduleManagement() {
   const whoOn = currentHasFeature('scheduleWhoFilter');
   const memoOn = currentHasFeature('scheduleMemo');
   const unitOn = currentHasFeature('scheduleUnitInfo');
+  const tidy = currentHasFeature('uiTidy'); // 화면 보기 편하게: 기사 칸 한 줄 (이름 … + 건수)
   const [who, setWho] = useState(''); // 상세일정에서 고른 담당 (빈 값 = 전체)
   const [openRow, setOpenRow] = useState(''); // 세대 정보를 펼친 줄
   const [memoEdit, setMemoEdit] = useState(null); // { contractId, text }
@@ -452,10 +453,20 @@ export default function ScheduleManagement() {
                       {summary.map(([k, n, color]) => (
                         <div
                           key={k}
-                          className={`schedule-badge ${k === '미배정' ? 'unassigned' : ''} ${teamColorOn ? 'colored' : ''}`}
+                          className={`schedule-badge ${k === '미배정' ? 'unassigned' : ''} ${teamColorOn ? 'colored' : ''} ${tidy ? 'tidy' : ''}`}
                           style={teamColorOn && k !== '미배정' ? { borderLeftColor: color, background: `${color}1a` } : undefined}
                         >
-                          {k === '미배정' ? '미정' : k} : {n}건
+                          {tidy ? (
+                            <>
+                              {/* 화면 보기 편하게: 이름은 한 줄(넘치면 …), 건수는 오른쪽 작은 숫자 */}
+                              <span className="sb-name">{k === '미배정' ? '미정' : k}</span>
+                              <span className="sb-n">{n}</span>
+                            </>
+                          ) : (
+                            <>
+                              {k === '미배정' ? '미정' : k} : {n}건
+                            </>
+                          )}
                         </div>
                       ))}
                       {memoOn && list.some((it) => it.contract.scheduleMemo) && (
