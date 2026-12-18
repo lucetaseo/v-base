@@ -357,11 +357,20 @@ function MainLayout({ route }) {
     company ? `${company.name}${consult ? ' 상담' : ''}` : 'VerityBase 운영자',
   );
 
+  // 화면 보기 편하게 (기능 uiTidy): 휴대폰에서 옆으로 밀리는 메뉴 줄 — 지금 메뉴가 화면 밖이면 보이는 곳으로
+  const tidy = hasFeature(company, 'uiTidy');
+  useEffect(() => {
+    if (!tidy) return;
+    const bar = document.querySelector('.app-header .main-nav-bar');
+    const on = bar?.querySelector('.nav-item.active');
+    if (bar && on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = Math.max(0, on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2);
+  }, [tidy, current?.key]);
+
   // 하위 메뉴가 지금 화면인지 (강조 표시)
   const subActive = (s) => (s.key === 'main' ? path === s.path || /^\/contracts\/(\d+|new)/.test(path) : s.exact ? path === s.path : path.startsWith(s.path));
 
   return (
-    <div className={`app-container ${consult ? 'consult-mode' : ''}`}>
+    <div className={`app-container ${consult ? 'consult-mode' : ''} ${tidy ? 'ui-tidy' : ''}`}>
       <header className="app-header">
         <a className="brand-logo" {...linkProps(home, goHome)} title="메인화면">
           <span className="logo-box">VB</span>
@@ -419,8 +428,8 @@ function MainLayout({ route }) {
             </span>
           )}
           <span className="welcome-date">{formatKoreanDate(today())}</span>
-          <span>
-            {user.name}({ROLE_LABELS[user.role]})님 환영합니다.
+          <span className="welcome-name">
+            {user.name}({ROLE_LABELS[user.role]})<span className="welcome-tail">님 환영합니다.</span>
           </span>
           {daysLeft !== null && daysLeft <= 14 && (
             <span className="period-warning">이용기간 만료 {daysLeft}일 전 ({periodEnd})</span>

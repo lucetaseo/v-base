@@ -25,6 +25,7 @@
 - `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx` / 특이 자재 달력 `specialMaterials`(기능 `materialCalendar`, `components/SpecialMaterialCalendar.jsx`) / 자재 담당 주소 `/업체/material`(기능 `materialApp`, `pages/MaterialApp.jsx`)
 - `settlements.js` 기사 정산 `settlements`(권한 `settle.manage`) + 기사 `engineerApp.lineWork`·`addLinePhotos`·`mySettlements` — 상품 도급가 `contractPrice`, 계약 `lineDone`·`settles`(기사 계산서 발행 알림 `settles[기사].invoice`, 기능 `settleInvoice` — `engineerApp.invoiceIssued`·`settlements.checkInvoice`), 품목 사진은 시공 사진 표에 `lineKey` / 화면 `pages/SettlePage.jsx`(통계정보 > 기사정산)·`components/EngineerSettle.jsx`
 - `canned.js` 상담 문구 모음 `canned`(기능 `cannedMessages`, 업체 `cannedMessages`, 그림은 사진 표 kind `cannedImage` — 화면 `components/CannedMessages.jsx` 상단 [💬 상담 문구])
+- 화면 보기 편하게 기능 `uiTidy`(화면만: App.jsx `ui-tidy`·`SearchFilter.jsx` 조건 더보기·달력 기사 칸, CSS 는 App.css 끝)
 - 바로가기 링크 `companies.saveQuickLinks`(업체 `quickLinks`, 화면 `pages/settings/QuickLinksPage.jsx`) / 계약 복사는 화면만(`utils/contract.js` 의 `copyPrefill`, 주소 `/contracts/new?copy=번호`)
 - `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)
 - `files.js` 회사 자료 백업 `companyFiles`(파일은 Supabase Storage, 목록은 업체 정보 `files`)

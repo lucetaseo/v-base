@@ -3944,3 +3944,28 @@ test('상담 문구 모음 (cannedMessages): 설정 권한이 문구·그림 추
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('화면 보기 편하게: 기능 스위치 + 화면 이름 주소(/calls·/materials)에서 로그인 칸이 안 바뀜', async () => {
+  const { FEATURES, hasFeature, parseFeatures } = await import('../frontend/src/constants.js');
+  const f = FEATURES.find((x) => x.key === 'uiTidy');
+  assert.ok(f && f.on === true, '기본 켜짐');
+  assert.equal(hasFeature({ features: {} }, 'uiTidy'), true);
+  assert.equal(hasFeature({ features: { uiTidy: false } }, 'uiTidy'), false, '운영자가 업체별로 끌 수 있음');
+  assert.deepEqual(parseFeatures({ uiTidy: false }), { uiTidy: false });
+  // 탭의 업체 주소: 화면 이름(/calls, /materials)을 업체 코드로 읽어 로그인 칸을 바꾸면 로그인이 풀림
+  const { tabCompany } = await import('../frontend/src/api/sessionSlots.js');
+  const { PAGES } = await import('../frontend/src/routePages.js');
+  const store = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }; };
+  const saved = globalThis.window;
+  try {
+    globalThis.window = { location: { pathname: '/thegood/contracts' }, sessionStorage: store(), localStorage: store() };
+    assert.equal(tabCompany(), 'thegood');
+    for (const w of PAGES.filter((x) => !['admin', 'api', 'assets'].includes(x))) {
+      window.location.pathname = `/${w}`;
+      assert.equal(tabCompany(), 'thegood', `/${w} 는 업체 주소가 아님 — 기억한 업체 그대로`);
+    }
+  } finally {
+    if (saved === undefined) delete globalThis.window;
+    else globalThis.window = saved;
+  }
+});

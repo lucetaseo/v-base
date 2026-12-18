@@ -8219,3 +8219,113 @@ a.import-no:hover {
 .canned-editor-images { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 14px; }
 .canned-add-image { width: 120px; height: 90px; display: flex !important; align-items: center; justify-content: center; border: 2px dashed #b8c2d6; border-radius: 6px; color: #4a5568; cursor: pointer; font-weight: 400 !important; }
 .btn-link.danger { color: #c0392b; }
+
+/* ---------- 화면 보기 편하게 (기능 uiTidy) ---------- */
+/* 일정 달력: 기사 칸 한 줄 — 이름(넘치면 …) + 오른쪽 건수 */
+.schedule-badge.tidy {
+  display: flex !important;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  min-width: 0;
+}
+.schedule-badge.tidy .sb-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.schedule-badge.tidy .sb-n {
+  flex: none;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.08);
+  font-weight: 700;
+  font-size: 0.92em;
+  text-align: center;
+}
+/* 계약 검색 [조건 더보기] — 큰 화면에서는 안 보임 */
+.btn-filter-more {
+  display: none;
+}
+
+@media screen and (max-width: 768px) {
+  /* 상단: 빠른 버튼 한 줄(옆으로 밀기), 인사말 줄이기 */
+  .ui-tidy .sub-header {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .ui-tidy .sub-header .quick-btn-group {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-tidy .sub-header .quick-btn-group > * {
+    flex: none;
+  }
+  .ui-tidy .welcome {
+    flex-wrap: nowrap;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .ui-tidy .welcome-tail {
+    display: none;
+  }
+  .ui-tidy .demo-badge {
+    display: none;
+  }
+  /* 메뉴 줄: 옆으로 더 있다는 표시 (오른쪽 흐림) */
+  .ui-tidy .app-header .main-nav-bar {
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 85%, transparent);
+    mask-image: linear-gradient(to right, #000 85%, transparent);
+  }
+  .ui-tidy .app-header .main-nav-bar::-webkit-scrollbar,
+  .ui-tidy .sub-header .quick-btn-group::-webkit-scrollbar {
+    display: none;
+  }
+  /* 계약 검색: 기간·드롭다운은 [조건 더보기] 안에 */
+  .ui-tidy .btn-filter-more {
+    display: inline-block;
+    padding: 6px 10px;
+    border: 1px solid #94a3b8;
+    border-radius: 4px;
+    background: #fff;
+    color: #334155;
+    font-size: 13px;
+  }
+  .ui-tidy .filter-box:not(.more-open) .filter-more {
+    display: none;
+  }
+  /* 일정 달력: 휴대폰은 칸이 좁아 이름을 두 줄까지 (… 로 잘리면 누군지 모름) */
+  .schedule-badge.tidy {
+    display: block !important;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  .schedule-badge.tidy .sb-name {
+    display: inline;
+  }
+  .ui-tidy .today-label {
+    display: none; /* 노란 테두리로 오늘 표시 — 좁은 칸에서 '오/늘' 로 쪼개지던 글자 */
+  }
+  .schedule-badge.tidy .sb-n {
+    display: inline-block;
+    margin-left: 2px;
+    padding: 0 3px;
+  }
+  /* 계약 상세 탭: 글자 쪼개지지 않게 한 줄 + 옆으로 밀기 */
+  .ui-tidy .detail-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ui-tidy .detail-tabs button,
+  .ui-tidy .detail-tabs label {
+    flex: none !important;
+    white-space: nowrap;
+    padding: 9px 12px;
+  }
+}

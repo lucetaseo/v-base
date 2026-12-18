@@ -9,6 +9,7 @@ import {
   RECEPTION_TYPES,
   SORT_OPTIONS,
   WORK_STATUS,
+  hasFeature,
 } from '../constants.js';
 import { presetRange } from '../utils/date.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -49,6 +50,10 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
   const { company } = useAuth();
   const brands = company?.brands?.length ? company.brands : BRANDS; // 업체에 등록된 브랜드
   const [draft, setDraft] = useState(filter);
+  // 화면 보기 편하게 (기능 uiTidy): 휴대폰에서는 기간·드롭다운 조건을 [조건 더보기] 안에 접어 둠 (이름·전화 검색만 바로)
+  const tidy = hasFeature(company, 'uiTidy');
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreCount = ['startDate', 'endDate', 'brand', 'category', 'receptionType', 'status', 'workType', 'esignStatus', 'ownerId', 'engineerId'].filter((k) => filter[k]).length;
 
   // 입력 칸 값 바꾸기 (아직 검색은 안 함)
   const set = (name, value) => setDraft((prev) => ({ ...prev, [name]: value }));
@@ -114,9 +119,9 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
   );
 
   return (
-    <div className="filter-box">
+    <div className={`filter-box ${moreOpen ? 'more-open' : ''}`}>
       <form onSubmit={handleSubmit}>
-        <div className="filter-row">
+        <div className="filter-row filter-more">
           <select value={draft.dateType} onChange={(e) => set('dateType', e.target.value)} className="input-select">
             {DATE_TYPES.map((d) => (
               <option key={d.value} value={d.value}>
@@ -148,9 +153,14 @@ export default function SearchFilter({ filter, onSearch, staff = [], engineers =
           <button type="button" className="btn-reset" onClick={handleReset}>
             초기화
           </button>
+          {tidy && (
+            <button type="button" className="btn-filter-more" aria-expanded={moreOpen} onClick={() => setMoreOpen((v) => !v)}>
+              조건 더보기{moreCount > 0 ? ` (${moreCount})` : ''} {moreOpen ? '▴' : '▾'}
+            </button>
+          )}
         </div>
 
-        <div className="filter-row">
+        <div className="filter-row filter-more">
           {select('brand', '브랜드선택', brands)}
           {select('category', '구분', currentCategories())}
           {select('sort', null, SORT_OPTIONS)}

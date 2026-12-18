@@ -3,6 +3,8 @@
 //   업무 코드(getSession/setSession)는 지금 탭의 칸만 봄 — 서버는 요청 머리글(x-vb-app), 데모는 탭 정보로 앎
 //   예) 일반 화면에 관리자로 로그인한 채 새 탭에서 /업체/m 이나 /업체/t 를 열면 그 로그인 화면이 따로 뜸
 
+import { PAGES } from '../routePages.js'; // 업체 코드가 아닌 첫 주소 단어 (따로 적어 두면 /calls·/materials 처럼 빠져서 로그인이 풀림)
+
 export const APP_HEADER = 'x-vb-app'; // 화면 → 서버: 'engineer' | 'manager' | (없음 = 일반)
 export const CO_HEADER = 'x-vb-co'; // 화면 → 서버: 이 탭의 업체 주소 (thegood, filelike …) — 업체마다 로그인을 따로 보관
 export const DEVICE_HEADER = 'x-vb-device'; // 화면 → 서버: 'pc' 면 브라우저(창)를 닫으면 사라지는 로그인 쿠키로
@@ -111,7 +113,6 @@ const TAB_KEY = 'vb.app';
 // 주소로 화면 알아내기 (/업체/m → 기사, /업체/t → 실장)
 function pathApp(pathname) {
   const parts = String(pathname || '').split('/').filter(Boolean);
-  const PAGES = ['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
   const rest = parts[0] && !PAGES.includes(parts[0]) ? parts.slice(1) : parts; // 업체 코드 빼기
   if (rest[0] === 'm' || rest[0] === 'engineer') return 'engineer';
   if (rest[0] === 'material') return 'material'; // 자재 담당 주소
@@ -140,7 +141,6 @@ const CO_KEY = 'vb.co';
 export function tabCompany() {
   if (typeof window === 'undefined') return '';
   const parts = String(window.location.pathname || '').split('/').filter(Boolean);
-  const PAGES = ['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
   const first = String(parts[0] || '').toLowerCase();
   try {
     if (first && !PAGES.includes(first) && validCo(first)) {
