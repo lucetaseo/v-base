@@ -126,6 +126,7 @@ export const FEATURES = [
   { key: 'drawingCircuit', parent: 'drawingPlus', label: '회로 묶기: 같은 스위치로 켜지는 조명을 색 선으로 묶어 "거실 1" 처럼 표시 (고객 화면에는 안 보임)', on: true },
   { key: 'drawingLayers', parent: 'drawingPlus', label: '보기 층: 조명 · 회로 · 도형·글자 · 치수를 각각 켜고 끄기', on: true },
   { key: 'drawingSheet', parent: 'drawingPlus', label: '수량표 붙은 도면 그림 내려받기 (범례 · 제품별 수량 · 회로)', on: true },
+  { key: 'drawingQuote', parent: 'drawingPlus', label: '도면으로 견적 만들기: 모든 도면 아이콘 수로 계약 품목 수량 맞추기 · 제품 연결 안 된 아이콘은 상품 골라 새 품목으로 (계약 수정 화면에서 적용 → [저장])', on: true },
   { key: 'drawingPresets', parent: 'drawingPlus', label: '자주 쓰는 배치 저장 (고른 아이콘·도형 묶음을 저장해 다른 도면·계약에서 한 번에 놓기 — 업체 전체 공유)', on: true },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
   { key: 'drawingLinePalette', parent: 'drawingTools', label: '계약 품목 버튼 (견적 품목만 바로 놓기 · 놓은 수/계약 수)', on: true },

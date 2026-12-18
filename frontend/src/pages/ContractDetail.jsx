@@ -358,6 +358,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
               }
             : {}),
         }}
+        quoteLink={() => onEdit(selected, { quote: true })}
         helper={currentHasFeature('drawingTools')}
         confirmable={currentHasFeature('drawingConfirm')}
         onListChange={(l) => setDwgList({ id: selected.id, list: l })}

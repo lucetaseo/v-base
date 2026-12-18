@@ -3463,7 +3463,7 @@ test('도면 편집 고급 (drawingPro): 기본 꺼짐, 켜면 세부(되돌리�
 });
 
 test('도면 2단계 (drawingPlus): 기본 꺼짐, 세부 5개 · 치수선(dim)·회로(circuit)는 켠 업체만 새로 저장(기존 것은 유지) · 고객에겐 회로 안 보임 · 자주 쓰는 배치 저장·지우기·기능 스위치', async () => {
-  const subs = ['drawingScale', 'drawingCircuit', 'drawingLayers', 'drawingSheet', 'drawingPresets'];
+  const subs = ['drawingScale', 'drawingCircuit', 'drawingLayers', 'drawingSheet', 'drawingPresets', 'drawingQuote'];
   assert.equal(hasFeature({ features: {} }, 'drawingPlus'), false, '기본 꺼짐');
   for (const k of subs) assert.equal(hasFeature({ features: { [k]: true } }, k), false, `${k}: 큰 기능 꺼지면 꺼짐`);
   for (const k of subs) assert.equal(hasFeature({ features: { drawingPlus: true } }, k), true, `${k}: 큰 기능만 켜면 켜짐`);

@@ -8090,3 +8090,27 @@ a.import-no:hover {
 .dwg-preset button { border: 0; background: transparent; padding: 4px 8px; font-size: 12px; cursor: pointer; }
 .dwg-preset button.x { padding: 4px 6px; color: #ef4444; border-left: 1px solid #e5e7eb; }
 .dwg-mm { width: 90px; }
+
+/* 도면 화면 정리: 도구 줄 이름표(도면·놓기·그리기·편집·보기) · 저장 상태 · 견적 만들기 */
+.dwg-rows { display: flex; flex-direction: column; gap: 0; }
+.dwg-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid #f1f5f9; }
+.dwg-row-label { flex: 0 0 62px; padding-top: 7px; font-size: 12px; font-weight: 700; color: #64748b; }
+.dwg-row-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dwg-row-body > .dwg-palette, .dwg-row-body > .dwg-plus-bar { margin: 0; }
+.dwg-rows .dwg-hint { padding-top: 6px; }
+@media (max-width: 640px) {
+  .dwg-row { flex-direction: column; gap: 4px; }
+  .dwg-row-label { padding-top: 0; }
+}
+.dwg-saved { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 14px; background: #ecfdf5; color: #047857; font-size: 12px; font-weight: 700; }
+.dwg-side .dwg-plus-box { border: 0; background: transparent; padding: 0; }
+.dwg-quote-btn { margin-top: 8px; }
+.dwg-quote-modal { max-width: 760px; }
+.dwg-quote-table td { vertical-align: middle; }
+.dwg-quote-table tr.off { opacity: 0.55; }
+.dwg-quote-new { display: inline-block; padding: 1px 6px; border-radius: 8px; background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 700; }
+.dwg-quote-ok { padding: 10px; border-radius: 6px; background: #ecfdf5; color: #047857; }
+/* 새 편집 화면 오른쪽 칸: 견적서 ↔ 도면 확인 표가 칸 밖으로 잘리지 않게 줄바꿈 */
+.dwg-side .dwg-check { overflow: hidden; }
+.dwg-side .dwg-check table { width: 100%; table-layout: fixed; }
+.dwg-side .dwg-check td { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
