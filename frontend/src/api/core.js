@@ -68,6 +68,12 @@ export function engineerAsUser(e) {
   };
 }
 
+// 운영자 → 한 업체의 자재 담당 직원 (자재 요청 처리 권한만, 그 업체 자료만)
+//   세션에는 운영자 아이디 + 업체 번호(materialCo)만 — 그 업체 자재 담당 칸(cos[업체].mat)에만 저장됨
+export function superAsMaterial(su, company) {
+  return { ...su, role: ROLES.MANAGER, companyId: company.id, permissions: ['material.manage'], dataScope: 'all', superId: su.id, name: /운영자/.test(su.name || '') ? su.name : `${su.name}(운영자)` };
+}
+
 // 로그인 상태 읽기 → { db, user } (로그인 안 됐으면 오류)
 export async function session() {
   const db = await loadDb();
@@ -81,7 +87,13 @@ export async function session() {
   if (!user || !user.active) throw new ApiError('로그인이 필요합니다.', 'UNAUTHORIZED');
   // 업체 주소별 로그인: 이 탭의 업체(예: /filelike)가 아닌 다른 업체 계정이면 로그인 안 된 것으로 (업체끼리 섞이지 않게)
   const co = requestCompany();
-  if (co && user.role === ROLES.SUPER) throw new ApiError('로그인이 필요합니다.', 'UNAUTHORIZED'); // 운영자 로그인은 업체 화면에 쓰지 않음 (운영자는 / · /admin)
+  if (co && user.role === ROLES.SUPER) {
+    // 운영자 로그인은 업체 화면에 쓰지 않음 (운영자는 / · /admin)
+    //   예외: 자재 담당 주소(/업체/material)에서 운영자 아이디로 로그인 (기능 materialAppSuper) — 그 업체의 자재 담당 직원처럼
+    const target = raw.materialCo ? db.companies.find((c) => c.id === raw.materialCo) : null;
+    if (!target || target.code !== co || !hasFeature(target, 'materialAppSuper')) throw new ApiError('로그인이 필요합니다.', 'UNAUTHORIZED');
+    user = superAsMaterial(user, target);
+  }
   if (co) {
     const mine = db.companies.find((c) => c.id === user.companyId);
     if (mine && mine.code && mine.code !== co) throw new ApiError('로그인이 필요합니다.', 'UNAUTHORIZED');

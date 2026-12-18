@@ -3969,3 +3969,39 @@ test('화면 보기 편하게: 기능 스위치 + 화면 이름 주소(/calls·/
     else globalThis.window = saved;
   }
 });
+
+test('자재 담당 주소에 관리자·운영자(super) 아이디로 로그인 (materialAppSuper): 그 업체 자재만, 다른 화면·다른 업체는 막힘', async () => {
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const other = (await sup.ok('companies', 'list')).find((x) => x.code && x.code !== 'thegood');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true } }); // 세부 materialApp·materialAppSuper 기본 켜짐
+    // 업체 관리자
+    const ad = client({ 'x-vb-app': 'material', 'x-vb-co': 'thegood' });
+    assert.equal((await ad.ok('auth', 'login', 'admin', 'admin1234', 'thegood', 'material')).user.role, 'ADMIN');
+    await ad.ok('materials', 'list', { state: 'open' });
+    // 운영자
+    const sm = client({ 'x-vb-app': 'material', 'x-vb-co': 'thegood' });
+    const me = await sm.ok('auth', 'login', 'super', 'super-test-1234', 'thegood', 'material');
+    assert.equal(me.company.code, 'thegood', '그 업체로 들어감');
+    assert.equal((await sm.ok('auth', 'me')).company.id, good.id);
+    await sm.ok('materials', 'list', { state: 'open' });
+    assert.equal((await sm('contracts', 'create', { ...base, customerName: '운영자자재', customerPhone: '010-1212-3434' })).status, 403, '자재 처리 외 권한 없음');
+    assert.equal((await sm('users', 'list')).status, 403, '직원 관리 못 함');
+    assert.equal((await sm('auth', 'login', 'super', '틀린비번', 'thegood', 'material')).status, 400, '비밀번호 확인');
+    // 같은 쿠키로 일반 화면·다른 업체 주소는 로그인 안 된 것
+    const raw = (h) => handleRpc({ body: { service: 'auth', method: 'me', args: [] }, headers: { cookie: sm.lastCookie.split(';')[0], host: 'test.local', ...h } });
+    assert.equal((await raw({ 'x-vb-co': 'thegood' })).status, 401, '일반 화면 칸은 그대로');
+    if (other) assert.equal((await raw({ 'x-vb-app': 'material', 'x-vb-co': other.code })).status, 401, '다른 업체 자재 화면 아님');
+    // 운영자 일반 로그인(/admin)은 그대로
+    assert.ok((await sup.ok('companies', 'list')).length > 0);
+    // 세부 스위치 끄면 운영자만 막힘 (이미 로그인한 칸도)
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true, materialAppSuper: false } });
+    assert.equal((await sm('materials', 'list', { state: 'open' })).status, 401, '로그인 칸도 막힘');
+    assert.equal((await client({ 'x-vb-app': 'material', 'x-vb-co': 'thegood' })('auth', 'login', 'super', 'super-test-1234', 'thegood', 'material')).status, 403);
+    await ad.ok('materials', 'list', { state: 'open' });
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
