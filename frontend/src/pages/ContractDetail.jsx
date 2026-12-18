@@ -30,6 +30,11 @@ import { compressImage } from '../utils/image.js';
 import { CustomerLinkBox, TaxRequestLine } from '../components/CustomerLinkBox.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
+// 날짜나 기사가 들어간 차수만 보여 줌 (빈 ②③④ 줄 숨김). 하나도 없으면 ① 한 줄만.
+const usedRounds = (schedules = []) => {
+  const used = [0, 1, 2, 3].filter((i) => schedules[i]?.date || schedules[i]?.assigneeName);
+  return used.length ? used : [0];
+};
 // 상세 화면의 탭 이름
 const TABS = ['계약정보', '계약자', '시공관리', '상담내역'];
 
@@ -424,17 +429,17 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
           <tr>
             <th>시공 등록</th>
             <td colSpan={2}>
-              {[0, 1, 2, 3].map((i) => (
+              {usedRounds(selected.schedules).map((i) => (
                 <div key={i}>
-                  {CIRCLED[i]} : {scheduleLine(selected.schedules[i])}
+                  {CIRCLED[i]} : {scheduleLine(selected.schedules[i]) || '미정'}
                 </div>
               ))}
             </td>
             <th>시공담당</th>
             <td colSpan={2}>
-              {[0, 1, 2, 3].map((i) => (
+              {usedRounds(selected.schedules).map((i) => (
                 <div key={i}>
-                  {CIRCLED[i]} : {selected.schedules[i]?.assigneeName || ''}
+                  {CIRCLED[i]} : {selected.schedules[i]?.assigneeName || '미배정'}
                   {selected.schedules[i]?.mobileStatus && <span className="mobile-chip">{selected.schedules[i].mobileStatus}</span>}
                 </div>
               ))}
@@ -551,16 +556,16 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                   <LineItems lines={c.lineItems} kind="추가시공품목" withDetail={false} extra={c.items} />
                 </td>
                 <td className="text-left nowrap">
-                  {[0, 1, 2, 3].map((i) => (
+                  {usedRounds(c.schedules).map((i) => (
                     <div key={i}>
-                      {CIRCLED[i]} {scheduleLine(c.schedules[i])}
+                      {CIRCLED[i]} {scheduleLine(c.schedules[i]) || '미정'}
                     </div>
                   ))}
                 </td>
                 <td className="text-left nowrap">
-                  {[0, 1, 2, 3].map((i) => (
+                  {usedRounds(c.schedules).map((i) => (
                     <div key={i}>
-                      {CIRCLED[i]} : {c.schedules[i]?.assigneeName || ''}
+                      {CIRCLED[i]} : {c.schedules[i]?.assigneeName || '미배정'}
                     </div>
                   ))}
                 </td>
@@ -608,7 +613,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
       </div>
       {can('contract.create') && (
         <div className="section-actions">
-          <span className="add-work-label">시공등록</span>
+          <span className="add-work-label">같은 고객에 시공 추가</span>
           {currentWorkCategories().map((cat) => (
             <button key={cat} type="button" className="btn-dark-lg sm add-work-btn" onClick={() => onNewWork(head, cat)}>
               + {cat}

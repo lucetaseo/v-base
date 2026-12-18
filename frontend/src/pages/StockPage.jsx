@@ -270,7 +270,7 @@ export default function StockPage() {
         {shortOn && (
           <div className="wide stock-products">
             <span>
-              연결 상품 <small className="sub-text">— 이 자재가 들어가는 상품(예: 실링팬 상품). 시공일 잡힌 계약의 수량이 재고보다 많으면 빨간색 &apos;계약 대비 부족&apos;</small>
+              연결 상품 <small className="sub-text">— 이 자재가 들어가는 상품(예: 실링팬)을 고르면 시공일 잡힌 계약 수량과 재고를 비교합니다.</small>
             </span>
             <input className="input-text" value={productQ} onChange={(e) => setProductQ(e.target.value)} placeholder="상품 이름 찾기" />
             <div className="stock-product-list">

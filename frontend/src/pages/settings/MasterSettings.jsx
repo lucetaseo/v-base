@@ -254,7 +254,7 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
       </div>
 
       <div className="table-responsive">
-        <table className="customer-table">
+        <table className="customer-table master-list">
           <thead>
             <tr>
               <th>번호</th>
@@ -453,7 +453,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
         ...(currentHasFeature('drawingIconColors')
-          ? [{ key: 'drawingIcon', label: '도면 아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
+          ? [{ key: 'drawingIcon', label: '아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
           : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
