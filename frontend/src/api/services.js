@@ -166,6 +166,20 @@ export const auth = {
     if (code && !company) throw new ApiError('존재하지 않는 업체 주소입니다. 주소를 확인해 주세요.');
     const sameCompany = (rec) => !company || rec.companyId === company.id;
     const user = kind === 'engineer' ? null : db.users.find((u) => u.loginId === id && sameCompany(u));
+    if (!user && kind === 'material' && company) {
+      // 자재 담당 주소에 운영자 아이디로 로그인 (기능 materialAppSuper) — 그 업체 자재 요청만 처리
+      const su = db.users.find((u) => u.loginId === id && u.role === ROLES.SUPER);
+      if (su) {
+        await checkPassword(db, su, password);
+        if (!su.active) throw new ApiError('사용이 중지된 계정입니다.');
+        requireFeature(db, company.id, 'materialApp');
+        requireFeature(db, company.id, 'materialAppSuper');
+        su.lastLoginAt = nowIso();
+        saveDb(db);
+        await setSession({ userId: su.id, materialCo: company.id });
+        return auth.me();
+      }
+    }
     if (!user && (kind === 'manager' || kind === 'material')) throw new ApiError(LOGIN_FAIL_MSG); // 상담실장(/t)·자재 담당(/material) 주소는 직원 계정만
     if (user) {
       await checkPassword(db, user, password);

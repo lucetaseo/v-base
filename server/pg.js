@@ -306,6 +306,8 @@ export async function resolveCompanyId(client, session) {
   if (session?.userId) {
     const r = await rows(client, `SELECT data->>'companyId' AS c, data->>'role' AS role FROM users WHERE id = $1`, [session.userId]);
     if (!r[0]) return { companyId: null };
+    // 운영자가 자재 담당 주소(/업체/material)로 로그인한 칸: 그 업체 자료만 (권한은 api/core.js session() 이 다시 확인)
+    if (r[0].role === 'SUPER' && Number(session.materialCo) > 0) return { companyId: Number(session.materialCo) };
     return { companyId: r[0].c ? Number(r[0].c) : null, isSuper: r[0].role === 'SUPER' };
   }
   if (session?.engineerId) {

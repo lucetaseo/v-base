@@ -141,6 +141,7 @@ export const FEATURES = [
   { key: 'cannedMessages', label: '상담 문구 모음 (상단 [💬 상담 문구] — 자주 보내는 문구·그림을 묶음별로 모아 한 번에 복사, 설정 권한이 추가·수정)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
   { key: 'materialApp', parent: 'materialRequest', label: '자재 담당 전용 주소 (/업체주소/material — 자재 요청 화면만, 휴대폰 앱 설치)', on: true },
+  { key: 'materialAppSuper', parent: 'materialApp', label: '자재 담당 주소에 운영자(super) 아이디로도 로그인 (그 업체 자재 요청만 처리)', on: true },
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'uiTidy', label: '화면 보기 편하게 (휴대폰: 계약 검색 조건 접기·상단 줄이기·메뉴 옆으로 밀기 표시, 계약 상세 탭 한 줄, 일정 달력 기사 칸 한 줄)', on: true },
