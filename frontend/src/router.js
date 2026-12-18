@@ -18,11 +18,10 @@
 // ============================================================
 
 import { useEffect, useState } from 'react';
+import { PAGES } from './routePages.js';
 
 const EVENT = 'uffice:navigate';
 
-// 업체 코드가 아닌 첫 주소 단어 (화면 이름)
-const PAGES = ['c', 'e', 'm', 't', 'material', 'consult', 'contracts', 'customers', 'schedule', 'calls', 'progress', 'stats', 'admin', 'settings', 'me', 'engineer', 'sign', 'api', 'assets'];
 
 // 주소 → { 업체, 화면, 나머지 }
 function split(pathname) {

@@ -1538,6 +1538,17 @@ test('로그인 주소별 첫 화면 이름 (링크 미리보기·홈 화면): /
   assert.ok(injectMeta('<head><link rel="apple-touch-icon" href="/apple-touch-icon.png" /><link rel="manifest" href="/manifest.webmanifest" /></head>', pageMeta('thegood', 't', '더좋은집')).includes('/apple-touch-icon-t.png'), '아이폰 아이콘도 화면별');
   assert.equal(pageMeta('contracts', '', '아무개'), null, '화면 이름은 업체 주소가 아님');
   assert.equal(validCode('admin'), false);
+  // 메뉴 주소의 첫 단어는 모두 화면 이름 목록에 있어야 함 — 빠지면 /materials 가 업체 코드로 읽혀 '존재하지 않는 업체 주소'
+  const { PAGES } = await import('../frontend/src/routePages.js');
+  const { RESERVED_CODES } = await import('../frontend/src/api/services.js');
+  const appSrc = (await import('node:fs')).readFileSync(new URL('../frontend/src/App.jsx', import.meta.url), 'utf8');
+  const menuFirst = [...new Set([...appSrc.matchAll(/path: '\/([a-z-]+)/g)].map((m) => m[1]))];
+  assert.ok(menuFirst.includes('materials'), '메뉴 주소를 읽어 옴');
+  for (const w of menuFirst) {
+    assert.ok(PAGES.includes(w), `메뉴 주소 /${w} 가 화면 이름 목록(routePages.js)에 있음`);
+    assert.equal(validCode(w), false, `/${w} 는 업체 주소가 아님`);
+    assert.ok(RESERVED_CODES.includes(w), `업체 코드로 ${w} 를 못 씀`);
+  }
   assert.equal(injectMeta(html, null), html, '업체를 못 찾으면 원래 화면 그대로');
   assert.ok(!injectMeta(html, pageMeta('thegood', '', '<b>"x"')).includes('<b>"x"'), '이름 속 특수문자 처리');
   // 서버 함수: 실제 업체 이름을 DB에서 찾아 넣음

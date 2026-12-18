@@ -77,6 +77,7 @@
    - 사진·그림을 읽거나 지우면 `RECEIPT_CALLS`(첫 인자 = 계약 번호) 또는 `scope.receiptsFor` 줄 추가
    - 계약 하나만 다루면 `FOCUS_CALLS`
 5. 화면: `currentHasFeature('<키>')` 로 숨김. 메뉴는 `App.jsx` 의 메뉴 목록(`/stats/…`·`/settings/…` 줄)에 `feature: '<키>'`
+   - **새 첫 주소 단어**(예: `/materials`)를 만들면 `routePages.js` 의 `PAGES` 에 꼭 추가 — 빠지면 그 단어를 업체 코드로 읽음 (시험이 메뉴 주소를 검사함)
 6. 계약에 새 칸: `contracts.js` `normalizeContractInput` · 목록에서 빼려면 `views.js` `LIST_DROP` · 수정로그 제외는 `audit.js` `SKIP` · 모양이 바뀌면 `seed.js` `migrate()`·`SCHEMA_VERSION`
 7. 시험: `tests/server.test.js` 끝쪽에 `test('<기능 이름> (<키>): …')` — 꺼짐 403 → 켜고 동작 → `finally` 에서 `features: {}` 로 되돌림
 8. 이 지도 2번 표·`CLAUDE.md` 파일 지도·`docs/ARTE.md` 에 한 줄
@@ -89,6 +90,7 @@
 - **기사모바일 탭** `pages/EngineerApp.jsx` `TAB_OF` (`/m/off`·`/m/materials`·`/m/settle`)
 - **사진·그림 저장**: 모두 `paymentReceipts` 표에 `kind` 로 구분 — `stepPhoto`·`drawing`·`productPhoto`(contractId 0)·`aptPlan`(contractId = -아파트번호)·`contractPaper`·`asPhoto`. 서버는 `scope.receiptsFor` 의 계약 번호 것만 읽음
 - **운영자 화면** `pages/AccountManagement.jsx` (업체 수정 창·`FeatureSwitches`)
+- **주소 해석** `router.js`(업체 코드 붙이기)·`routePages.js`(화면 이름 목록 — 서버 `server/page.js`·업체 코드 금지 목록도 같이 씀) · 업체 코드 없이 친 주소는 `App.jsx` `MoveToCompany` 가 마지막으로 쓴 업체 주소로 옮김
 - **CSS**: `App.css` 한 파일 — 클래스 이름으로 grep 후 그 근처에 추가
 
 ## 5. 확인 방법

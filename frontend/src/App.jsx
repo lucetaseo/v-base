@@ -151,6 +151,10 @@ export default function App() {
 
   if (loading) return <div className="page-loading">불러오는 중...</div>;
   if (!user) {
+    // 업체 코드 없이 메뉴 주소만 친 경우(/materials, /contracts …) → 이 브라우저에서 마지막으로 쓴 업체 주소로 (/arte/materials)
+    //   로그인은 업체 주소마다 따로 보관되므로, 업체 코드가 없으면 로그인 안 된 것처럼 보이기 때문
+    const lastCo = !route.base && route.path !== '/' && !route.path.startsWith('/admin') ? readLastCo() : '';
+    if (lastCo) return <MoveToCompany code={lastCo} />;
     const kind = pathKind(route.path) || loginEntry(); // 상담실장 탭에서 로그인이 끊기면 상담실장 로그인
     return <LoginPage key={kind} companyCode={route.base} kind={kind} />;
   }
@@ -159,6 +163,30 @@ export default function App() {
 
 // 주소로 로그인 화면 종류 알아내기 (/m 기사모바일 · /t 상담실장 · /material 자재 담당, 그 밖은 null)
 const pathKind = (path) => (path === '/m' || path.startsWith('/m/') ? 'engineer' : path === '/t' ? 'manager' : path === '/material' ? 'material' : null);
+
+// 마지막으로 쓴 업체 주소 기억 (브라우저 저장소 — 못 쓰는 환경이면 그냥 넘어감)
+const LAST_CO_KEY = 'vb.lastCo';
+const readLastCo = () => {
+  try {
+    return localStorage.getItem(LAST_CO_KEY) || '';
+  } catch {
+    return '';
+  }
+};
+const saveLastCo = (code) => {
+  try {
+    if (code) localStorage.setItem(LAST_CO_KEY, code);
+  } catch {
+    /* 저장 못 해도 화면은 그대로 */
+  }
+};
+// 지금 주소(업체 코드 없음) 그대로 업체 코드만 붙여서 옮김
+function MoveToCompany({ code }) {
+  useEffect(() => {
+    navigate(`${window.location.pathname}${window.location.search}`, { replace: true, base: code });
+  }, [code]);
+  return null;
+}
 
 // 로그인한 계정의 업체 주소(/thegood/...)로 맞춰서 보여줌. 운영자는 업체 코드 없는 주소(/admin)
 function CompanyGate({ route }) {
@@ -171,6 +199,10 @@ function CompanyGate({ route }) {
   useEffect(() => {
     if (wrongBase) navigate(`${route.path}${window.location.search}`, { replace: true, base: code });
   }, [wrongBase, code, route.path]);
+  // 업체 주소로 쓰고 있으면 기억 (나중에 업체 코드 없이 /materials 처럼 쳐도 이 업체 주소로)
+  useEffect(() => {
+    if (code && !wrongBase && !otherCompany) saveLastCo(code);
+  }, [code, wrongBase, otherCompany]);
   if (otherCompany)
     return (
       <LoginPage
