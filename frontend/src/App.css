@@ -8329,3 +8329,22 @@ a.import-no:hover {
     padding: 9px 12px;
   }
 }
+
+/* 사진 드라이브 백업 진행 막대 (기능 photoDrive) */
+.drive-bar {
+  height: 8px;
+  border-radius: 4px;
+  background: #e2e8f0;
+  overflow: hidden;
+  margin: 6px 0 10px;
+}
+.drive-bar span {
+  display: block;
+  height: 100%;
+  background: #1a6fe0;
+  transition: width 0.3s;
+}
+.photo-drive button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

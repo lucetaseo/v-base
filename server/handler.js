@@ -21,6 +21,7 @@ import { bootstrap } from './bootstrap.js';
 import { hasFeature } from '../frontend/src/constants.js';
 import { CANNED_SLOT } from '../frontend/src/api/canned.js';
 import { ocrConfigured, readContract } from './ocr.js';
+import { driveGateway, handleCallback as handleDriveCallback, runDue as runDriveDue } from './drive.js';
 import { createUploadUrl, photoStoreConfigured, removeObjects, signDownloads, signPhotosIn } from './photoStore.js';
 import { COOKIE_NAME, decodeSession, encodeSession, parseCookies, sessionCookie } from './session.js';
 import { APP_HEADER, CO_HEADER, DEVICE_HEADER, appOf, mergeSession, viewSession } from '../frontend/src/api/sessionSlots.js';
@@ -67,6 +68,8 @@ setRuntimeAdapter({
       : { configured: photoStoreConfigured, uploadUrl: createUploadUrl, downloadUrls: signDownloads, remove: removeObjects },
   // 계약서 스캔 (ANTHROPIC_API_KEY 는 서버 환경변수에만) — 시험(OCR_FAKE=1)은 가짜 값
   ocr: { configured: ocrConfigured, readContract },
+  // 사진 드라이브 백업 (구글·원드라이브 — 연결 열쇠는 drive_links 표에 암호화)
+  drive: driveGateway,
 });
 
 // 호출 가능한 서비스/함수 목록 (그 외는 거부)
@@ -96,6 +99,7 @@ const SERVICES = {
   customerApp: services.customerApp,
   companyFiles: services.companyFiles,
   photoArchive: services.photoArchive,
+  photoDrive: services.photoDrive,
   backup: services.backup,
   materials: services.materials,
   specialMaterials: services.specialMaterials,
@@ -175,6 +179,14 @@ const READ_ONLY = new Set([
   'engineerApp.myAs',
   'companyFiles.list',
   'photoArchive.summary',
+  // 사진 드라이브 백업: 업무 자료(db)는 바꾸지 않고 drive_links 표만 (오래 걸리는 step 이 다른 저장을 막지 않게 잠금 없이)
+  'photoDrive.status',
+  'photoDrive.connect',
+  'photoDrive.disconnect',
+  'photoDrive.start',
+  'photoDrive.step',
+  'photoDrive.retry',
+  'photoDrive.cancel',
   'backup.info',
   'backup.part',
   'photoArchive.photos',
@@ -197,6 +209,13 @@ const SUPER_COMPANY_CALLS = new Set(['contracts.sampleAdd', 'contracts.sampleCle
 // 수정 로그를 남기지 않는 요청 (시연용 샘플)
 
 const LIGHT_TABLES = {
+  'photoDrive.status': [],
+  'photoDrive.connect': [],
+  'photoDrive.disconnect': [],
+  'photoDrive.start': [],
+  'photoDrive.step': [],
+  'photoDrive.retry': [],
+  'photoDrive.cancel': [],
   'auth.me': [],
   'auth.login': [],
   'auth.logout': [],
@@ -667,4 +686,18 @@ async function verifyFast({ slimIds, client, fullScope, fn, args, ctx, sessionAt
 // JSON 응답 만들기
 function json(status, body, headers = {}) {
   return { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers }, body: JSON.stringify(body) };
+}
+
+// ---------------- 사진 드라이브 백업 (GET /api/drive-callback · 매일 새벽 자동 실행) ----------------
+// 구글·마이크로소프트에서 돌아온 주소 처리 → 설정 화면으로 돌려보낼 주소
+export async function driveCallback(query) {
+  await ensureReady();
+  const r = await handleDriveCallback(query || {});
+  const q = new URLSearchParams({ drive: r.ok ? 'ok' : 'fail', msg: r.message });
+  return `${r.co ? `/${r.co}` : ''}/settings/drive?${q}`;
+}
+// 매일 새벽 점검 때: 1월·7월이면 지난 6개월 올리기 시작 + 하던 작업 이어서 (시간 안에서)
+export async function driveCron(ms) {
+  await ensureReady();
+  return runDriveDue({ ms });
 }

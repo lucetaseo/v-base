@@ -41,6 +41,7 @@ export const {
   auditLogs,
   companyFiles,
   photoArchive,
+  photoDrive,
   backup,
   materials,
   specialMaterials,

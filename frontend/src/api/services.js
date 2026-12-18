@@ -50,6 +50,7 @@ export { ApiError } from './core.js';
 export { contracts, esign, notifications, reports, imports, customerApp } from './contracts.js';
 export { companyFiles } from './files.js';
 export { photoArchive } from './photoArchive.js';
+export { photoDrive } from './photoDrive.js';
 export { backup } from './backup.js';
 export { materials, specialMaterials } from './materials.js';
 export { settlements } from './settlements.js';

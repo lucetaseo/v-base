@@ -91,6 +91,7 @@ export const SERVICE_NAMES = [
   'customerApp',
   'companyFiles',
   'photoArchive',
+  'photoDrive',
   'backup',
   'materials',
   'specialMaterials',

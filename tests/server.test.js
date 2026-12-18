@@ -55,7 +55,7 @@ before(async () => {
   const c = new pg.Client({ connectionString: url });
   await c.connect();
   await c.query(`DROP TABLE IF EXISTS meta, companies, users, engineers, engineer_offs, teams, products,
-    apartments, customers, contracts, notifications, contract_signatures, payment_receipts, call_logs, purchases, stocks CASCADE`);
+    apartments, customers, contracts, notifications, contract_signatures, payment_receipts, call_logs, purchases, stocks, drive_links CASCADE`);
   await c.end();
 });
 
@@ -4002,6 +4002,185 @@ test('자재 담당 주소에 관리자·운영자(super) 아이디로 로그인
     assert.equal((await client({ 'x-vb-app': 'material', 'x-vb-co': 'thegood' })('auth', 'login', 'super', 'super-test-1234', 'thegood', 'material')).status, 403);
     await ad.ok('materials', 'list', { state: 'open' });
   } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('사진 드라이브 백업 (photoDrive): 관리자·기능 스위치, 구글·원드라이브 연결(열쇠 암호화·화면엔 안 보냄), 월별 ZIP 이어 올리기, 자동 6개월', async () => {
+  const drive = await import('../server/drive.js');
+  const { driveCallback, driveCron } = await import('../server/handler.js');
+  const pg = (await import('pg')).default;
+  process.env.GOOGLE_DRIVE_CLIENT_ID = 'g-id';
+  process.env.GOOGLE_DRIVE_CLIENT_SECRET = 'g-secret';
+  delete process.env.ONEDRIVE_CLIENT_ID;
+  // 가짜 구글·마이크로소프트 서버
+  const calls = [];
+  const uploads = [];
+  let refreshN = 0;
+  const reply = (status, body, headers = {}) => ({ ok: status < 300, status, headers: { get: (k) => headers[k.toLowerCase()] || null }, json: async () => body });
+  drive._setHttp(async (url, opt = {}) => {
+    calls.push(url);
+    if (url.includes('oauth2.googleapis.com/token') || url.includes('login.microsoftonline.com')) {
+      const p = new URLSearchParams(opt.body);
+      if (p.get('grant_type') === 'authorization_code') return p.get('code') === 'good' ? reply(200, { access_token: 'acc1', refresh_token: 'refresh-SECRET-1' }) : reply(400, { error: 'invalid_grant' });
+      refreshN += 1;
+      return reply(200, { access_token: `acc-r${refreshN}`, ...(url.includes('microsoft') ? { refresh_token: `ms-rotated-${refreshN}` } : {}) });
+    }
+    if (url.includes('userinfo')) return reply(200, { email: 'arte@example.com' });
+    if (url.includes('graph.microsoft.com/v1.0/me') && !url.includes('/drive')) return reply(200, { userPrincipalName: 'arte@outlook.com' });
+    if (url.startsWith('https://www.googleapis.com/drive/v3/files')) return reply(200, { id: `folder-${calls.length}` });
+    if (url.includes('uploadType=resumable')) return reply(200, {}, { location: `https://upload.example/session-${calls.length}` });
+    if (url.startsWith('https://upload.example/')) {
+      uploads.push({ meta: null, body: Buffer.from(opt.body) });
+      return reply(200, { id: 'file' });
+    }
+    if (url.includes('createUploadSession')) return reply(200, { uploadUrl: `https://ms-upload.example/${decodeURIComponent(url.split('approot:/')[1])}` });
+    if (url.startsWith('https://ms-upload.example/')) {
+      uploads.push({ path: decodeURIComponent(url.slice('https://ms-upload.example/'.length)), body: Buffer.from(opt.body), range: opt.headers['Content-Range'] });
+      return reply(201, {});
+    }
+    return reply(404, {});
+  });
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const mgr = client();
+  await mgr.ok('auth', 'login', 'manager', 'manager1234');
+  try {
+    assert.equal((await admin('photoDrive', 'status')).status, 403, '기능 꺼짐');
+    await sup.ok('companies', 'update', good.id, { features: { photoDrive: true } });
+    assert.equal((await mgr('photoDrive', 'status')).status, 403, '관리자만');
+    let st = await admin.ok('photoDrive', 'status');
+    assert.equal(st.available, true);
+    assert.equal(st.connected, false);
+    assert.deepEqual(st.providers.map((p) => [p.key, p.configured]), [['google', true], ['onedrive', false]]);
+    assert.equal((await admin('photoDrive', 'connect', 'onedrive')).status, 400, '설정 없는 드라이브');
+    assert.equal((await admin('photoDrive', 'start', { from: '2026-01-01', to: '2026-06-30' })).status, 400, '연결 전');
+
+    // 연결: 주소 → 돌아옴 (code=good)
+    const { url } = await admin.ok('photoDrive', 'connect', 'google');
+    const u = new URL(url);
+    assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
+    assert.equal(u.searchParams.get('redirect_uri'), 'http://test.local/api/drive-callback');
+    assert.ok(u.searchParams.get('scope').includes('drive.file'), '좁은 권한');
+    const state = u.searchParams.get('state');
+    assert.match(await driveCallback({ state: state + 'x', code: 'good' }), /drive=fail/, '바꾼 state 거부');
+    assert.match(await driveCallback({ state, code: 'bad' }), /^\/thegood\/settings\/drive\?drive=fail/, '열쇠 못 받으면 실패');
+    assert.match(await driveCallback({ state, code: 'good' }), /^\/thegood\/settings\/drive\?drive=ok/);
+    st = await admin.ok('photoDrive', 'status');
+    assert.equal(st.connected, true);
+    assert.equal(st.account, 'arte@example.com');
+    assert.ok(!JSON.stringify(st).includes('refresh-SECRET'), '열쇠는 화면으로 안 감');
+    const db = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+    await db.connect();
+    const row = (await db.query('SELECT data FROM drive_links WHERE company_id = $1', [good.id])).rows[0].data;
+    assert.ok(!JSON.stringify(row).includes('refresh-SECRET'), 'DB 에도 암호화해서만');
+    assert.equal(drive.unseal(row.tokenEnc).refresh, 'refresh-SECRET-1');
+    assert.ok(!JSON.stringify(await admin.ok('auth', 'me')).includes('tokenEnc'), '업체 정보에도 없음');
+
+    // 사진: 2026-03 두 회차, 2026-04 한 회차, 기간 밖 하나
+    const img = (t) => 'data:image/jpeg;base64,' + Buffer.from(`drive-photo-${t}-`.repeat(20)).toString('base64');
+    const c1 = await admin.ok('contracts', 'create', { ...base, customerName: '드라이브고객', customerPhone: '010-4545-1212', schedules: [{ date: '2026-03-05', time: '09:00' }, { date: '2026-04-02', time: '09:00' }] });
+    const c2 = await admin.ok('contracts', 'create', { ...base, customerName: '드라이브둘', customerPhone: '010-4545-3434', schedules: [{ date: '2026-03-20', time: '09:00' }, { date: '2026-08-01', time: '09:00' }] });
+    await admin.ok('contracts', 'addStepPhotos', c1.id, 0, [img(1), img(2)]);
+    await admin.ok('contracts', 'addStepPhotos', c1.id, 1, [img(3)]);
+    await admin.ok('contracts', 'addStepPhotos', c2.id, 0, [img(4)]);
+    await admin.ok('contracts', 'addStepPhotos', c2.id, 1, [img(5)]);
+
+    st = await admin.ok('photoDrive', 'start', { from: '2026-03-01', to: '2026-04-30' });
+    assert.equal(st.job.status, 'running');
+    assert.ok(st.job.total >= 3);
+    st = await admin.ok('photoDrive', 'step');
+    assert.equal(st.job, null, '끝남');
+    assert.equal(st.runs[0].files, 2, '3월·4월 ZIP 두 개');
+    assert.ok(st.runs[0].photos >= 4);
+    assert.equal(uploads.length, 2);
+    // ZIP 안: 계약·회차 폴더 / 사진 — 이름 확인
+    const names = (buf) => {
+      const out = [];
+      let at = buf.readUInt32LE(buf.length - 6);
+      const n = buf.readUInt16LE(buf.length - 12);
+      for (let i = 0; i < n; i++) {
+        const len = buf.readUInt16LE(at + 28);
+        out.push(buf.subarray(at + 46, at + 46 + len).toString('utf8'));
+        at += 46 + len;
+      }
+      return out;
+    };
+    const march = names(uploads[0].body);
+    assert.ok(march.some((x) => x.startsWith('2026-03-05_드라이브고객') && x.includes('_1차/001.jpg')), march.join(','));
+    assert.ok(march.some((x) => x.startsWith('2026-03-20_드라이브둘')));
+    assert.ok(!march.some((x) => x.includes('2026-08')), '기간 밖 제외');
+    assert.ok(names(uploads[1].body).every((x) => x.startsWith('2026-04-02')));
+    // 사진 내용 그대로 (압축 없이)
+    assert.ok(uploads[0].body.includes(Buffer.from('drive-photo-1-drive-photo-1-')));
+
+    // 자동: 7월이면 1~6월, 한 번 하면 다시 안 함
+    await driveCron(30000); // 오늘 날짜 기준 (도는지만)
+    const auto1 = await drive.runDue({ ms: 30000, todayKey: '2026-07-01' });
+    assert.ok(auto1.some((d) => d.id === good.id && d.left === 0));
+    st = await admin.ok('photoDrive', 'status');
+    assert.equal(st.runs[0].from, '2026-01-01');
+    assert.equal(st.runs[0].auto, true);
+    const before = st.runs.length;
+    await drive.runDue({ ms: 30000, todayKey: '2026-07-02' });
+    assert.equal((await admin.ok('photoDrive', 'status')).runs.length, before, '같은 반년은 한 번만');
+
+    // 실패 3번이면 멈춤 → 다시 시도
+    drive._setHttp(async () => reply(500, {}));
+    await admin.ok('photoDrive', 'start', { from: '2026-03-01', to: '2026-03-31' });
+    for (let i = 0; i < 3; i++) st = await admin.ok('photoDrive', 'step');
+    assert.equal(st.job.status, 'error');
+    assert.ok(st.job.error);
+    st = await admin.ok('photoDrive', 'cancel');
+    assert.equal(st.job, null);
+
+    // 원드라이브로 바꿔 연결 (열쇠가 바뀌면 새로 저장)
+    process.env.ONEDRIVE_CLIENT_ID = 'm-id';
+    process.env.ONEDRIVE_CLIENT_SECRET = 'm-secret';
+    drive._setHttp(async (url2, opt) => {
+      calls.push(url2);
+      if (url2.includes('login.microsoftonline.com')) {
+        const p = new URLSearchParams(opt.body);
+        if (p.get('grant_type') === 'authorization_code') return reply(200, { access_token: 'm1', refresh_token: 'ms-first' });
+        return reply(200, { access_token: 'm2', refresh_token: 'ms-rotated' });
+      }
+      if (url2.includes('graph.microsoft.com/v1.0/me') && !url2.includes('/drive')) return reply(200, { userPrincipalName: 'arte@outlook.com' });
+      if (url2.includes('createUploadSession')) return reply(200, { uploadUrl: `https://ms-upload.example/${decodeURIComponent(url2.split('approot:/')[1].split(':/createUploadSession')[0])}` });
+      if (url2.startsWith('https://ms-upload.example/')) {
+        uploads.push({ path: decodeURIComponent(url2.slice('https://ms-upload.example/'.length)), body: Buffer.from(opt.body), range: opt.headers['Content-Range'] });
+        return reply(201, {});
+      }
+      return reply(404, {});
+    });
+    const ms = new URL((await admin.ok('photoDrive', 'connect', 'onedrive')).url);
+    assert.ok(ms.searchParams.get('scope').includes('Files.ReadWrite.AppFolder'));
+    assert.match(await driveCallback({ state: ms.searchParams.get('state'), code: 'x' }), /drive=ok/);
+    st = await admin.ok('photoDrive', 'status');
+    assert.equal(st.provider, 'onedrive');
+    assert.equal(st.account, 'arte@outlook.com');
+    assert.ok(st.runs.length >= 2, '기록은 남음');
+    uploads.length = 0;
+    await admin.ok('photoDrive', 'start', { from: '2026-04-01', to: '2026-04-30' });
+    st = await admin.ok('photoDrive', 'step');
+    assert.equal(st.job, null);
+    assert.equal(uploads.length, 1);
+    assert.equal(uploads[0].path, 'VerityBase 사진 백업/2026-04-01~2026-04-30/2026-04 시공사진 (1).zip');
+    assert.match(uploads[0].range, /^bytes 0-\d+\/\d+$/);
+    const row2 = (await db.query('SELECT data FROM drive_links WHERE company_id = $1', [good.id])).rows[0].data;
+    assert.equal(drive.unseal(row2.tokenEnc).refresh, 'ms-rotated', '바뀐 열쇠 저장');
+    await db.end();
+
+    // 연결 끊기 (기록은 남음), 관리자가 아니면 연결 마무리 안 됨
+    st = await admin.ok('photoDrive', 'disconnect');
+    assert.equal(st.connected, false);
+    assert.ok(st.runs.length >= 3);
+    const mgrState = drive.signState({ p: 'google', c: good.id, co: 'thegood', u: (await mgr.ok('auth', 'me')).user.id, r: 'http://test.local/api/drive-callback' });
+    assert.match(await driveCallback({ state: mgrState, code: 'good' }), /drive=fail/, '관리자만 연결');
+  } finally {
+    drive._setHttp(null);
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });

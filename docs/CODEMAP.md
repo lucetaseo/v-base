@@ -51,6 +51,7 @@
 | `customerLinkExpiry` · `customerLinkOnly` | 고객 링크 30일 · 링크로만 | contracts.js `customerLink`·`linkLogin`, services.js `auth` | ContractDetail.jsx |
 | `taxRequest` (세부: `taxReqCash`·`taxReqInvoice`·`taxReqCert`·`taxReqExcel`·`taxIssueInfo`) | 현금영수증·세금계산서 요청 (고객 화면 `tax.kinds`·`tax.cert`) / `taxIssueInfo`: [발급 완료] 때 승인번호·금액·발급일 (`cleanIssueInfo`, 계약 `taxRequest.issueNo`·`issueAmount`·`issueDate`) | api/taxRequests.js, contracts.js `setTaxDone` | components/TaxRequestModal.jsx(`TaxDoneDialog`), CustomerLinkBox.jsx, ContractPage.jsx, CustomerApp.jsx |
 | `photoArchive` | 시공 사진 정리 | api/photoArchive.js | pages/settings/PhotoArchivePage.jsx |
+| `photoDrive` | 사진 드라이브 백업 (구글·원드라이브, 6개월마다 월별 ZIP) — 연결 열쇠는 `drive_links` 표에 암호화(화면·db 로 안 감), 작업 상태도 그 표 | api/photoDrive.js(`photoDrive.*`, gateway `driveGateway()`), server/drive.js(연결·ZIP·올리기·`runDue`), server/handler.js `driveCallback`·`driveCron`, api/rpc.js GET(`/api/drive-callback`·자동 실행·이어하기) | pages/settings/PhotoDrivePage.jsx |
 | `callLog` | 상담내역 | services.js `callLogs` | App.jsx |
 | `scheduleBoard` (세부: `scheduleTeamColor`·`scheduleWhoFilter`·`scheduleMemo`·`scheduleUnitInfo`) | 일정 달력 개선(팀 색·필터·메모·세대 정보) — 화면 변수 `teamColorOn`·`whoOn`·`memoOn`·`unitOn` | contracts.js `setScheduleMemo` | ScheduleManagement.jsx, MasterSettings.jsx(팀 색) |
 | `scheduleLock` | 시공일·기사배정 권한 | contracts.js | ContractEditor.jsx |

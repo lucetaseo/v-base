@@ -58,6 +58,14 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 CREATE INDEX IF NOT EXISTS audit_logs_company_time_idx ON audit_logs (company_id, created_at DESC);
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
 
+-- 사진 드라이브 백업 연결 (기능 photoDrive) — 업체마다 한 줄, 연결 열쇠는 암호화해서만 (server/drive.js)
+CREATE TABLE IF NOT EXISTS drive_links (
+  company_id bigint PRIMARY KEY,
+  data       jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE drive_links ENABLE ROW LEVEL SECURITY;
+
 -- 브라우저에서 Supabase 로 직접 접근하지 못하도록 차단 (서버만 접근)
 ALTER TABLE meta ENABLE ROW LEVEL SECURITY;
 DO $$
