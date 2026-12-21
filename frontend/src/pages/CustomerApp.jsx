@@ -57,14 +57,17 @@ export default function CustomerApp({ companyCode, token }) {
   // 들어올 때 로그인: 링크 고유값 → 이미 로그인된 상태 → 이 기기 자동로그인 순으로 확인
   useEffect(() => {
     let alive = true;
-    const done = (d) => alive && (setData(d), setChecking(false));
+    const done = (d, via = 'open') => {
+      if (d?.company?.logVisits) customerApp.recordVisit(via, via === 'link' ? token : '').catch(() => {}); // 접근 기록 (기능 customerAccessLog) — 링크는 링크 값으로
+      return alive && (setData(d), setChecking(false));
+    };
     const fail = (e) => alive && (setError(e?.message || ''), setChecking(false));
     (async () => {
       if (token) {
         try {
           const d = await customerApp.linkLogin(token);
           navigate('/c', { replace: true }); // 주소창에 고유값이 남지 않게
-          return done(d);
+          return done(d, 'link');
         } catch (e) {
           navigate('/c', { replace: true });
           return fail(e);
@@ -76,7 +79,7 @@ export default function CustomerApp({ companyCode, token }) {
         const mem = readMem(companyCode);
         if (mem.auto && mem.name && mem.phone) {
           try {
-            return done(await customerApp.login(companyCode, mem.name, mem.phone));
+            return done(await customerApp.login(companyCode, mem.name, mem.phone), 'login');
           } catch {
             /* 자동로그인 실패 → 입력 화면 */
           }
@@ -158,6 +161,7 @@ function CustomerLogin({ companyCode, notice, onLogin }) {
     try {
       const d = await customerApp.login(companyCode, name, phone);
       writeMem(companyCode, auto ? { auto: true, saveName, name, phone } : saveName ? { saveName: true, name } : null);
+      if (d?.company?.logVisits) customerApp.recordVisit('login').catch(() => {}); // 접근 기록 (기능 customerAccessLog)
       onLogin(d);
     } catch (err) {
       setError(err.message);
@@ -269,6 +273,7 @@ function MyContracts({ data, onChanged }) {
                   <div className={c.amounts.balance > 0 ? 'text-red bold-text' : 'text-done'}>
                     {c.amounts.balance > 0 ? `남은 잔금 ${won(c.amounts.balance)}원` : '완납'}
                   </div>
+                  {c.bank && <div className="cust-bank">입금 계좌 {c.bank}</div>}
                 </td>
               </tr>
             </tbody>

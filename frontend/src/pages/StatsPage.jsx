@@ -52,6 +52,8 @@ export default function StatsPage() {
   const [engNames, setEngNames] = useState([]);
   const [engPick, setEngPick] = useState(''); // '' = 전체 기사
   const [ledger, setLedger] = useState([]); // 매입·매출관리에 적은 것 (그 날짜 기준)
+  const showSettle = can('sales.total') && currentHasFeature('engineerSettle') && currentHasFeature('statsSettle'); // 기사 정산 비용 (기능 statsSettle)
+  const [settleCosts, setSettleCosts] = useState([]); // 정산 완료한 기사 도급비 (정산한 날 기준)
   const buys = ledger.filter((p) => p.kind !== '매출'); // 매입 (쓴 돈)
   const extras = ledger.filter((p) => p.kind === '매출'); // 계약 외 매출 (박람회 현장 판매 등)
   const byEngineer = group === 'engineer';
@@ -72,16 +74,22 @@ export default function StatsPage() {
   useEffect(() => {
     if (showPurchase && !byEngineer) purchaseApi.list({ from: range[0], to: range[1] }).then(setLedger).catch(handleError);
   }, [showPurchase, byEngineer, range, handleError]);
+  // 기사 정산 비용 (기능 statsSettle): 같은 기간 정산 완료 금액
+  useEffect(() => {
+    if (showSettle && !byEngineer) reports.settleCosts({ from: range[0], to: range[1] }).then(setSettleCosts).catch(handleError);
+  }, [showSettle, byEngineer, range, handleError]);
   // 매입은 월별(매입일)·구분별로만 나눌 수 있음 — 그 외에는 위 합계 카드에서만
   const buyKey = group === 'month' ? (p) => p.date.slice(0, 7) : group === 'category' ? (p) => p.category : null;
   const buyCols = showPurchase && !!buyKey;
+  const setCols = showSettle && showAmount && !!buyKey; // 기사 정산 칸 (월별·구분별)
 
   const table = useMemo(() => {
     const g = GROUPS.find((x) => x.key === group);
     if (!g.fn && g.key !== 'month') return [];
     const keyFn = g.fn || ((c) => dateOf(c, dateType).slice(0, 7) || '미정');
     const map = {};
-    const rowOf = (k) => (map[k] = map[k] || { key: k, count: 0, done: 0, canceled: 0, actual: 0, paid: 0, balance: 0, purchase: 0, other: 0 });
+    const rowOf = (k) => (map[k] = map[k] || { key: k, count: 0, done: 0, canceled: 0, actual: 0, paid: 0, balance: 0, purchase: 0, other: 0, settle: 0 });
+    if (setCols) settleCosts.forEach((p) => (rowOf(buyKey(p)).settle += p.amount));
     if (buyCols) buys.forEach((p) => (rowOf(buyKey(p)).purchase += p.amount));
     if (buyCols) extras.forEach((p) => (rowOf(buyKey(p)).other += p.amount));
     rows.forEach((c) => {
@@ -98,7 +106,7 @@ export default function StatsPage() {
       r.balance += a.balance;
     });
     return Object.values(map).sort((a, b) => a.key.localeCompare(b.key));
-  }, [rows, group, dateType, ledger, buyCols]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, group, dateType, ledger, buyCols, settleCosts, setCols]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const total = table.reduce(
     (s, r) => ({
@@ -110,16 +118,20 @@ export default function StatsPage() {
       balance: s.balance + r.balance,
       purchase: s.purchase + r.purchase,
       other: s.other + r.other,
+      settle: s.settle + r.settle,
     }),
-    { count: 0, done: 0, canceled: 0, actual: 0, paid: 0, balance: 0, purchase: 0, other: 0 },
+    { count: 0, done: 0, canceled: 0, actual: 0, paid: 0, balance: 0, purchase: 0, other: 0, settle: 0 },
   );
   // 차액 계산
-  const gap = (r) => r.actual + r.other - r.purchase; // 차액 = 계약 매출 + 기타 매출 − 매입
+  const gap = (r) => r.actual + r.other - r.purchase - r.settle; // 차액 = 계약 매출 + 기타 매출 − 매입 − 기사 정산(기능 statsSettle)
+  const gapCols = (buyCols || setCols) && showAmount; // 차액 칸
   // 위 카드: 기간 전체 매출(취소 제외 실계약금) · 매입 · 차액 (나누는 기준과 상관없이 같음)
   const salesSum = rows.reduce((t, c) => (c.status === '취소' ? t : t + calcAmounts(c).actual), 0);
   const buySum = buys.reduce((t, p) => t + p.amount, 0);
   const extraSum = extras.reduce((t, p) => t + p.amount, 0);
-  const cols = 5 + (showAmount ? 3 : 0) + (buyCols ? 2 : 0) + (buyCols && showAmount ? 1 : 0);
+  const settleSum = showSettle ? settleCosts.reduce((t, p) => t + p.amount, 0) : 0;
+  const net = salesSum + extraSum - buySum - settleSum;
+  const cols = 5 + (showAmount ? 3 : 0) + (buyCols ? 2 : 0) + (setCols ? 1 : 0) + (gapCols ? 1 : 0);
   const maxCount = Math.max(1, ...table.map((r) => r.count));
 
   return (
@@ -191,7 +203,8 @@ export default function StatsPage() {
                   취소: r.canceled,
                   ...(showAmount ? { 실계약금: r.actual, 입금: r.paid, 잔액: r.balance } : {}),
                   ...(buyCols ? { 기타매출: r.other, 매입: r.purchase } : {}),
-                  ...(buyCols && showAmount ? { 차액: gap(r) } : {}),
+                  ...(setCols ? { 기사정산: r.settle } : {}),
+                  ...(gapCols ? { 차액: gap(r) } : {}),
                 })),
                 '통계',
                 '통계정보',
@@ -203,7 +216,7 @@ export default function StatsPage() {
         )}
       </div>
 
-      {!byEngineer && showPurchase && (
+      {!byEngineer && (showPurchase || showSettle) && (
         <div className="amount-cards">
           {showAmount && (
             <div className="amount-card">
@@ -212,20 +225,31 @@ export default function StatsPage() {
               <small>{DATE_TYPES.find((d) => d.value === dateType)?.label} 기준</small>
             </div>
           )}
-          <div className="amount-card">
-            <span>기타 매출 (계약 외)</span>
-            <b>{won(extraSum)}원</b>
-            <small>{extras.length}건</small>
-          </div>
-          <div className="amount-card">
-            <span>매입</span>
-            <b>{won(buySum)}원</b>
-            <small>{buys.length}건</small>
-          </div>
+          {showPurchase && (
+            <>
+              <div className="amount-card">
+                <span>기타 매출 (계약 외)</span>
+                <b>{won(extraSum)}원</b>
+                <small>{extras.length}건</small>
+              </div>
+              <div className="amount-card">
+                <span>매입</span>
+                <b>{won(buySum)}원</b>
+                <small>{buys.length}건</small>
+              </div>
+            </>
+          )}
+          {showSettle && (
+            <div className="amount-card">
+              <span>기사 정산 (정산 완료)</span>
+              <b>{won(settleSum)}원</b>
+              <small>{settleCosts.length}건 · 정산한 날 기준</small>
+            </div>
+          )}
           {showAmount && (
-            <div className={`amount-card ${salesSum + extraSum - buySum < 0 ? 'minus' : 'done'}`}>
-              <span>차액 (계약 매출 + 기타 매출 − 매입)</span>
-              <b>{won(salesSum + extraSum - buySum)}원</b>
+            <div className={`amount-card ${net < 0 ? 'minus' : 'done'}`}>
+              <span>차액 ({['계약 매출', showPurchase && '기타 매출'].filter(Boolean).join(' + ')}{showPurchase ? ' − 매입' : ''}{showSettle ? ' − 기사 정산' : ''})</span>
+              <b>{won(net)}원</b>
             </div>
           )}
         </div>
@@ -252,7 +276,8 @@ export default function StatsPage() {
               )}
               {buyCols && <th>기타매출</th>}
               {buyCols && <th>매입</th>}
-              {buyCols && showAmount && <th>차액</th>}
+              {setCols && <th>기사 정산</th>}
+              {gapCols && <th>차액</th>}
             </tr>
           </thead>
           <tbody>
@@ -279,7 +304,8 @@ export default function StatsPage() {
                 )}
                 {buyCols && <td className="text-right">{won(r.other)}</td>}
                 {buyCols && <td className="text-right">{won(r.purchase)}</td>}
-                {buyCols && showAmount && <td className={`text-right ${gap(r) < 0 ? 'text-red' : ''}`}>{won(gap(r))}</td>}
+                {setCols && <td className="text-right">{won(r.settle)}</td>}
+                {gapCols && <td className={`text-right ${gap(r) < 0 ? 'text-red' : ''}`}>{won(gap(r))}</td>}
               </tr>
             ))}
             {table.length > 0 && (
@@ -298,7 +324,8 @@ export default function StatsPage() {
                 )}
                 {buyCols && <td className="text-right">{won(total.other)}</td>}
                 {buyCols && <td className="text-right">{won(total.purchase)}</td>}
-                {buyCols && showAmount && <td className={`text-right ${gap(total) < 0 ? 'text-red' : ''}`}>{won(gap(total))}</td>}
+                {setCols && <td className="text-right">{won(total.settle)}</td>}
+                {gapCols && <td className={`text-right ${gap(total) < 0 ? 'text-red' : ''}`}>{won(gap(total))}</td>}
               </tr>
             )}
           </tbody>

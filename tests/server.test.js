@@ -4401,6 +4401,100 @@ test('연결 3가지: 설치 체크 → 정산 품목 완료(installSettle), 도
   }
 });
 
+test('남은 5가지: 통계 기사 정산(statsSettle), 자재 발송 → 재고(materialStock), 고객 접근 기록(customerAccessLog), 입금 계좌(bankAccount), 스캔 여러 장(contractScanPages)', async () => {
+  const { FEATURES, bankText } = await import('../frontend/src/constants.js');
+  const f = (k) => FEATURES.find((x) => x.key === k);
+  assert.deepEqual([f('statsSettle').parent, f('materialStock').parent, f('contractScanPages').parent], ['engineerSettle', 'materialRequest', 'contractScan']);
+  assert.equal(f('customerAccessLog').on, false);
+  assert.equal(f('bankAccount').on, false);
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  try {
+    // ① 통계 기사 정산: 정산 완료 금액을 정산한 날로
+    assert.equal((await admin('reports', 'settleCosts', { from: day, to: day })).status, 403, '정산 기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true, materialRequest: true, stocks: true, purchases: true } });
+    const p = await admin.ok('products', 'save', { name: '통계정산등', category: '줄눈', price: 10000, contractPrice: 7000 });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '남은다섯', customerPhone: '010-6161-7272', lineItems: [{ productId: p.id, name: '통계정산등', qty: 3, unitPrice: 10000 }], schedules: [{ date: day, time: '09:00', engineerId: gongId }] });
+    await eng.ok('engineerApp', 'addLinePhotos', c.id, '통계정산등#1', ['data:image/png;base64,' + 'S'.repeat(400)]);
+    let costs = await admin.ok('reports', 'settleCosts', { from: day, to: day });
+    const before = costs.reduce((n, x) => n + x.amount, 0);
+    await admin.ok('settlements', 'confirm', c.id, gongId, { adjust: 1000 });
+    costs = await admin.ok('reports', 'settleCosts', { from: day, to: day });
+    assert.equal(costs.reduce((n, x) => n + x.amount, 0) - before, 22000, '7,000 × 3 + 추가 1,000');
+    assert.ok(costs.some((x) => x.date === day && x.category === c.category), '정산한 날 · 계약 구분');
+    assert.deepEqual(await admin.ok('reports', 'settleCosts', { from: '2020-01-01', to: '2020-01-31' }), []);
+
+    // ② 자재 발송 → 재고: 발송 완료 때 고른 품목을 '사용'으로, 되돌리면 재고도 되돌림
+    const item = await admin.ok('stocks', 'saveItem', { name: '발송시험 다운라이트', spec: '3인치', unit: '개', startQty: 10, startDate: '2026-01-01' });
+    const items = await admin.ok('materials', 'stockItems');
+    assert.equal(items.find((x) => x.id === item.id).qty, 10);
+    const req = await admin.ok('materials', 'create', c.id, { items: '다운라이트 4개' });
+    let up = await admin.ok('materials', 'update', c.id, req.id, { status: '발송 완료', stock: [{ stockId: item.id, qty: 4 }] });
+    assert.deepEqual(up.stockUsed.map((u) => [u.stockId, u.qty]), [[item.id, 4]]);
+    assert.ok(up.replies.some((x) => x.system && x.text.includes('재고에서 뺌')));
+    let list = await admin.ok('stocks', 'list', {});
+    assert.equal(list.find((x) => x.id === item.id).qty, 6);
+    assert.ok(list.find((x) => x.id === item.id).moves.some((m) => m.type === '사용' && m.memo.includes('남은다섯')));
+    up = await admin.ok('materials', 'update', c.id, req.id, { status: '준비 중' });
+    assert.equal(up.stockUsed, undefined);
+    assert.equal((await admin.ok('stocks', 'list', {})).find((x) => x.id === item.id).qty, 10, '되돌림');
+    assert.equal((await admin('materials', 'update', c.id, req.id, { status: '발송 완료', stock: [{ stockId: 999999, qty: 1 }] })).status, 404);
+    // 세부 스위치 끄면 재고는 안 바뀜
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true, materialRequest: true, stocks: true, materialStock: false } });
+    up = await admin.ok('materials', 'update', c.id, req.id, { status: '발송 완료', stock: [{ stockId: item.id, qty: 2 }] });
+    assert.equal(up.stockUsed, undefined);
+    assert.deepEqual(await admin.ok('materials', 'stockItems'), []);
+    assert.equal((await admin.ok('stocks', 'list', {})).find((x) => x.id === item.id).qty, 10);
+
+    // ③ 고객 접근 기록: 꺼져 있으면 기록 안 함, 켜면 링크·다시 열기, 30분 안 같은 방법은 한 번
+    const { token } = await admin.ok('contracts', 'customerLink', c.id);
+    const cust = client();
+    let me = await cust.ok('customerApp', 'linkLogin', token);
+    assert.equal(me.company.logVisits, false);
+    assert.deepEqual(await cust.ok('customerApp', 'recordVisit', 'link'), { recorded: 0 });
+    await sup.ok('companies', 'update', good.id, { features: { customerAccessLog: true, bankAccount: true }, bankName: '국민은행', bankAccount: '123-45-6789', bankHolder: '더좋은집' });
+    me = await cust.ok('customerApp', 'linkLogin', token);
+    assert.equal(me.company.logVisits, true);
+    assert.equal((await cust.ok('customerApp', 'recordVisit', 'link')).recorded >= 1, true);
+    assert.equal((await cust.ok('customerApp', 'recordVisit', 'link')).recorded, 0, '30분 안 같은 방법');
+    await cust.ok('customerApp', 'recordVisit', 'open');
+    const full = await admin.ok('contracts', 'get', c.id);
+    assert.deepEqual(full.customerVisits.map((v) => v.via), ['link', 'open']);
+    assert.equal((await client()('customerApp', 'recordVisit', 'link')).status, 401, '로그인 안 한 고객');
+    assert.equal((await client()('customerApp', 'recordVisit', 'link', 'wrong-token')).status, 404, '틀린 링크 값');
+    assert.equal((await client().ok('customerApp', 'recordVisit', 'link', token)).recorded, 0, '링크 값으로도 30분 안은 한 번');
+    assert.ok(!(await admin.ok('contracts', 'list', {})).find((x) => x.id === c.id).customerVisits, '목록에는 안 실음');
+
+    // ④ 입금 계좌: 업체 정보 → 고객 화면(잔금 있을 때)
+    const co = (await sup.ok('companies', 'list')).find((x) => x.id === good.id);
+    assert.deepEqual([co.bankName, co.bankAccount, co.bankHolder], ['국민은행', '123-45-6789', '더좋은집']);
+    assert.equal(bankText(co), '국민은행 123-45-6789 (예금주 더좋은집)');
+    assert.equal(bankText({ ...co, features: {} }), '', '기능 꺼지면 안 보임');
+    me = await cust.ok('customerApp', 'me');
+    assert.equal(me.contracts.find((x) => x.id === c.id).bank, '국민은행 123-45-6789 (예금주 더좋은집)');
+
+    // ⑤ 스캔 여러 장: 3장까지, 세부 스위치 꺼지면 1장만
+    process.env.OCR_FAKE = '1';
+    await sup.ok('companies', 'update', good.id, { features: { contractScan: true } });
+    const img = 'data:image/jpeg;base64,' + Buffer.from('page').toString('base64');
+    assert.equal((await admin.ok('contracts', 'scanPaper', [img, img])).customerName, '스캔고객');
+    assert.equal((await admin('contracts', 'scanPaper', [img, img, img, img])).status, 400, '4장은 안 됨');
+    assert.equal((await admin('contracts', 'scanPaper', [img, 'data:text/plain;base64,AAAA'])).status, 400);
+    await sup.ok('companies', 'update', good.id, { features: { contractScan: true, contractScanPages: false } });
+    assert.equal((await admin('contracts', 'scanPaper', [img, img])).status, 403);
+    assert.equal((await admin.ok('contracts', 'scanPaper', img)).customerName, '스캔고객', '1장은 그대로');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('타입 기본 도면 자동 넣기 (aptTypeAuto): 아파트 타입 기본 도면의 세부 스위치 — 큰 기능을 켜야 동작', async () => {
   const { FEATURES, hasFeature } = await import('../frontend/src/constants.js');
   const f = FEATURES.find((x) => x.key === 'aptTypeAuto');

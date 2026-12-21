@@ -4,11 +4,12 @@ import PhotoPickButton from './CameraButton.jsx';
 import { contracts as contractApi } from '../api/index.js';
 import { compressImage } from '../utils/image.js';
 import { won } from '../utils/format.js';
+import { currentHasFeature } from '../constants.js';
 
 // 계약서 스캔 (기능 contractScan) — 계약 등록 화면 맨 위
 //   종이 계약서 사진 → AI 가 읽은 값을 보여 주고, 사람이 확인·고친 뒤 [양식에 넣기]
 //   확실하지 않은 칸(uncertain)은 노란색 '확인 필요' — 저장은 평소처럼 [저장] 버튼
-//   onApply(values, image): 넣을 값과 계약서 사진(종이 계약서 사진으로 함께 올림)
+//   onApply(values, images): 넣을 값과 계약서 사진 목록(종이 계약서 사진으로 함께 올림)
 const FIELDS = [
   ['customerName', '계약자'],
   ['customerPhone', '연락처'],
@@ -26,7 +27,7 @@ const FIELDS = [
 export default function ContractScan({ onApply, onError }) {
   const [status, setStatus] = useState(null); // null: 확인 중, { configured }
   const [busy, setBusy] = useState('');
-  const [image, setImage] = useState('');
+  const [image, setImage] = useState([]); // 고른 계약서 사진들 (여러 장이면 쪽 순서)
   const [result, setResult] = useState(null);
   const [attach, setAttach] = useState(true);
 
@@ -37,16 +38,21 @@ export default function ContractScan({ onApply, onError }) {
 
   // 사진 고르기 → 줄여서 서버로 보내 AI 가 읽은 값 받기
   const pick = async (e) => {
-    const file = e.target.files?.[0];
+    // 여러 장 (기능 contractScanPages): 여러 쪽 계약서를 최대 3장 — 쪽 순서대로 골라 주세요
+    const multi = currentHasFeature('contractScanPages');
+    const files = [...(e.target.files || [])].slice(0, multi ? 3 : 1);
+    const over = multi && (e.target.files?.length || 0) > 3;
     e.target.value = '';
-    if (!file) return;
+    if (!files.length) return;
     try {
+      if (over) window.alert('계약서 사진은 3장까지 한 번에 읽습니다. 앞의 3장만 읽을게요.');
       setBusy('사진 줄이는 중...');
-      // 글씨가 보이게 크게 (긴 변 2000px, 약 1.5MB)
-      const img = await compressImage(file, { maxSize: 2000, quality: 0.85, maxBytes: 1500 * 1024 });
-      setImage(img);
-      setBusy('AI 가 계약서를 읽는 중... (10~30초)');
-      setResult(await contractApi.scanPaper(img));
+      // 글씨가 보이게 크게 (긴 변 2000px, 1장이면 약 1.5MB — 여러 장이면 서버 한 번 요청 크기에 맞게 장당 약 1MB)
+      const imgs = [];
+      for (const f of files) imgs.push(await compressImage(f, { maxSize: 2000, quality: 0.85, maxBytes: (files.length > 1 ? 1000 : 1500) * 1024 }));
+      setImage(imgs);
+      setBusy(`AI 가 계약서${imgs.length > 1 ? ` ${imgs.length}장` : ''}을 읽는 중... (10~40초)`);
+      setResult(await contractApi.scanPaper(imgs.length > 1 ? imgs : imgs[0]));
     } catch (err) {
       onError?.(err);
     } finally {
@@ -61,9 +67,9 @@ export default function ContractScan({ onApply, onError }) {
 
   // [양식에 넣기]: 확인한 값을 계약 등록 양식에 넣음 (사진도 함께 올릴지 선택)
   const apply = () => {
-    onApply(result, attach ? image : '');
+    onApply(result, attach ? image : []);
     setResult(null);
-    setImage('');
+    setImage([]);
   };
 
   if (status && !status.configured) {
@@ -75,14 +81,16 @@ export default function ContractScan({ onApply, onError }) {
     <div className="scan-box">
       <div className="inline-fields">
         <PhotoPickButton className="btn-outline-action" title="종이 계약서를 찍거나 사진을 고르세요" onChange={pick} disabled={!status || !!busy}>
-          📷 종이 계약서 스캔으로 채우기
+          📷 종이 계약서 스캔으로 채우기{currentHasFeature('contractScanPages') ? ' (여러 장 가능)' : ''}
         </PhotoPickButton>
         {busy ? <span className="sub-text">⏳ {busy}</span> : <span className="sub-text">계약서 전체가 보이게 밝은 곳에서 찍어 주세요. AI 가 읽은 값은 꼭 확인 후 넣어 주세요.</span>}
       </div>
       {result && (
         <div className="scan-result">
           <div className="scan-cols">
-            {image && <img className="scan-photo" src={image} alt="계약서 사진" />}
+            {image.map((src, i) => (
+              <img key={i} className="scan-photo" src={src} alt={`계약서 사진 ${i + 1}`} />
+            ))}
             <div className="scan-fields">
               {FIELDS.map(([k, label]) => (
                 <label key={k} className={`scan-field ${unsure(k) ? 'unsure' : ''}`}>

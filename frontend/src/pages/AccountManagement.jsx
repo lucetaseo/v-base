@@ -88,6 +88,9 @@ function SuperAdminView() {
       quickPhone: '',
       kakaoUrl: '',
       csHours: '',
+      bankName: '',
+      bankAccount: '',
+      bankHolder: '',
       brands: '',
       categories: [...LIGHTING_CATEGORIES], // 새 업체는 조명용 구분으로 시작 (아르떼)
       features: featureMap(null),
@@ -118,6 +121,9 @@ function SuperAdminView() {
       // 고객 페이지 상담 버튼 (전화는 위 고객센터 csPhone)
       kakaoUrl: f.kakaoUrl || '',
       csHours: f.csHours || '',
+      bankName: f.bankName || '',
+      bankAccount: f.bankAccount || '',
+      bankHolder: f.bankHolder || '',
       brands: f.brands.split(',').map((b) => b.trim()).filter(Boolean),
       categories: f.categories, // 시공 구분: 이 순서대로 계약 등록·검색·통계에 나옴
       features: f.features, // 기능 스위치: 이 업체에서 쓰는 기능만 켬
@@ -345,6 +351,14 @@ function SuperAdminView() {
               <input className="input-text" placeholder="카카오톡 상담 주소 (https://pf.kakao.com/...)" value={companyForm.kakaoUrl || ''} onChange={(e) => setCompanyForm({ ...companyForm, kakaoUrl: e.target.value })} style={{ minWidth: 260 }} />{' '}
               <input className="input-text" placeholder="상담 시간 (예: 평일 9시~18시)" value={companyForm.csHours || ''} onChange={(e) => setCompanyForm({ ...companyForm, csHours: e.target.value })} />
               <div className="sub-text">고객 확인 페이지(/c)에 [전화 상담] [카카오톡 상담] 버튼과 상담 시간으로 보입니다.</div>
+            </Row>
+          )}
+          {companyForm.features?.bankAccount && (
+            <Row label="입금 계좌">
+              <input className="input-text" placeholder="은행 (예: 국민은행)" value={companyForm.bankName || ''} onChange={(e) => setCompanyForm({ ...companyForm, bankName: e.target.value })} />{' '}
+              <input className="input-text" placeholder="계좌번호" value={companyForm.bankAccount || ''} onChange={(e) => setCompanyForm({ ...companyForm, bankAccount: e.target.value })} />{' '}
+              <input className="input-text" placeholder="예금주" value={companyForm.bankHolder || ''} onChange={(e) => setCompanyForm({ ...companyForm, bankHolder: e.target.value })} />
+              <div className="sub-text">거래명세서 아래와 고객 확인 페이지의 '남은 잔금' 옆에 보입니다.</div>
             </Row>
           )}
           {companyForm.features?.paintContract && (

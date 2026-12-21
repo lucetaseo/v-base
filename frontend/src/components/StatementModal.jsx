@@ -4,6 +4,7 @@ import { backdrop } from '../utils/backdrop.js';
 import { formatAddress, won } from '../utils/format.js';
 import { calcAmounts } from '../utils/contract.js';
 import { today } from '../utils/date.js';
+import { bankText } from '../constants.js';
 
 // 거래명세서 (기능 statement) — 계약 상세 > [거래명세서] → 인쇄 / PDF 저장
 //   공급자: 업체 정보(상호·대표·사업자번호·주소·업태·종목·전화 — 운영자 업체/계정관리에서 입력)
@@ -55,6 +56,7 @@ export default function StatementModal({ contract: c, company, onClose }) {
     return { supply: t.supply + v.supply, tax: t.tax + v.tax, amount: t.amount + v.amount };
   }, { supply: 0, tax: 0, amount: 0 });
   const paid = a.paid - a.refund;
+  const bank = company?.bankLine ?? bankText(company); // 입금 계좌 (기능 bankAccount — 고객 화면은 서버가 bankLine 으로 줌)
 
   return (
     <div className="modal-overlay" {...backdrop(onClose)}>
@@ -125,6 +127,7 @@ export default function StatementModal({ contract: c, company, onClose }) {
               <tr><th colSpan={5}>입금액 / 잔액</th><td colSpan={2} className="r">{won(paid)} / {won(a.balance)}</td></tr>
             </tfoot>
           </table>
+          {bank && <p className="stmt-bank">입금 계좌: {bank}</p>}
           <p className="stmt-foot">위 금액을 정히 청구(영수)합니다.</p>
         </div>
 

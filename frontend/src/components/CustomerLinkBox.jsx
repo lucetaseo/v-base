@@ -23,7 +23,11 @@ async function copyText(text) {
 
 // 계약 상세 › 고객 링크: 계약마다 다른 난수 링크 — [링크 복사] (문자·카톡으로 직접 보낼 때) · [새 링크 만들기]
 //   기능 customerLinkExpiry 가 켜져 있으면 30일 지나면 열리지 않음 → [링크 복사]를 누르면 새 링크로 바뀜
-export function CustomerLinkBox({ contractId, canRenew, onError }) {
+//   visits: 고객이 연 기록 [{ at, via }] (기능 customerAccessLog) — 마지막·횟수, 누르면 최근 기록
+const VIA = { link: '링크', login: '이름·번호', open: '다시 열기' };
+const when = (iso) => new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+export function CustomerLinkBox({ contractId, canRenew, onError, visits }) {
+  const [showVisits, setShowVisits] = useState(false);
   const [link, setLink] = useState(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -62,6 +66,28 @@ export function CustomerLinkBox({ contractId, canRenew, onError }) {
         </>
       ) : (
         <span className="sub-text">고객이 이름·전화번호 입력 없이 바로 들어오는 이 계약 전용 링크 (문자·카톡에 붙여 넣기)</span>
+      )}
+      {currentHasFeature('customerAccessLog') && (
+        <div className="cust-visits">
+          {visits?.length ? (
+            <>
+              <button type="button" className="btn-link" onClick={() => setShowVisits((v) => !v)}>
+                👀 고객이 열어 봄 {visits.length}번 · 마지막 {when(visits[visits.length - 1].at)} ({VIA[visits[visits.length - 1].via] || ''})
+              </button>
+              {showVisits && (
+                <ul className="cust-visit-list">
+                  {[...visits].reverse().map((v, i) => (
+                    <li key={i}>
+                      {when(v.at)} · {VIA[v.via] || v.via}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <span className="sub-text">👀 고객이 아직 고객 화면을 열지 않았습니다</span>
+          )}
+        </div>
       )}
     </div>
   );

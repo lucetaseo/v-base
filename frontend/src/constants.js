@@ -29,6 +29,10 @@ export const REVIEW_PAYBACK = 20000; // 시공 후기이벤트 참여 페이백
 export const COMPANY_DOC_FIELDS = ['bizType', 'bizItem', 'csPhone', 'mobile', 'quickPhone'];
 // 고객 페이지 상담 버튼 (기능 customerHelp): 카카오톡 상담 주소 · 상담 시간 — 전화는 고객센터(csPhone)
 export const HELP_FIELDS = ['kakaoUrl', 'csHours'];
+// 입금 계좌 (기능 bankAccount): 은행 · 계좌번호 · 예금주 — 거래명세서·고객 화면 잔금 안내
+export const BANK_FIELDS = ['bankName', 'bankAccount', 'bankHolder'];
+// 업체의 입금 계좌 한 줄 (기능 꺼짐·계좌 없음이면 '')
+export const bankText = (company) => (hasFeature(company, 'bankAccount') && company?.bankAccount ? [company.bankName, company.bankAccount, company.bankHolder && `(예금주 ${company.bankHolder})`].filter(Boolean).join(' ') : '');
 // 이 업체·구분이 신화탄성 양식인지 (기능이 켜져 있고 구분이 탄성·페인트)
 export const isPaintStyle = (company, category) => PAINT_STYLE_CATEGORIES.includes(category) && hasFeature(company, 'paintContract');
 
@@ -79,7 +83,9 @@ export const FEATURES = [
   { key: 'stepPhotos', label: '시공 사진 (시공 1~4차 회차마다 사진 올리기 · 기사모바일·계약 상세)', on: true },
   { key: 'drawings', label: '시공 도면 (공간별 도면에 조명 아이콘 · 도형 · 글자, 제품 연결, 범례)', on: true },
   { key: 'statement', label: '거래명세서 (계약 상세 → 인쇄 / PDF 저장, 공급자는 업체 정보)', on: false },
+  { key: 'bankAccount', label: '입금 계좌 (업체 정보에 은행·계좌번호·예금주 → 거래명세서 아래와 고객 화면 \'남은 잔금\' 옆에 표시)', on: false },
   { key: 'contractScan', label: '계약서 스캔 (종이 계약서 사진 → AI 가 계약 등록 칸 채우기, 사람이 확인 후 저장 · 서버 키 필요)', on: false },
+  { key: 'contractScanPages', parent: 'contractScan', label: '계약서 스캔 여러 장 (여러 쪽 계약서를 최대 3장 한 번에 골라 함께 읽음)', on: true },
   { key: 'dataExport', label: '전체 자료 내려받기 (설정 > 업체 관리자가 계약·고객 등 전체 자료를 엑셀 + 자료 파일로 백업)', on: true },
   { key: 'recentList', label: '계약 목록은 최근 1년만 받기 (진행 중·검색·기간 지정은 전체 — 계약이 쌓여도 목록이 무거워지지 않게)', on: true },
   { key: 'drawingConfirm', label: '도면 확정 후 고객 공개 (확정한 도면만 고객 화면·계약서에 — 고치면 다시 확정)', on: true },
@@ -93,6 +99,7 @@ export const FEATURES = [
   { key: 'callLog', label: '상담내역 메뉴 (전화번호별 통화 메모 · 번호 검색)', on: true },
   { key: 'customerLinkExpiry', label: '고객 링크 한 달 사용 (보낸 지 30일 지나면 열리지 않음 — 알림톡·[링크 복사] 때 새 링크로 바뀜)', on: false },
   { key: 'customerLinkOnly', label: '고객 페이지는 받은 링크로만 (이름·휴대폰번호 로그인 막기 — 계약마다 다른 난수 링크)', on: false },
+  { key: 'customerAccessLog', label: '고객 링크 접근 기록 (고객이 고객확인 화면을 언제·어떻게(링크/이름·번호) 열었는지 계약 상세 고객 링크 칸에 표시, 최근 30번)', on: false },
   { key: 'customerScheduleText', label: '고객 페이지 시공일은 조명 시공일만 글자로 (달력·목공·도배 등 다른 날짜 숨김)', on: false },
   { key: 'taxRequest', label: '고객 현금영수증·세금계산서 요청 (고객 페이지에서 요청 · 사업자등록증 사진 → 계약 목록 표시 · 발급 완료 · 엑셀)', on: false },
   { key: 'taxReqCash', parent: 'taxRequest', label: '현금영수증 요청 받기', on: true },
@@ -144,12 +151,14 @@ export const FEATURES = [
   { key: 'aptTypeAuto', parent: 'aptTypePlans', label: '타입 기본 도면 자동 넣기 (계약 등록·수정에서 아파트·타입을 적고 저장하면, 도면이 없는 계약에 그 타입 기본 도면을 아이콘까지 바로 넣음)', on: true },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
   { key: 'installSettle', parent: 'engineerSettle', label: '설치 체크 → 정산 (기사가 도면에서 품목 줄의 아이콘을 모두 설치 체크하면 사진 없이도 그 줄 완료 — 기능 drawingField 도 켜야 함)', on: true },
+  { key: 'statsSettle', parent: 'engineerSettle', label: '통계에 기사 정산 반영 (통계정보 차액 = 매출 − 매입 − 정산 완료한 기사 도급비, 정산한 날 기준)', on: true },
   { key: 'settleInvoice', parent: 'engineerSettle', label: '기사 세금계산서 발행 알림 (기사모바일 [정산]에서 보름치 정산 완료 금액에 [🧾 계산서 발행했어요] → 기사정산 화면에 표시·[확인])', on: true },
   { key: 'cannedMessages', label: '상담 문구 모음 (상단 [💬 상담 문구] — 자주 보내는 문구·그림을 묶음별로 모아 한 번에 복사, 설정 권한이 추가·수정)', on: false },
   { key: 'materialRequest', label: '자재 요청 (기사·사무실이 현장별 필요 자재 요청 → 자재 담당이 준비·발송 처리, 서로 답글)', on: false },
   { key: 'materialApp', parent: 'materialRequest', label: '자재 담당 전용 주소 (/업체주소/material — 자재 요청 화면만, 휴대폰 앱 설치)', on: true },
   { key: 'materialAppSuper', parent: 'materialApp', label: '자재 담당 주소에 운영자(super) 아이디로도 로그인 (그 업체 자재 요청만 처리)', on: true },
   { key: 'drawingMaterial', parent: 'materialRequest', label: '도면 수량으로 자재 요청 채우기 (자재 요청 칸에 [📐 도면 수량으로 채우기] — 도면 아이콘 수를 품목별로 세어 넣음, 기능 drawings 도 켜야 함)', on: true },
+  { key: 'materialStock', parent: 'materialRequest', label: '자재 발송 → 재고 빼기 ([→ 발송 완료] 때 재고 품목·수량을 고르면 재고체크에 \'사용\'으로 기록, 되돌리면 재고도 되돌림 — 재고체크 stocks 도 켜야 함)', on: true },
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'photoDrive', label: '사진 드라이브 백업 (구글 드라이브·원드라이브 연결 → 6개월마다 시공 사진을 월별 ZIP 으로 자동 올리기 + [지금 올리기], 관리자만)', on: false },

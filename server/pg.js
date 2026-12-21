@@ -323,12 +323,14 @@ export async function companyIdForCustomer(client, name, args, session) {
     const r = await rows(client, `SELECT id FROM companies WHERE data->>'code' = $1`, [String(args[0] || '').toLowerCase()]);
     return r[0] ? Number(r[0].id) : null;
   }
-  if (name === 'customerApp.linkLogin') {
+  // 링크 값으로: 링크 로그인 · 링크로 들어온 접근 기록(recordVisit 두 번째 값, 기능 customerAccessLog)
+  const linkToken = name === 'customerApp.linkLogin' ? args[0] : name === 'customerApp.recordVisit' && args[1] ? args[1] : null;
+  if (linkToken != null) {
     // 고객확인페이지 값 또는 서명 링크 값(지금·예전) — services.js customerApp.linkLogin 과 같게
     const r = await rows(
       client,
       `SELECT company_id FROM contracts WHERE data->>'customerToken' = $1 OR data->'esign'->>'token' = $1 OR (data->'esign'->'pastTokens') ? $1 LIMIT 1`,
-      [String(args[0] || '')],
+      [String(linkToken || '')],
     );
     return r[0] ? Number(r[0].company_id) : null;
   }
