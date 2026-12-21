@@ -687,10 +687,27 @@ function ContractView({ id, step }) {
   const mine = c.schedules.filter((s) => s.mine);
 
   // 시공 회차: 화면 보기 편하게(기능 uiTidy)면 날짜·담당이 있는 회차만 (빈 ②③④ 줄 숨김), 아니면 늘 4줄
-  const steps = [0, 1, 2, 3].filter((i) => !currentHasFeature('uiTidy') || i === 0 || c.schedules[i]?.date || c.schedules[i]?.assigneeName);
+  const tidy = currentHasFeature('uiTidy');
+  const steps = [0, 1, 2, 3].filter((i) => !tidy || i === 0 || c.schedules[i]?.date || c.schedules[i]?.assigneeName);
+  // 현장 보고 (내 회차): 화면 보기 편하게(uiTidy)면 맨 위로 — 기사가 가장 자주 누르는 곳
+  const reportBlock = mine.length > 0 && (
+        <>
+          <h3 className="form-section-title">&gt; 현장 보고</h3>
+          {mine.map((s) => (
+            <div key={s.stepIndex} className={`engineer-card ${s.stepIndex === step && c.id === id ? 'focus-step' : ''}`}>
+              <div className="engineer-card-top">
+                <strong>{CIRCLED[s.stepIndex]} {s.stepIndex + 1}차</strong>
+                <span>{s.date ? `${formatKoreanDate(s.date)} ${timeLabel(s)}` : '일정 미정'}</span>
+              </div>
+              <ReportForm contractId={c.id} step={s} onReported={load} />
+            </div>
+          ))}
+        </>
+  );
   return (
     <div className="engineer-body engineer-detail">
       {back}
+      {tidy && reportBlock}
 
       <h3 className="form-section-title">&gt; 계약정보</h3>
       <table className="info-grid">
@@ -857,22 +874,40 @@ function ContractView({ id, step }) {
         </tbody>
       </table>
 
-      {mine.length > 0 && (
-        <>
-          <h3 className="form-section-title">&gt; 현장 보고</h3>
-          {mine.map((s) => (
-            <div key={s.stepIndex} className={`engineer-card ${s.stepIndex === step && c.id === id ? 'focus-step' : ''}`}>
-              <div className="engineer-card-top">
-                <strong>{CIRCLED[s.stepIndex]} {s.stepIndex + 1}차</strong>
-                <span>{s.date ? `${formatKoreanDate(s.date)} ${timeLabel(s)}` : '일정 미정'}</span>
-              </div>
-              <ReportForm contractId={c.id} step={s} onReported={load} />
-            </div>
-          ))}
-        </>
-      )}
+      {!tidy && reportBlock}
 
       <h3 className="form-section-title">&gt; 상세시공</h3>
+      {tidy ? (
+        // 휴대폰에서 표가 옆으로 넘치지 않게 계약마다 카드 한 장 (기능 uiTidy)
+        <div className="eng-line-cards">
+          {list.map((x) => {
+            const xs = [0, 1, 2, 3].filter((i) => i === 0 || x.schedules[i]?.date || x.schedules[i]?.assigneeName);
+            return (
+              <button type="button" key={x.id} className={`eng-line-card ${x.id === c.id ? 'selected' : ''}`} onClick={() => setSelectedId(x.id)}>
+                <div className="eng-line-head">
+                  <b>No.{x.no ?? '-'}</b> {x.category} - {x.workType}
+                  {x.status === '취소' && <span className="text-red"> 취소</span>}
+                  {x.id === c.id && <span className="sub-text"> · 위에 보는 중</span>}
+                </div>
+                <div className="eng-line-row">
+                  <span>패키지</span>
+                  <div><LineItems lines={x.lineItems} kind="패키지" withDetail={false} /></div>
+                </div>
+                <div className="eng-line-row">
+                  <span>추가품목</span>
+                  <div><LineItems lines={x.lineItems} kind="추가시공품목" withDetail={false} extra={x.items} /></div>
+                </div>
+                {xs.map((i) => (
+                  <div key={i} className="eng-line-row">
+                    <span>{CIRCLED[i]} {i + 1}차</span>
+                    <div>{scheduleLine(x.schedules[i]) || '일정 미정'}{x.schedules[i]?.assigneeName ? ` · ${x.schedules[i].assigneeName}` : ''}</div>
+                  </div>
+                ))}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
       <div className="table-responsive">
         <table className="detail-table">
           <thead>
@@ -918,6 +953,7 @@ function ContractView({ id, step }) {
           </tbody>
         </table>
       </div>
+      )}
     </div>
   );
 }
