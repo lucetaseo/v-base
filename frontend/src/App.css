@@ -8405,3 +8405,6 @@ a.import-no:hover {
 .eng-line-row { display: flex; gap: 8px; font-size: 13px; padding: 3px 0; border-top: 1px dashed #eef2f7; }
 .eng-line-row > span { flex: 0 0 64px; color: #64748b; }
 .eng-line-row > div { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+/* 운영자 기능 켜기/끄기 묶음 접기 (기능 uiTidy) */
+.feature-fold { background: none; border: 0; padding: 2px 4px; font: inherit; color: inherit; cursor: pointer; }
+.feature-parent .feature-fold { margin-left: 6px; color: #2563eb; }

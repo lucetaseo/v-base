@@ -9,7 +9,7 @@ import {
   ROLES,
   permissionsOf,
 } from '../auth/permissions.js';
-import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, POSITIONS, companyCategories, hasFeature } from '../constants.js';
+import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, POSITIONS, companyCategories, currentHasFeature, hasFeature } from '../constants.js';
 
 // 업체 기능 스위치 → { key: true/false } (화면 체크박스용)
 // 세부 기능은 저장된 값(없으면 기본) 그대로 — 큰 기능이 꺼져 있어도 고른 상태를 기억 (hasFeature 는 큰 기능이 꺼지면 false)
@@ -792,6 +792,10 @@ function CategoryEditor({ value, onChange }) {
 // 기능 켜기/끄기 (운영자): 기본 기능 / 업체 전용·새 기능(기본 꺼짐) 두 묶음 — 묶음마다 [모두 켜기]·[모두 끄기], 전체 [기본값으로]
 function FeatureSwitches({ value, onChange }) {
   const [q, setQ] = useState('');
+  // 묶음 접기 (기능 uiTidy): 세부 기능은 [▸ 세부 N개]를 눌러야 펼침, 두 큰 묶음도 제목을 눌러 접기 — 검색 중이면 모두 펼침
+  const tidy = currentHasFeature('uiTidy');
+  const [openKids, setOpenKids] = useState({}); // 펼친 큰 기능 { key: true }
+  const [closedGroups, setClosedGroups] = useState({ '기본 기능 (기본 켜짐)': true }); // 접은 묶음 { 제목: true } — 기본 기능 묶음은 처음엔 접어 둠
   const groups = [
     { title: '업체 전용 · 새 기능 (기본 꺼짐 — 필요한 업체만 켬)', list: FEATURES.filter((f) => !f.on && !f.parent) },
     { title: '기본 기능 (기본 켜짐)', list: FEATURES.filter((f) => f.on && !f.parent) },
@@ -806,6 +810,10 @@ function FeatureSwitches({ value, onChange }) {
   const shown = (f) => !word || hit(f) || kids(f).some(hit);
   const top = FEATURES.filter((f) => !f.parent);
   const onCount = top.filter((f) => value[f.key]).length;
+  const kidsOpen = (f) => !tidy || !!word || !!openKids[f.key];
+  const groupOpen = (g) => !tidy || !!word || !closedGroups[g.title];
+  const parents = top.filter((f) => kids(f).length);
+  const allOpen = parents.every((f) => openKids[f.key]);
   return (
     <div className="feature-panel">
       <div className="inline-fields">
@@ -818,6 +826,11 @@ function FeatureSwitches({ value, onChange }) {
         <button type="button" className="btn-link" onClick={() => onChange(Object.fromEntries(FEATURES.map((f) => [f.key, f.on])))} title="기본 기능만 켜고 업체 전용·새 기능은 모두 끔">
           기본값으로
         </button>
+        {tidy && !word && (
+          <button type="button" className="btn-link" onClick={() => setOpenKids(allOpen ? {} : Object.fromEntries(parents.map((f) => [f.key, true])))}>
+            {allOpen ? '세부 모두 접기' : '세부 모두 펼치기'}
+          </button>
+        )}
       </div>
       {groups.map((g) => {
         const list = g.list.filter(shown);
@@ -826,13 +839,20 @@ function FeatureSwitches({ value, onChange }) {
         return (
           <div key={g.title} className="feature-group">
             <div className="feature-group-head">
-              <b>{g.title}</b>{' '}
+              {tidy && !word ? (
+                <button type="button" className="feature-fold" onClick={() => setClosedGroups({ ...closedGroups, [g.title]: !closedGroups[g.title] })}>
+                  {groupOpen(g) ? '▾' : '▸'} <b>{g.title}</b>
+                </button>
+              ) : (
+                <b>{g.title}</b>
+              )}{' '}
               <span className="sub-text">
                 ({n}/{g.list.length} 켜짐)
               </span>{' '}
               <button type="button" className="btn-link" onClick={() => setAll(g.list, true)}>모두 켜기</button>
               <button type="button" className="btn-link" onClick={() => setAll(g.list, false)}>모두 끄기</button>
             </div>
+            {groupOpen(g) && (
             <div className="feature-switches">
               {list.map((f) =>
                 kids(f).length ? (
@@ -841,6 +861,12 @@ function FeatureSwitches({ value, onChange }) {
                       <input type="checkbox" checked={!!value[f.key]} onChange={(e) => onChange({ ...value, [f.key]: e.target.checked })} />
                       <b>{f.label}</b>
                     </label>
+                    {tidy && !word && (
+                      <button type="button" className="feature-fold sub-text" onClick={() => setOpenKids({ ...openKids, [f.key]: !openKids[f.key] })}>
+                        {openKids[f.key] ? '▾ 세부 접기' : `▸ 세부 ${kids(f).length}개`} ({kids(f).filter((k) => value[f.key] && value[k.key]).length} 켜짐)
+                      </button>
+                    )}
+                    {kidsOpen(f) && (
                     <div className={`feature-kids ${value[f.key] ? '' : 'off'}`}>
                       {kids(f).map((k) => (
                         <label key={k.key} className={`perm-check ${value[f.key] && value[k.key] ? 'on' : ''}`}>
@@ -850,6 +876,7 @@ function FeatureSwitches({ value, onChange }) {
                       ))}
                       {!value[f.key] && <span className="sub-text">위 큰 기능을 켜면 세부 기능을 고를 수 있습니다</span>}
                     </div>
+                    )}
                   </div>
                 ) : (
                   <label key={f.key} className={`perm-check ${value[f.key] ? 'on' : ''}`}>
@@ -859,6 +886,7 @@ function FeatureSwitches({ value, onChange }) {
                 ),
               )}
             </div>
+            )}
           </div>
         );
       })}
