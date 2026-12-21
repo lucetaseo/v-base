@@ -5,6 +5,9 @@
 //   계약의 materials: [{ id, stepIndex, items, needDate, note, status, byKind, byId, byName, at, updatedAt,
 //                        replies: [{ at, byKind, byName, text }], engNew, officeNew }]
 //     engNew: 사무실이 답하거나 상태를 바꿨는데 기사가 아직 안 봄 / officeNew: 기사가 새로 요청·답글
+//   배송 상태 (기능 materialShipping): [→ 발송 완료] 때 택배사·송장번호·도착 예정일 → r.ship
+//     r.ship: { carrier, trackingNo, eta, at, byName, arrivedAt, arrivedBy } — 기사(또는 사무실)가 [📦 도착 확인]
+//     화면 표시: 발송 완료 + 도착 전 = '🚚 배송 중', 도착 후 = '✅ 도착' / 발송 완료에서 벗어나면 배송 정보도 지움
 // ============================================================
 import { ApiError, authorizeAny, authorizeEngineer, nowIso, requireFeature } from './core.js';
 import { nextId, saveDb } from './runtime.js';
@@ -16,6 +19,27 @@ import { drawingMaterialText } from './drawings.js';
 
 export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가'];
 const OPEN = new Set(['요청', '준비 중']);
+const SHIP_FEATURE = 'materialShipping';
+const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '');
+// 배송 정보 입력 정리 (택배사·송장번호·도착 예정일)
+function cleanShip(input = {}) {
+  const carrier = String(input.carrier || '').trim().slice(0, 30);
+  const trackingNo = String(input.trackingNo || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  const eta = isDateKey(input.eta) ? input.eta : '';
+  return { carrier, trackingNo, eta };
+}
+// 배송 정보 한 줄 글 (답글 기록용)
+const shipText = (v) => [v.carrier, v.trackingNo && `송장 ${v.trackingNo}`, v.eta && `도착 예정 ${md(v.eta)}`].filter(Boolean).join(' · ');
+// 도착 확인 (기사·사무실 공통): 발송 완료인 요청만
+function markArrived(r, who, kind, arrived) {
+  if (r.status !== '발송 완료') throw new ApiError('발송 완료된 요청만 도착 확인할 수 있습니다.');
+  const on = arrived !== false;
+  if (!!r.ship?.arrivedAt === on) return false;
+  r.ship = { ...(r.ship || {}), arrivedAt: on ? nowIso() : '', arrivedBy: on ? who.name : '' };
+  r.replies = r.replies || [];
+  r.replies.push({ at: nowIso(), byKind: kind, byName: who.name, text: on ? '📦 도착 확인' : '도착 확인 취소', system: true });
+  return true;
+}
 const MAX_PER_CONTRACT = 50;
 
 // 내 일정인지 (팀 배정이면 내 팀)
@@ -186,10 +210,12 @@ export const materials = {
   },
   // 상태 바꾸기 + 답글 (둘 중 하나만도 됨) — 처리 권한(material.manage) 있는 사람만 상태를 바꿈
   //   stock: [{ stockId, qty }] — '발송 완료'로 바꿀 때 재고에서 뺄 품목 (기능 materialStock)
-  async update(contractId, reqId, { status, reply, stock } = {}) {
+  //   ship: { carrier, trackingNo, eta } — 배송 정보 (발송 완료 때나 그 뒤 고칠 때, 기능 materialShipping) / arrived: true·false 도착 확인
+  async update(contractId, reqId, { status, reply, stock, ship, arrived } = {}) {
     const { db, user } = await office();
     const c = officeContract(db, user, contractId);
     const r = findReq(c, reqId);
+    if (ship || arrived != null) requireFeature(db, user, SHIP_FEATURE);
     let changed = addReply(r, user, 'office', reply);
     if (status && status !== r.status) {
       if (!MATERIAL_STATUS.includes(status)) throw new ApiError('상태가 올바르지 않습니다.');
@@ -200,8 +226,22 @@ export const materials = {
       const note = status === '발송 완료' ? (stock?.length && stockOn(db, user) ? takeStock(db, user, c, r, stock) : '') : returnStock(db, user, r);
       if (note) r.replies.push({ at: nowIso(), byKind: 'office', byName: user.name, text: note, system: true });
       r.status = status;
+      if (status !== '발송 완료') delete r.ship; // 발송 완료에서 벗어나면 배송 정보도 지움
       changed = true;
     }
+    // 배송 정보 (기능 materialShipping): 발송 완료인 요청에만
+    if (ship) {
+      if (!can(user, 'material.manage')) throw new ApiError('자재 요청 처리 권한이 없습니다.', 'FORBIDDEN');
+      if (r.status !== '발송 완료') throw new ApiError('발송 완료로 바꿀 때 배송 정보를 넣어 주세요.');
+      const v = cleanShip(ship);
+      const before = r.ship || {};
+      if (v.carrier !== (before.carrier || '') || v.trackingNo !== (before.trackingNo || '') || v.eta !== (before.eta || '')) {
+        r.ship = { ...before, ...v, at: nowIso(), byName: user.name };
+        r.replies.push({ at: nowIso(), byKind: 'office', byName: user.name, text: `🚚 배송 정보: ${shipText(v) || '(지움)'}`, system: true });
+        changed = true;
+      }
+    }
+    if (arrived != null && markArrived(r, user, 'office', arrived)) changed = true;
     if (!changed) throw new ApiError('답글이나 바꿀 상태를 골라 주세요.');
     r.updatedAt = nowIso();
     r.officeNew = false;
@@ -292,6 +332,21 @@ export const engineerMaterials = {
     const { db, user } = await engineer();
     const c = assignedContract(db, user, contractId);
     const r = addRequest(c, user, 'engineer', input);
+    saveDb(db);
+    return rowOf(c, r);
+  },
+  // [📦 도착 확인] (기능 materialShipping) — 발송 완료된 요청, 내게 배정된 계약만
+  async materialArrived(contractId, reqId, arrived = true) {
+    const { db, user } = await engineer();
+    requireFeature(db, user, SHIP_FEATURE);
+    const c = assignedContract(db, user, contractId);
+    const r = findReq(c, reqId);
+    if (markArrived(r, user, 'engineer', arrived)) {
+      r.officeNew = true;
+      r.updatedAt = nowIso();
+      c.updatedAt = nowIso();
+    }
+    r.engNew = false;
     saveDb(db);
     return rowOf(c, r);
   },

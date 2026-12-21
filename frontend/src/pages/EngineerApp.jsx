@@ -793,7 +793,7 @@ function ContractView({ id, step }) {
           api={{
             list: () => engineerApp.materialRequests({ contractId: c.id }),
             create: (input) => engineerApp.requestMaterial(c.id, input),
-            update: (r, patch) => engineerApp.replyMaterial(c.id, r.id, patch.reply),
+            update: (r, patch) => (patch.arrived != null ? engineerApp.materialArrived(c.id, r.id, patch.arrived) : engineerApp.replyMaterial(c.id, r.id, patch.reply)), // 도착 확인 (기능 materialShipping)
             ...(currentHasFeature('drawings') && currentHasFeature('drawingMaterial') && c.drawingCount > 0 ? { drawingItems: () => engineerApp.drawingMaterialItems(c.id) } : {}),
           }}
           schedules={c.schedules}
@@ -1132,7 +1132,8 @@ function MyMaterials({ onSeen }) {
             r={r}
             side="engineer"
             onUpdate={async (patch) => {
-              await engineerApp.replyMaterial(r.contractId, r.id, patch.reply);
+              if (patch.arrived != null) await engineerApp.materialArrived(r.contractId, r.id, patch.arrived); // 도착 확인 (기능 materialShipping)
+              else await engineerApp.replyMaterial(r.contractId, r.id, patch.reply);
               load();
             }}
             onOpenContract={() => navigateForward(`/m/contract/${r.contractId}`)}

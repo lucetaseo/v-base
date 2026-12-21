@@ -160,6 +160,7 @@ export const FEATURES = [
   { key: 'materialAppSuper', parent: 'materialApp', label: '자재 담당 주소에 운영자(super) 아이디로도 로그인 (그 업체 자재 요청만 처리)', on: true },
   { key: 'drawingMaterial', parent: 'materialRequest', label: '도면 수량으로 자재 요청 채우기 (자재 요청 칸에 [📐 도면 수량으로 채우기] — 도면 아이콘 수를 품목별로 세어 넣음, 기능 drawings 도 켜야 함)', on: true },
   { key: 'materialStock', parent: 'materialRequest', label: '자재 발송 → 재고 빼기 ([→ 발송 완료] 때 재고 품목·수량을 고르면 재고체크에 \'사용\'으로 기록, 되돌리면 재고도 되돌림 — 재고체크 stocks 도 켜야 함)', on: true },
+  { key: 'materialShipping', parent: 'materialRequest', label: '배송 상태 (자재 [→ 발송 완료] 때 택배사·송장번호·도착 예정일 → 기사 화면 \'🚚 배송 중\', 기사가 [📦 도착 확인] → \'✅ 도착\')', on: true },
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'photoDrive', label: '사진 드라이브 백업 (구글 드라이브·원드라이브 연결 → 6개월마다 시공 사진을 월별 ZIP 으로 자동 올리기 + [지금 올리기], 관리자만)', on: false },
@@ -182,6 +183,8 @@ export const TEAM_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2
 // 팀 색 (정한 색, 없으면 번호 순 색)
 export const teamColor = (team) => (team ? team.color || TEAM_COLORS[(Number(team.id) || 0) % TEAM_COLORS.length] : '#6b7280');
 // 로그인한 업체에 기능이 켜져 있는지
+// 자재 배송 택배사 고르기 (기능 materialShipping) — 목록에 없으면 '기타'
+export const CARRIERS = ['CJ대한통운', '한진택배', '롯데택배', '우체국택배', '로젠택배', '경동택배', '화물', '직접 배송', '기타'];
 export const currentHasFeature = (key) => hasFeature(currentCompany, key);
 // 운영자 입력 → { key: true/false } (모르는 이름은 버림)
 export function parseFeatures(value) {

@@ -57,6 +57,10 @@ export default function MaterialPage({ onCount, standalone = false }) {
         요청: `${r.byKind === 'engineer' ? '기사' : '사무실'} ${r.byName}`,
         요청일시: r.at?.slice(0, 16).replace('T', ' '),
         '마지막 답글': r.replies.filter((x) => !x.system).slice(-1)[0]?.text || '',
+        // 배송 상태 (기능 materialShipping)
+        ...(currentHasFeature('materialShipping')
+          ? { 택배사: r.ship?.carrier || '', 송장번호: r.ship?.trackingNo || '', '도착 예정': r.ship?.eta || '', 도착확인: r.ship?.arrivedAt ? `${r.ship.arrivedAt.slice(0, 16).replace('T', ' ')} ${r.ship.arrivedBy}` : '' }
+          : {}),
       })),
       '자재요청',
       `자재요청_${state === 'open' ? '처리할것' : state === 'done' ? '끝난것' : '전체'}`,
