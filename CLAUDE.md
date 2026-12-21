@@ -26,7 +26,7 @@
 - 남은 5가지: 통계 기사 정산 `statsSettle`(`reports.settleCosts`) · 자재 발송 → 재고 `materialStock`(`materials.stockItems`·`update` 의 `stock`) · 고객 접근 기록 `customerAccessLog`(`customerApp.recordVisit`, 계약 `customerVisits`) · 입금 계좌 `bankAccount`(업체 `bankName`·`bankAccount`·`bankHolder`, constants `bankText`) · 스캔 여러 장 `contractScanPages`(`scanPaper` 에 사진 목록)
 - `settlements.js` 기사 정산 `settlements`(권한 `settle.manage`) + 기사 `engineerApp.lineWork`·`addLinePhotos`·`mySettlements` — 상품 도급가 `contractPrice`, 계약 `lineDone`·`settles`(기사 계산서 발행 알림 `settles[기사].invoice`, 기능 `settleInvoice` — `engineerApp.invoiceIssued`·`settlements.checkInvoice`), 품목 사진은 시공 사진 표에 `lineKey` / 화면 `pages/SettlePage.jsx`(통계정보 > 기사정산)·`components/EngineerSettle.jsx`
 - `canned.js` 상담 문구 모음 `canned`(기능 `cannedMessages`, 업체 `cannedMessages`, 그림은 사진 표 kind `cannedImage` — 화면 `components/CannedMessages.jsx` 상단 [💬 상담 문구])
-- 화면 보기 편하게 기능 `uiTidy`(화면만: App.jsx `ui-tidy`·`SearchFilter.jsx` 조건 더보기·달력 기사 칸, CSS 는 App.css 끝)
+- 사용법 안내 버튼 기능 `helpGuide`(`components/HelpButton.jsx` 의 `HELP` 에 화면별 안내 글) / 화면 보기 편하게 기능 `uiTidy`(화면만: App.jsx `ui-tidy`·`SearchFilter.jsx` 조건 더보기·달력 기사 칸, CSS 는 App.css 끝)
 - 바로가기 링크 `companies.saveQuickLinks`(업체 `quickLinks`, 화면 `pages/settings/QuickLinksPage.jsx`) / 계약 복사는 화면만(`utils/contract.js` 의 `copyPrefill`, 주소 `/contracts/new?copy=번호`)
 - `backup.js` 전체 자료 내려받기 `backup`(표마다 나눠 받기, 비밀값 제외 — 화면 `pages/settings/BackupPage.jsx`)
 - `photoDrive.js` 사진 드라이브 백업 `photoDrive`(기능 `photoDrive`, 구글·원드라이브 — 실제 연결·ZIP·올리기는 서버 `server/drive.js`, 열쇠는 `drive_links` 표에 암호화, 화면 `pages/settings/PhotoDrivePage.jsx` — 올린 사진 서버에서 정리 기능 `photoDriveClean`: `photoDrive.cleanSummary`·`clean`) / 시공 사진 고화질 기능 `photoHigh`(화면만, `utils/image.js` `sitePhotoOptions`)

@@ -28,6 +28,7 @@ import MapLink from '../components/MapLink.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
 import { compressImage } from '../utils/image.js';
 import { CustomerLinkBox, TaxRequestLine } from '../components/CustomerLinkBox.jsx';
+import HelpButton from '../components/HelpButton.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
 // 날짜나 기사가 들어간 차수만 보여 줌 (빈 ②③④ 줄 숨김). 하나도 없으면 ① 한 줄만.
@@ -340,6 +341,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     <>
       <h3 className="form-section-title">
         &gt; 시공 도면 — {selected.category}
+        <HelpButton topic="drawing" />
         {/* 기사 설치 체크 (기능 drawingField): 도면 아이콘 중 설치 완료 수 */}
         {currentHasFeature('drawingField') &&
           dwgList?.id === selected.id &&

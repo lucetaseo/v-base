@@ -61,6 +61,7 @@ import { won } from '../utils/format.js';
 import ContractViewModal from '../components/ContractViewModal.jsx';
 import OnSiteSign from '../components/OnSiteSign.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
+import HelpButton from '../components/HelpButton.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
 
@@ -671,7 +672,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
 
         {currentHasFeature('drawings') && (
           <>
-            <h3 className="form-section-title">&gt; 시공 도면</h3>
+            <h3 className="form-section-title">&gt; 시공 도면 <HelpButton topic="drawing" /></h3>
             <DrawingEditor ref={drawingRef} deferred api={drawingDraft.api} lines={form.lineItems} onLines={(lines) => set('lineItems', lines)} autoQuote={autoQuote} canEdit onError={handleError} helper={currentHasFeature('drawingTools')} />
           </>
         )}
