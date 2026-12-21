@@ -4583,3 +4583,51 @@ test('계약 목록 보기 칸 고르기 (listColumns): 기본 켜짐, 업체별
   assert.equal(hasFeature({ features: { listColumns: false } }, 'listColumns'), false);
   assert.deepEqual(parseFeatures({ listColumns: false }), { listColumns: false });
 });
+
+test('자재 배송 상태 (materialShipping): 발송 완료 때 택배사·송장·도착 예정 → 기사 도착 확인·취소, 사무실 고치기, 발송 완료 되돌리면 지움, 권한·세부 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '배송고객', customerPhone: '010-6565-1111', schedules: [{ date: '2026-12-20', time: '09:00', assignType: 'engineer', engineerId: gongId }] });
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true, materialShipping: false } });
+    const r = await eng.ok('engineerApp', 'requestMaterial', c.id, { items: '식탁등 2개' });
+    assert.equal((await admin('materials', 'update', c.id, r.id, { status: '발송 완료', ship: { carrier: 'CJ대한통운' } })).status, 403, '세부 기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { materialRequest: true } });
+    assert.equal((await admin('materials', 'update', c.id, r.id, { ship: { carrier: 'CJ대한통운' } })).status, 400, '발송 완료 전에는 배송 정보 불가');
+    assert.equal((await eng('engineerApp', 'materialArrived', c.id, r.id)).status, 400, '발송 전 도착 확인 불가');
+    let up = await admin.ok('materials', 'update', c.id, r.id, { status: '발송 완료', ship: { carrier: 'CJ대한통운', trackingNo: ' 1234 5678 ', eta: '2026-12-19' } });
+    assert.deepEqual([up.ship.carrier, up.ship.trackingNo, up.ship.eta, up.ship.arrivedAt || ''], ['CJ대한통운', '1234 5678', '2026-12-19', '']);
+    assert.ok(up.replies.some((x) => x.system && x.text.includes('송장 1234 5678')));
+    // 기사 화면에 보이고, 기사가 도착 확인 → 사무실 새 표시
+    let mine = (await eng.ok('engineerApp', 'materialRequests', { contractId: c.id }))[0];
+    assert.equal(mine.ship.trackingNo, '1234 5678');
+    up = await eng.ok('engineerApp', 'materialArrived', c.id, r.id);
+    assert.ok(up.ship.arrivedAt);
+    assert.equal(up.ship.arrivedBy, '공두환');
+    assert.equal(up.officeNew, true);
+    up = await eng.ok('engineerApp', 'materialArrived', c.id, r.id, false);
+    assert.equal(up.ship.arrivedAt, '', '도착 확인 취소');
+    // 사무실이 배송 정보 고치기·도착 확인
+    up = await admin.ok('materials', 'update', c.id, r.id, { ship: { carrier: '한진택배', trackingNo: '999', eta: 'x' } });
+    assert.deepEqual([up.ship.carrier, up.ship.trackingNo, up.ship.eta], ['한진택배', '999', ''], '잘못된 날짜는 비움');
+    up = await admin.ok('materials', 'update', c.id, r.id, { arrived: true });
+    assert.ok(up.ship.arrivedAt);
+    // 발송 완료에서 되돌리면 배송 정보도 지움
+    up = await admin.ok('materials', 'update', c.id, r.id, { status: '준비 중' });
+    assert.equal(up.ship, undefined);
+    // 권한: 처리 권한 없는 직원은 배송 정보 못 넣음
+    await admin.ok('materials', 'update', c.id, r.id, { status: '발송 완료' });
+    await admin.ok('users', 'create', { loginId: 'shipview', password: 'ship12345', name: '보기실장2', permissions: ['contract.view'] });
+    const viewer = client();
+    await viewer.ok('auth', 'login', 'shipview', 'ship12345');
+    assert.equal((await viewer('materials', 'update', c.id, r.id, { ship: { carrier: '화물' } })).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

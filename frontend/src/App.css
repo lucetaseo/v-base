@@ -8445,3 +8445,8 @@ a.import-no:hover {
 .contract-table[class*="hide-"] { min-width: 0; }
 .contract-table[class*="hide-"] .apt-cell { min-width: 140px; }
 .contract-table[class*="hide-"] .apt-cell .ellipsis { max-width: 160px; }
+/* 자재 배송 상태 (기능 materialShipping) */
+.mat-ship-info { margin-bottom: 8px; }
+.mat-eta { display: inline-flex; align-items: center; gap: 4px; }
+.mat-shipping { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 13px; }
+.mat-shipping.arrived { background: #f0fdf4; border-color: #bbf7d0; }

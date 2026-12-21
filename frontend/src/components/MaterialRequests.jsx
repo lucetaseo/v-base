@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { materials as materialsApi } from '../api/index.js';
-import { currentHasFeature } from '../constants.js';
+import { CARRIERS, currentHasFeature } from '../constants.js';
 import HelpButton from './HelpButton.jsx';
 
 // 자재 요청 (기능 materialRequest) 공용 화면 조각 — 사무실 [자재요청] · 계약 상세 · 기사모바일
@@ -103,20 +103,28 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
   const unread = side === 'engineer' ? r.engNew : r.officeNew;
   const [ship, setShip] = useState(null); // 발송 완료 때 재고 빼기 고르기 (기능 materialStock): { items, picks }
   const stockOn = side === 'office' && canStatus && currentHasFeature('stocks') && currentHasFeature('materialStock');
-  const openShip = async () => {
+  // 배송 상태 (기능 materialShipping): 발송 완료 때 택배사·송장번호·도착 예정일, 기사는 [📦 도착 확인]
+  const shipOn = currentHasFeature('materialShipping');
+  const shipInfoOn = shipOn && side === 'office' && canStatus;
+  const shipped = r.status === '발송 완료';
+  const arrived = shipped && !!r.ship?.arrivedAt;
+  // [→ 발송 완료] 누름: 재고 고르기·배송 정보 칸 펼치기 (edit: 이미 발송 완료 → 배송 정보만 고치기)
+  const openShip = async (edit = false) => {
     try {
-      const items = await materialsApi.stockItems();
-      if (!items.length) return send('발송 완료');
-      setShip({ items, picks: [{ stockId: '', qty: 1 }] });
+      const items = !edit && stockOn ? await materialsApi.stockItems() : [];
+      if (!items.length && !shipInfoOn) return send('발송 완료');
+      const info = { carrier: r.ship?.carrier || '', trackingNo: r.ship?.trackingNo || '', eta: r.ship?.eta || '' };
+      setShip({ items, picks: items.length ? [{ stockId: '', qty: 1 }] : [], info, edit });
     } catch (err) {
       setError(err.message);
     }
   };
-  const send = async (status, stock) => {
+  const send = async (status, stock, extra = {}) => {
     setBusy(true);
     setError('');
     try {
-      await onUpdate({ reply, status, ...(stock?.length ? { stock } : {}) });
+      const info = shipInfoOn && ship?.info && (ship.info.carrier || ship.info.trackingNo || ship.info.eta || ship.edit) ? { ship: ship.info } : {};
+      await onUpdate({ reply, status, ...(stock?.length ? { stock } : {}), ...(status === '발송 완료' || ship?.edit ? info : {}), ...extra });
       setShip(null);
       setReply('');
     } catch (err) {
@@ -173,7 +181,7 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
       {canStatus && (
         <div className="mat-status-btns">
           {MATERIAL_STATUS.filter((s) => s !== r.status).map((s) => (
-            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => (s === '발송 완료' && stockOn ? openShip() : r.stockUsed?.length && !window.confirm(`상태를 '${s}'(으)로 바꾸면 재고에서 뺀 ${r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}이(가) 재고로 다시 돌아갑니다. 바꿀까요?`) ? null : send(s))}>
+            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => (s === '발송 완료' && (stockOn || shipInfoOn) ? openShip() : r.stockUsed?.length && !window.confirm(`상태를 '${s}'(으)로 바꾸면 재고에서 뺀 ${r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}이(가) 재고로 다시 돌아갑니다. 바꿀까요?`) ? null : send(s))}>
               → {s}
             </button>
           ))}
@@ -181,7 +189,26 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
       )}
       {ship && (
         <div className="mat-ship">
-          <b>재고에서 뺄 품목</b> <span className="sub-text">— 재고체크에 '사용'으로 기록됩니다</span>
+          {shipInfoOn && (
+            <div className="mat-ship-info">
+              <b>🚚 배송 정보</b> <span className="sub-text">— 기사님 화면에 보입니다 (모르면 비워 둬도 됨)</span>
+              <div className="mat-ship-row">
+                <select className="input-text" value={ship.info.carrier} onChange={(e) => setShip({ ...ship, info: { ...ship.info, carrier: e.target.value } })}>
+                  <option value="">택배사·방법</option>
+                  {CARRIERS.map((x) => (
+                    <option key={x} value={x}>
+                      {x}
+                    </option>
+                  ))}
+                </select>
+                <input className="input-text" placeholder="송장번호" value={ship.info.trackingNo} maxLength={40} onChange={(e) => setShip({ ...ship, info: { ...ship.info, trackingNo: e.target.value } })} />
+                <label className="sub-text mat-eta">
+                  도착 예정 <input type="date" className="input-text" value={ship.info.eta} onChange={(e) => setShip({ ...ship, info: { ...ship.info, eta: e.target.value } })} />
+                </label>
+              </div>
+            </div>
+          )}
+          {ship.items.length > 0 && <><b>재고에서 뺄 품목</b> <span className="sub-text">— 재고체크에 '사용'으로 기록됩니다</span></>}
           {ship.picks.map((p, i) => {
             const it = ship.items.find((x) => x.id === Number(p.stockId));
             const set = (patch) => setShip({ ...ship, picks: ship.picks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -203,6 +230,16 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
               </div>
             );
           })}
+          {!ship.items.length ? (
+            <div className="mat-form-btns">
+              <button type="button" className="btn-cancel" disabled={busy} onClick={() => setShip(null)}>
+                취소
+              </button>
+              <button type="button" className="btn-confirm" disabled={busy} onClick={() => (ship.edit ? send() : send('발송 완료'))}>
+                {ship.edit ? '배송 정보 저장' : '발송 완료'}
+              </button>
+            </div>
+          ) : (
           <div className="mat-form-btns">
             <button type="button" className="btn-link" onClick={() => setShip({ ...ship, picks: [...ship.picks, { stockId: '', qty: 1 }] })}>
               + 품목 더
@@ -222,6 +259,32 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
               재고에서 빼고 발송 완료
             </button>
           </div>
+          )}
+        </div>
+      )}
+      {/* 배송 상태 (기능 materialShipping) */}
+      {shipOn && shipped && (
+        <div className={`mat-shipping ${arrived ? 'arrived' : ''}`}>
+          <b>{arrived ? '✅ 도착' : '🚚 배송 중'}</b>
+          {r.ship?.carrier && <span>{r.ship.carrier}</span>}
+          {r.ship?.trackingNo && <span>송장 {r.ship.trackingNo}</span>}
+          {!arrived && r.ship?.eta && <span>도착 예정 {md(r.ship.eta)}</span>}
+          {arrived && <span className="sub-text">{when(r.ship.arrivedAt)} {r.ship.arrivedBy}</span>}
+          {!arrived && (side === 'engineer' || canStatus) && (
+            <button type="button" className="btn-dark-sm" disabled={busy} onClick={() => send(undefined, undefined, { arrived: true })}>
+              📦 도착 확인
+            </button>
+          )}
+          {arrived && (side === 'engineer' || canStatus) && (
+            <button type="button" className="btn-link" disabled={busy} onClick={() => window.confirm('도착 확인을 취소할까요?') && send(undefined, undefined, { arrived: false })}>
+              취소
+            </button>
+          )}
+          {shipInfoOn && !ship && (
+            <button type="button" className="btn-link" disabled={busy} onClick={() => openShip(true)}>
+              배송 정보 {r.ship?.carrier || r.ship?.trackingNo || r.ship?.eta ? '고치기' : '넣기'}
+            </button>
+          )}
         </div>
       )}
       {r.stockUsed?.length > 0 && <div className="sub-text">📦 재고에서 뺌: {r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}</div>}
