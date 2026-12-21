@@ -4237,3 +4237,83 @@ test('사진 드라이브 백업 (photoDrive): 관리자·기능 스위치, 구�
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('도면 3단계 (drawingEasy): 아이콘 각도 저장(기능 꺼지면 못 바꿈), 기사 도면 보기·설치 체크(본인 계약만, 도면을 고쳐도 체크 유지·확정 안 풀림)', async () => {
+  const { FEATURES, hasFeature } = await import('../frontend/src/constants.js');
+  assert.equal(FEATURES.find((x) => x.key === 'drawingEasy').on, false, '큰 기능은 기본 꺼짐');
+  for (const k of ['drawingField', 'drawingRotate', 'drawingAlign']) {
+    assert.equal(FEATURES.find((x) => x.key === k).parent, 'drawingEasy');
+    assert.equal(hasFeature({ features: {} }, k), false, `${k}: 큰 기능이 꺼져 있으면 꺼짐`);
+    assert.equal(hasFeature({ features: { drawingEasy: true } }, k), true, `${k}: 큰 기능을 켜면 켜짐`);
+  }
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+  const gong = client();
+  await gong.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '설치체크고객', customerPhone: '010-4848-1212', schedules: [{ date: '2027-03-03', time: '09:00', engineerId: eng.id }] });
+    const other = await admin.ok('contracts', 'create', { ...base, customerName: '남의계약', customerPhone: '010-4848-3434' });
+    const img = 'data:image/png;base64,' + Buffer.from('field-plan').toString('base64');
+    const icons = [
+      { id: 'a', type: 'downlight', x: 10, y: 10, note: '현관', rot: 405 },
+      { id: 'b', type: 'indirect', x: 50, y: 50, rot: -90, circuit: '거실 1' },
+      { id: 'c', type: 'downlight', x: 80, y: 20 },
+    ];
+    // 기능 꺼짐: 각도는 저장 안 됨
+    let dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 500, icons, shapes: [{ kind: 'text', x: 30, y: 30, text: '거실' }] });
+    const id = dr.drawing?.id ?? dr.id;
+    let list = await admin.ok('contracts', 'drawings', c.id);
+    assert.ok(list[0].icons.every((ic) => !ic.rot), '기능 꺼지면 각도 없음');
+    assert.equal((await gong('engineerApp', 'drawings', c.id)).status, 403, '기능 꺼지면 기사 도면 보기 막힘');
+
+    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true } });
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: id, icons });
+    list = await admin.ok('contracts', 'drawings', c.id);
+    assert.deepEqual(list[0].icons.map((ic) => ic.rot ?? 0), [45, 270, 0], '각도는 0~359 로 정리');
+    await admin.ok('contracts', 'confirmDrawing', c.id, id);
+
+    // 기사: 본인 계약만, 내부 표시(회로)는 안 보냄
+    assert.equal((await gong('engineerApp', 'drawings', other.id)).status, 403, '남의 계약');
+    const view = (await gong.ok('engineerApp', 'contract', c.id)).contracts.find((x) => x.id === c.id);
+    assert.equal(view.drawingCount, 1);
+    assert.deepEqual(view.install, { done: 0, total: 3 });
+    let fd = await gong.ok('engineerApp', 'drawings', c.id);
+    assert.equal(fd.length, 1);
+    assert.ok(fd[0].image.startsWith('data:image/png'));
+    assert.deepEqual(fd[0].texts.map((t) => t.text), ['거실']);
+    assert.ok(!JSON.stringify(fd).includes('거실 1'), '회로는 기사에게 안 보냄');
+    assert.equal(fd[0].icons[0].rot, 45);
+
+    // 설치 체크 → 사무실에서도 보임, 없는 아이콘은 무시
+    assert.deepEqual(await gong.ok('engineerApp', 'checkInstall', c.id, id, ['a', 'b', 'zzz'], true), { done: 2, total: 3 });
+    assert.deepEqual(await gong.ok('engineerApp', 'checkInstall', c.id, id, ['b'], false), { done: 1, total: 3 });
+    assert.equal((await gong('engineerApp', 'checkInstall', other.id, id, ['a'], true)).status, 403);
+    list = await admin.ok('contracts', 'drawings', c.id);
+    assert.deepEqual(Object.keys(list[0].installed), ['a']);
+    assert.equal(list[0].installed.a.by, eng.name);
+
+    // 사무실이 도면을 고쳐 저장해도 체크는 남음 (내용이 같으면 확정도 그대로), 지운 아이콘은 셈에서 빠짐
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: id, icons: list[0].icons });
+    list = await admin.ok('contracts', 'drawings', c.id);
+    assert.ok(list[0].confirmedAt, '설치 체크는 확정을 풀지 않음');
+    assert.deepEqual(Object.keys(list[0].installed), ['a']);
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: id, icons: list[0].icons.filter((ic) => ic.id !== 'c') });
+    fd = await gong.ok('engineerApp', 'drawings', c.id);
+    assert.deepEqual([fd[0].done, fd[0].total], [1, 2]);
+    await gong.ok('engineerApp', 'checkInstall', c.id, id, ['b'], true);
+    assert.deepEqual((await gong.ok('engineerApp', 'contract', c.id)).contracts.find((x) => x.id === c.id).install, { done: 2, total: 2 });
+
+    // 기능을 끄면 새 각도는 못 넣고 있던 각도만 그대로
+    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true, drawingRotate: false } });
+    list = await admin.ok('contracts', 'drawings', c.id);
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: id, icons: list[0].icons.map((ic) => ({ ...ic, rot: 90 })) });
+    list = await admin.ok('contracts', 'drawings', c.id);
+    assert.deepEqual(list[0].icons.map((ic) => ic.rot ?? 0), [45, 270]);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

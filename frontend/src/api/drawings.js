@@ -51,8 +51,11 @@ function cleanIcons(icons, lineCount) {
     note: String(ic?.note || '').trim().slice(0, 100),
     ...(ic?.lock ? { lock: true } : {}), // 잠금 (기능 drawingUxSafe — 실수로 안 움직이게)
     ...(cleanCircuit(ic?.circuit) ? { circuit: cleanCircuit(ic.circuit) } : {}), // 회로 (기능 drawingCircuit)
+    ...(cleanRot(ic?.rot) ? { rot: cleanRot(ic.rot) } : {}), // 돌린 각도 (기능 drawingRotate, 0 이면 안 남김)
   }));
 }
+// 아이콘 각도: 0~359 정수 (0 은 없음)
+export const cleanRot = (v) => ((Math.round(Number(v) || 0) % 360) + 360) % 360;
 
 // 내용 비교용 글자 — DB(JSONB)가 키 순서를 바꿔 저장하므로 키를 정렬해서 비교
 const canon = (v) => (Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])])) : v);
@@ -117,6 +120,14 @@ export function saveDrawing(db, user, c, { drawingId, name, image, w, h, icons, 
         else delete ic.circuit;
       });
     }
+    // 돌리기 기능(drawingRotate)이 꺼진 업체: 각도는 바꾸지 못함 (이미 있던 각도만 그대로)
+    if (!hasFeature(company, 'drawingRotate')) {
+      const prev = new Map((d.icons || []).map((ic) => [ic.id, ic.rot]));
+      next.forEach((ic) => {
+        if (prev.get(ic.id)) ic.rot = prev.get(ic.id);
+        else delete ic.rot;
+      });
+    }
     d.icons = next;
   }
   if (shapes !== undefined) {
@@ -165,6 +176,55 @@ export function removeDrawing(db, c, drawingId) {
   c.drawings = c.drawings.filter((x) => x !== d);
   c.updatedAt = nowIso();
   return d;
+}
+
+// ============================================================
+// 설치 체크 (기능 drawingField) — 기사가 현장에서 도면 아이콘을 눌러 '설치 완료' 표시
+//   도면의 installed { 아이콘id: { at, by } } 에 따로 저장 (아이콘·도형과 섞지 않음 → 사무실이 도면을 고쳐 저장해도 체크가 남고,
+//   확정된 도면도 풀리지 않음). 지운 아이콘의 체크는 세지 않음
+// ============================================================
+// 도면 하나의 설치 수 { done, total }
+export function installCount(d) {
+  const ids = new Set((d.icons || []).map((ic) => ic.id));
+  return { done: Object.keys(d.installed || {}).filter((id) => ids.has(id)).length, total: ids.size };
+}
+// 계약 전체 설치 수 (도면 모두 더함)
+export function contractInstallCount(c) {
+  return (c.drawings || []).reduce((a, d) => {
+    const n = installCount(d);
+    return { done: a.done + n.done, total: a.total + n.total };
+  }, { done: 0, total: 0 });
+}
+// 설치 체크 바꾸기: iconIds 를 on(설치함) / off(취소) — 도면에 없는 아이콘은 무시
+export function setInstalled(user, c, drawingId, iconIds, on = true) {
+  const d = (c.drawings || []).find((x) => x.id === Number(drawingId));
+  if (!d) throw new ApiError('도면을 찾을 수 없습니다.', 'NOT_FOUND');
+  const ids = new Set((d.icons || []).map((ic) => ic.id));
+  const want = [].concat(iconIds || []).map(String).filter((id) => ids.has(id)).slice(0, ICONS_MAX);
+  const next = { ...(d.installed || {}) };
+  want.forEach((id) => {
+    if (on) next[id] = next[id] || { at: nowIso(), by: user.name || '' };
+    else delete next[id];
+  });
+  // 지워진 아이콘의 체크는 정리
+  Object.keys(next).forEach((id) => !ids.has(id) && delete next[id]);
+  if (Object.keys(next).length) d.installed = next;
+  else delete d.installed;
+  c.updatedAt = nowIso();
+  return installCount(d);
+}
+// 기사에게 보낼 도면 (그림 + 아이콘·글자만 — 회로·치수·메모 등 내부 표시는 뺌)
+export function fieldDrawings(db, c) {
+  return (c.drawings || []).map((d) => ({
+    id: d.id,
+    name: d.name,
+    w: d.w || null,
+    h: d.h || null,
+    image: imageOf(db, c, d.imageId)?.image || '',
+    icons: (d.icons || []).map((ic) => ({ id: ic.id, type: ic.type, x: ic.x, y: ic.y, ...(ic.rot ? { rot: ic.rot } : {}), line: ic.line ?? null, note: ic.note || '', installed: !!d.installed?.[ic.id] })),
+    texts: (d.shapes || []).filter((sh) => sh.kind === 'text').map((sh) => ({ id: sh.id, x: sh.x, y: sh.y, text: sh.text, color: sh.color, size: sh.size })),
+    ...installCount(d),
+  }));
 }
 
 // ============================================================

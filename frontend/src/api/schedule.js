@@ -37,6 +37,7 @@ import { formatAddress } from '../utils/format.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
 import { engineerMaterials } from './materials.js';
 import { engineerSettle } from './settlements.js';
+import { contractInstallCount, fieldDrawings, setInstalled } from './drawings.js';
 
 // 업체의 일정 설정 (없는 칸은 기본값)
 export const settingsOf = (company) => ({ ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) });
@@ -451,6 +452,8 @@ function engineerContractView(db, me, c) {
     engineerNote: c.engineerNote || '',
     links: c.links || [], // 세대 참고 링크
     paperPhotoCount: c.paperPhotoCount || 0, // 실물 계약서 사진 수 (사진은 paperPhotos 로 따로)
+    drawingCount: (c.drawings || []).length, // 도면 수 (기능 drawingField — 도면은 engineerApp.drawings 로 따로)
+    install: contractInstallCount(c), // 설치 체크 { done, total }
     amounts: { actual: a.actual - a.canceled, paid: a.paid - a.refund, balance: a.balance }, // 현장 잔금 수령용 요약
     schedules: c.schedules.map((s, i) => ({
       stepIndex: i,
@@ -651,6 +654,29 @@ export const engineerApp = {
       .filter((e) => e.companyId === user.companyId && e.active !== false && e.id !== user.engineerId)
       .map((e) => ({ id: e.id, name: e.name }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+  },
+
+  // 도면 보기 + 설치 체크 (기능 drawingField) — 본인에게 배정된 계약만
+  //   그림·아이콘·글자만 (회로·치수·메모 같은 사무실 표시는 뺌), 아이콘마다 설치했는지
+  async drawings(contractId) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingField');
+    const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
+    if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
+    return fieldDrawings(db, c);
+  },
+
+  // 설치 체크: iconIds 를 설치함(on) / 취소 → { done, total }
+  async checkInstall(contractId, drawingId, iconIds = [], on = true) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingField');
+    const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
+    if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
+    const n = setInstalled(user, c, drawingId, iconIds, !!on);
+    saveDb(db);
+    return n;
   },
 
   // 시공 사진 (기능 stepPhotos): 보기는 본인에게 배정된 계약의 모든 회차, 올리기·지우기는 본인 회차만 (지우기는 본인이 올린 사진만)
