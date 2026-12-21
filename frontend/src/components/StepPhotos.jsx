@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
-import { compressImage } from '../utils/image.js';
+import { compressImage, sitePhotoOptions } from '../utils/image.js';
+import { currentHasFeature } from '../constants.js';
 
 // 시공 사진 (회차 하나) — 계약 상세(사무실)·기사모바일 공통
 //   api: { list(stepIndex), add(stepIndex, photos), remove(photoId), update(photoId, note) } — 사무실은 contracts, 기사는 engineerApp
@@ -46,15 +47,16 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
     e.target.value = '';
     if (!files.length) return;
     try {
+      const { opts, perSend } = sitePhotoOptions(currentHasFeature('photoHigh'), PER_SEND); // 고화질이면 크게·3장씩
       const images = [];
       for (let i = 0; i < files.length; i++) {
         setBusy(`사진 줄이는 중 ${i + 1}/${files.length}`);
         const takenAt = files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined; // 촬영(파일) 시각
-        images.push({ image: await compressImage(files[i]), takenAt });
+        images.push({ image: await compressImage(files[i], opts), takenAt });
       }
-      for (let i = 0; i < images.length; i += PER_SEND) {
-        setBusy(`올리는 중 ${Math.min(i + PER_SEND, images.length)}/${images.length}`);
-        const r = await api.add(stepIndex, images.slice(i, i + PER_SEND));
+      for (let i = 0; i < images.length; i += perSend) {
+        setBusy(`올리는 중 ${Math.min(i + perSend, images.length)}/${images.length}`);
+        const r = await api.add(stepIndex, images.slice(i, i + perSend));
         setN(r.photoCount);
       }
       setOpen(true);
@@ -97,7 +99,7 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
         <span className="sub-text">{n}장</span>
         {archived?.count > 0 && (
           <span className="sub-text archived-note">
-            (사진 {archived.count}장은 {String(archived.at || '').slice(0, 10)}에 내려받아 정리됨)
+            (사진 {archived.count}장은 {String(archived.at || '').slice(0, 10)}에 {archived.drive ? '드라이브에 백업 후' : '내려받아'} 정리됨)
           </span>
         )}
         {n > 0 && (

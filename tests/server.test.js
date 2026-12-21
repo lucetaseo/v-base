@@ -3945,6 +3945,26 @@ test('상담 문구 모음 (cannedMessages): 설정 권한이 문구·그림 추
   }
 });
 
+test('시공 사진 고화질 (photoHigh): 기본 꺼짐, 크게 줄이고 3장씩 — 서버가 받음', async () => {
+  const { FEATURES, hasFeature } = await import('../frontend/src/constants.js');
+  const f = FEATURES.find((x) => x.key === 'photoHigh');
+  assert.ok(f && f.on === false, '기본 꺼짐 (업체마다 켬)');
+  assert.equal(hasFeature({ features: { photoHigh: true } }, 'photoHigh'), true);
+  const clean = FEATURES.find((x) => x.key === 'photoDriveClean');
+  assert.ok(clean && clean.parent === 'photoDrive' && clean.on === false, '서버에서 정리는 따로 켬');
+  assert.equal(hasFeature({ features: { photoDriveClean: true } }, 'photoDriveClean'), false, '드라이브 백업이 꺼져 있으면 함께 꺼짐');
+  const { sitePhotoOptions, SITE_PHOTO_HIGH } = await import('../frontend/src/utils/image.js');
+  assert.deepEqual(sitePhotoOptions(false, 5), { opts: undefined, perSend: 5 });
+  assert.deepEqual(sitePhotoOptions(true, 5), { opts: SITE_PHOTO_HIGH, perSend: 3 });
+  assert.equal(SITE_PHOTO_HIGH.maxSize, 2560);
+  // 고화질 사진 3장(각 약 700KB)을 한 번에 보내도 서버가 받음
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '고화질고객', customerPhone: '010-4545-7878', schedules: [{ date: '2026-05-05', time: '09:00' }] });
+  const big = 'data:image/jpeg;base64,' + Buffer.alloc(SITE_PHOTO_HIGH.maxBytes, 7).toString('base64');
+  assert.equal((await admin.ok('contracts', 'addStepPhotos', c.id, 0, [big, big, big])).photoCount, 3);
+});
+
 test('화면 보기 편하게: 기능 스위치 + 화면 이름 주소(/calls·/materials)에서 로그인 칸이 안 바뀜', async () => {
   const { FEATURES, hasFeature, parseFeatures } = await import('../frontend/src/constants.js');
   const f = FEATURES.find((x) => x.key === 'uiTidy');
@@ -4134,6 +4154,7 @@ test('사진 드라이브 백업 (photoDrive): 관리자·기능 스위치, 구�
     for (let i = 0; i < 3; i++) st = await admin.ok('photoDrive', 'step');
     assert.equal(st.job.status, 'error');
     assert.ok(st.job.error);
+    assert.equal(st.job.left, st.job.total, '올리기에 실패한 회차는 목록에 남음 (다시 시도 때 그 회차부터)');
     st = await admin.ok('photoDrive', 'cancel');
     assert.equal(st.job, null);
 
@@ -4172,6 +4193,38 @@ test('사진 드라이브 백업 (photoDrive): 관리자·기능 스위치, 구�
     const row2 = (await db.query('SELECT data FROM drive_links WHERE company_id = $1', [good.id])).rows[0].data;
     assert.equal(drive.unseal(row2.tokenEnc).refresh, 'ms-rotated', '바뀐 열쇠 저장');
     await db.end();
+
+    // 서버에서 정리 (photoDriveClean): 드라이브에 올라간 사진만, 시공일이 N개월 지난 것만
+    assert.equal((await admin('photoDrive', 'cleanSummary', 3)).status, 403, '정리 기능은 따로 켬');
+    await sup.ok('companies', 'update', good.id, { features: { photoDrive: true, photoDriveClean: true } });
+    assert.equal((await mgr('photoDrive', 'cleanSummary', 3)).status, 403, '관리자만');
+    assert.equal((await admin('photoDrive', 'cleanSummary', 2)).status, 400, '고를 수 있는 개월만');
+    st = await admin.ok('photoDrive', 'status');
+    const backed0 = st.backedPhotos; // 다른 시험의 1~6월 사진도 자동 백업에 들어감
+    assert.ok(backed0 >= 4, '드라이브에 올라간 사진 (이 시험: 3월 3장 + 4월 1장)');
+    await admin.ok('contracts', 'addStepPhotos', c1.id, 0, [img(6)]); // 올린 뒤에 새로 붙인 사진
+    const { cleanCutoff } = await import('../frontend/src/api/photoDrive.js');
+    assert.equal(cleanCutoff(3, '2026-12-21'), '2026-09-21');
+    assert.equal(cleanCutoff(1, '2026-03-31'), '2026-02-28', '달 끝 날짜');
+    assert.equal(cleanCutoff(12, '2026-07-01'), '2025-07-01');
+    let sm = await admin.ok('photoDrive', 'cleanSummary', 3);
+    const mine = (list) => list.filter((x) => x.id === c1.id || x.id === c2.id);
+    assert.deepEqual(mine(sm.contracts).map((x) => [x.id, x.steps.map((t) => [t.stepIndex, t.photoCount])]), [[c1.id, [[0, 2], [1, 1]]], [c2.id, [[0, 1]]]]);
+    assert.ok(!sm.contracts.some((x) => x.steps.some((t) => t.date === '2026-08-01')), '드라이브에 안 올라간 회차는 대상 아님');
+    assert.equal((await admin('photoDrive', 'clean', [1, 2, 3, 4, 5, 6], 3)).status, 400, '5건씩');
+    const cr = await admin.ok('photoDrive', 'clean', [c1.id, c2.id], 3);
+    assert.deepEqual(cr, { removed: 4, kept: 0 });
+    const left = await admin.ok('contracts', 'stepPhotos', c1.id, 0);
+    assert.equal(left.length, 1, '새로 붙인 사진은 남음');
+    assert.ok(left[0].image.includes(Buffer.from('drive-photo-6-').toString('base64').slice(0, 12)));
+    const d1 = await admin.ok('contracts', 'get', c1.id);
+    assert.equal(d1.schedules[0].photoCount, 1);
+    assert.equal(d1.schedules[1].photoCount, 0);
+    assert.equal(d1.schedules[0].photosArchived.drive, true);
+    assert.equal(d1.schedules[0].photosArchived.count, 2);
+    assert.equal((await admin.ok('contracts', 'stepPhotos', c2.id, 1)).length, 1, '8월(안 올림) 사진은 그대로');
+    assert.equal((await admin.ok('photoDrive', 'status')).backedPhotos, backed0 - 4, '지운 사진은 기록에서 빠짐');
+    assert.equal(mine((await admin.ok('photoDrive', 'cleanSummary', 3)).contracts).length, 0, '다시 하면 대상 없음');
 
     // 연결 끊기 (기록은 남음), 관리자가 아니면 연결 마무리 안 됨
     st = await admin.ok('photoDrive', 'disconnect');

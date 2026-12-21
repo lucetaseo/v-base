@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { engineerApp } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navigateForward } from '../router.js';
-import { compressImage } from '../utils/image.js';
+import { compressImage, sitePhotoOptions } from '../utils/image.js';
 import { won } from '../utils/format.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
@@ -41,14 +41,15 @@ export function LineWork({ contractId }) {
     e.target.value = '';
     if (!files.length) return;
     try {
+      const { opts, perSend } = sitePhotoOptions(currentHasFeature('photoHigh'), PER_SEND); // 고화질이면 크게·3장씩
       const images = [];
       for (let i = 0; i < files.length; i++) {
         setBusy(`${l.key}|사진 줄이는 중 ${i + 1}/${files.length}`);
-        images.push({ image: await compressImage(files[i]), takenAt: files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined });
+        images.push({ image: await compressImage(files[i], opts), takenAt: files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined });
       }
-      for (let i = 0; i < images.length; i += PER_SEND) {
-        setBusy(`${l.key}|올리는 중 ${Math.min(i + PER_SEND, images.length)}/${images.length}`);
-        setData(await engineerApp.addLinePhotos(contractId, l.key, images.slice(i, i + PER_SEND)));
+      for (let i = 0; i < images.length; i += perSend) {
+        setBusy(`${l.key}|올리는 중 ${Math.min(i + perSend, images.length)}/${images.length}`);
+        setData(await engineerApp.addLinePhotos(contractId, l.key, images.slice(i, i + perSend)));
       }
     } catch (err) {
       handleError(err);

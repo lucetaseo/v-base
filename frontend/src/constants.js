@@ -145,6 +145,8 @@ export const FEATURES = [
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'photoDrive', label: '사진 드라이브 백업 (구글 드라이브·원드라이브 연결 → 6개월마다 시공 사진을 월별 ZIP 으로 자동 올리기 + [지금 올리기], 관리자만)', on: false },
+  { key: 'photoDriveClean', parent: 'photoDrive', label: '드라이브에 올린 사진 서버에서 정리 (시공일이 고른 개월 수 지난 것만 · 정산 안 끝난 품목 사진은 남김 — 되돌릴 수 없음)', on: false },
+  { key: 'photoHigh', label: '시공 사진 고화질 (시공기사 사진을 긴 변 2560px 로 — 확대해서 흠집·점 확인, 용량 약 2~3배)', on: false },
   { key: 'uiTidy', label: '화면 보기 편하게 (휴대폰: 계약 검색 조건 접기·상단 줄이기·메뉴 옆으로 밀기 표시, 계약 상세 탭 한 줄, 일정 달력 기사 칸 한 줄)', on: true },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
 ];

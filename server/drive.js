@@ -147,6 +147,7 @@ function publicLink(link) {
     connectedBy: link.connectedBy || '',
     job,
     runs: link.runs || [],
+    backedPhotos: Object.values(link.backed || {}).reduce((n, b) => n + (b.ids?.length || 0), 0), // 드라이브에 올라가 있고 아직 서버에서 정리 안 한 사진 수
     lastError: link.lastError || '',
   };
 }
@@ -224,6 +225,7 @@ export async function handleCallback(query) {
         job: null,
         runs: old?.runs || [],
         doneKeys: old?.doneKeys || [],
+        ...(old?.backed ? { backed: old.backed } : {}),
         lastError: '',
       });
       return { ok: true, co: st.co, message: `${PROVIDERS[st.p].label}(${account || '계정'})에 연결했습니다.` };
@@ -415,19 +417,20 @@ export async function stepJob(companyId, { ms = STEP_MS } = {}) {
         access = await accessFor(link);
         if (link.provider === 'google' && !job.folderId) job.folderId = await googleFolder(access, job.folderName, link.folderId);
         while (job.items.length && Date.now() < deadline - 15000) {
-          // 이번 ZIP: 같은 달의 회차를 PART_BYTES 까지
+          // 이번 ZIP: 같은 달의 회차를 PART_BYTES 까지 (올리기가 끝난 뒤에야 목록에서 뺌 — 실패하면 다음에 같은 회차부터)
           const month = job.items[0].month;
-          const take = [];
+          const take = []; // [{ it, ids: 이 ZIP 에 넣은 사진 번호들 }]
           const files = [];
           let bytes = 0;
-          while (job.items.length && job.items[0].month === month && bytes < PART_BYTES) {
-            const it = job.items[0];
+          while (take.length < job.items.length && job.items[take.length].month === month && bytes < PART_BYTES) {
+            const it = job.items[take.length];
             const photos = (
               await client.query(
                 `SELECT data FROM payment_receipts WHERE company_id = $1 AND data->>'contractId' = $2 AND data->>'kind' = $3 AND data->>'stepIndex' = $4 ORDER BY id`,
                 [companyId, String(it.cid), STEP_KIND, String(it.i)],
               )
             ).rows.map((r) => r.data);
+            const ids = [];
             let k = 0;
             for (const p of photos) {
               const b = await photoBytes(p.image);
@@ -435,17 +438,27 @@ export async function stepJob(companyId, { ms = STEP_MS } = {}) {
               k += 1;
               files.push({ name: `${it.dir}/${String(k).padStart(3, '0')}.${b.ext}`, data: b.data });
               bytes += b.data.length;
+              if (p.id) ids.push(Number(p.id));
             }
-            take.push(it);
-            job.items.shift();
+            take.push({ it, ids });
           }
           if (files.length) {
-            job.parts[month] = (job.parts[month] || 0) + 1;
-            const name = `${month} 시공사진 (${job.parts[month]}).zip`;
+            const part = (job.parts[month] || 0) + 1;
+            const name = `${month} 시공사진 (${part}).zip`;
             await uploadFile(link, access, job, name, makeZip(files));
+            job.parts[month] = part;
             job.files.push({ name, photos: files.length, bytes });
             job.photos += files.length;
+            // 드라이브에 올라간 사진 기록 (기능 photoDriveClean: 이 사진들만 서버에서 정리할 수 있음)
+            const at = new Date().toISOString();
+            link.backed = link.backed || {};
+            take.forEach(({ it, ids }) => {
+              if (!ids.length) return;
+              const key = `${it.cid}:${it.i}`;
+              link.backed[key] = { ids: [...new Set([...(link.backed[key]?.ids || []), ...ids])], at, file: name };
+            });
           }
+          job.items.splice(0, take.length);
           await writeLink(client, companyId, link); // 한 개 올릴 때마다 저장 (중간에 끊겨도 이어서)
         }
         if (!job.items.length) {
@@ -482,8 +495,29 @@ export const driveGateway = {
       const link = await readLink(client, companyId);
       if (!link) return publicLink(null);
       // 기록은 남기고 연결·작업만 지움 (드라이브에 올린 파일은 그대로)
-      await writeLink(client, companyId, { runs: link.runs || [], doneKeys: link.doneKeys || [] });
+      await writeLink(client, companyId, { runs: link.runs || [], doneKeys: link.doneKeys || [], ...(link.backed ? { backed: link.backed } : {}) });
       return publicLink(await readLink(client, companyId));
+    });
+  },
+  // 드라이브에 올라간 사진 기록 { '계약번호:회차': { ids, at, file } } (photoDrive.cleanSummary·clean)
+  backed: (companyId) => withClient(async (client) => (await readLink(client, companyId))?.backed || {}),
+  // 기록 고치기: patch { 키: 남은 사진 번호들 } — 빈 배열·null 이면 지움 (서버에서 정리한 뒤)
+  async setBacked(companyId, patch) {
+    return withClient(async (client) => {
+      // 올리기(stepJob)와 같은 잠금 — 올리는 중이면 끝날 때까지 기다림 (서로 덮어쓰지 않게)
+      await client.query('SELECT pg_advisory_lock($1, $2)', [7301, companyId]);
+      try {
+        const link = await readLink(client, companyId);
+        if (!link) return;
+        link.backed = { ...(link.backed || {}) };
+        Object.entries(patch || {}).forEach(([k, ids]) => {
+          if (ids && ids.length) link.backed[k] = { ...link.backed[k], ids };
+          else delete link.backed[k];
+        });
+        await writeLink(client, companyId, link);
+      } finally {
+        await client.query('SELECT pg_advisory_unlock($1, $2)', [7301, companyId]).catch(() => {});
+      }
     });
   },
   start: startJob,

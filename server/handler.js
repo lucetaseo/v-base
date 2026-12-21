@@ -187,6 +187,7 @@ const READ_ONLY = new Set([
   'photoDrive.step',
   'photoDrive.retry',
   'photoDrive.cancel',
+  'photoDrive.cleanSummary', // 서버에서 정리할 대상 (계약은 가볍게 — SLIM_CALLS)
   'backup.info',
   'backup.part',
   'photoArchive.photos',
@@ -277,7 +278,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'apartments.renamePlan', 'apartments.removePlan', 'apartments.planImages', 'apartments.remove']);
@@ -286,7 +287,7 @@ const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'pro
 const CANNED_IMAGE_CALLS = new Set(['canned.images', 'canned.addImage', 'canned.removeImage', 'canned.remove']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
-const SLIM_CALLS = new Set(['contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary']);
+const SLIM_CALLS = new Set(['contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary']);
 
 // 계약 하나(또는 고른 몇 건)를 보거나 고치는 요청: 그 계약만 전체로 읽고 나머지 계약은 긴 글·변경이력 없이 (트래픽·속도)
 //   다른 계약까지 고치게 되면 자동으로 전체를 다시 읽어 처음부터 처리 (touchedSlim) — 결과는 예전과 같음
