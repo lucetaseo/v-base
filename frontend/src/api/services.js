@@ -25,7 +25,7 @@ import {
 import { ROLES, DATA_SCOPES, permissionsOf, isOwnScopeOnly, ALL_PERMISSION_KEYS, can } from '../auth/permissions.js';
 import { digitsOnly, formatPhone } from '../utils/format.js';
 import { PAGES } from '../routePages.js';
-import { CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENTS, brandTerms, companyCategories, hasFeature, parseCategories, parseFeatures, purchaseCategories, termsSource } from '../constants.js';
+import { BANK_FIELDS, CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENTS, brandTerms, companyCategories, hasFeature, parseCategories, parseFeatures, purchaseCategories, termsSource } from '../constants.js';
 import { today } from '../utils/date.js';
 import { AUDIT_KEEP_DAYS, UNDO_KEEP, auditText, skipAudit, undoComparable } from './audit.js';
 import { addHistory } from './views.js';
@@ -298,6 +298,7 @@ export const companies = {
       // 계약서 하단 업체 정보 (신화탄성 양식: 업태·종목·고객센터·휴대번호·빠른문의)
       ...Object.fromEntries(COMPANY_DOC_FIELDS.map((k) => [k, String(company[k] || '').trim().slice(0, 50)])),
       ...Object.fromEntries(HELP_FIELDS.map((k) => [k, String(company[k] || '').trim().slice(0, 200)])),
+      ...Object.fromEntries(BANK_FIELDS.map((k) => [k, String(company[k] || '').trim().slice(0, 50)])), // 입금 계좌 (기능 bankAccount)
       brands: company.brands?.length ? company.brands : [company.name.trim()],
       ...(parseCategories(company.categories).length ? { categories: parseCategories(company.categories) } : {}),
       ...(company.features ? { features: parseFeatures(company.features) } : {}),
@@ -331,7 +332,10 @@ export const companies = {
     HELP_FIELDS.forEach((k) => {
       if (k in patch) patch = { ...patch, [k]: String(patch[k] || '').trim().slice(0, 200) };
     });
-    const allowed = ['code', 'name', 'ceo', 'bizNo', 'address', ...COMPANY_DOC_FIELDS, ...HELP_FIELDS, 'brands', 'categories', 'features', 'periodStart', 'periodEnd', 'active'];
+    BANK_FIELDS.forEach((k) => {
+      if (k in patch) patch = { ...patch, [k]: String(patch[k] || '').trim().slice(0, 50) };
+    });
+    const allowed = ['code', 'name', 'ceo', 'bizNo', 'address', ...COMPANY_DOC_FIELDS, ...HELP_FIELDS, ...BANK_FIELDS, 'brands', 'categories', 'features', 'periodStart', 'periodEnd', 'active'];
     allowed.forEach((k) => {
       if (k in patch) c[k] = patch[k];
     });

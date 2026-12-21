@@ -267,7 +267,8 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
       if (String(v.memo || '').trim()) next.memo = [prev.memo, `[계약서 스캔] ${v.memo.trim()}`].filter(Boolean).join('\n');
       return next;
     });
-    if (image) setPaper((p) => ({ ...p, add: [...p.add, image] }));
+    const imgs = [].concat(image || []).filter(Boolean); // 계약서 사진 (여러 장이면 모두)
+    if (imgs.length) setPaper((p) => ({ ...p, add: [...p.add, ...imgs] }));
   };
   // 입력칸 이름(name) 그대로 저장
   const onField = (e) => set(e.target.name, e.target.value);

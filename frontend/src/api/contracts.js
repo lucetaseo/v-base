@@ -17,6 +17,7 @@ import {
   ASSIGN_TYPES,
   companyCategories,
   hasFeature,
+  bankText,
   COMPANY_DOC_FIELDS,
   PAINT_PLACES,
   ESIGN_STATUS,
@@ -584,6 +585,9 @@ async function sampleTarget(companyId) {
 // ============================================================
 // 계약
 // ============================================================
+
+// 계약서 스캔 한 번에 읽는 최대 쪽 수 (기능 contractScanPages)
+export const SCAN_PAGES_MAX = 3;
 
 export const contracts = {
   // filters: { trash, as(AS관리 목록), dateType, startDate, endDate, aptName, dong, ho, customerName, phone, brand, category,
@@ -1259,16 +1263,20 @@ export const contracts = {
   },
 
   // 종이 계약서 사진 → 계약 등록 칸에 넣을 값 (저장하지 않음 — 화면에서 확인·고친 뒤 넣고 평소처럼 저장)
+  //   image: 사진 하나, 또는 여러 쪽 사진 목록 (기능 contractScanPages — 최대 3장, 한 번에 읽어 합침)
   async scanPaper(image) {
     const { db, user } = await authorize('contract.create');
     requireFeature(db, user, 'contractScan');
     const gw = ocrGateway();
     if (!gw?.configured()) throw new ApiError('계약서 스캔이 아직 연결되지 않았습니다. 운영자에게 문의해 주세요.');
-    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(image || ''))) throw new ApiError('계약서 사진(jpg, png)을 올려 주세요.');
-    if (image.length > 5 * 1024 * 1024) throw new ApiError('사진이 너무 큽니다.');
+    const pages = Array.isArray(image) ? image : [image];
+    if (pages.length > 1) requireFeature(db, user, 'contractScanPages');
+    if (!pages.length || pages.length > SCAN_PAGES_MAX) throw new ApiError(`계약서 사진은 ${SCAN_PAGES_MAX}장까지 한 번에 읽을 수 있습니다.`);
+    if (pages.some((x) => !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(x || '')))) throw new ApiError('계약서 사진(jpg, png)을 올려 주세요.');
+    if (pages.reduce((n, x) => n + x.length, 0) > 5 * 1024 * 1024) throw new ApiError('사진이 너무 큽니다.');
     let r;
     try {
-      r = await gw.readContract(image);
+      r = await gw.readContract(pages.length > 1 ? pages : pages[0]);
     } catch (e) {
       // AI 쪽 오류(키·한도·시간 초과 등)는 숫자 상태값이 있음 → 쉬운 말로
       throw new ApiError(e?.status || e?.name === 'APIConnectionTimeoutError' ? '계약서를 읽는 중 AI 연결에 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.' : e.message);
@@ -1861,6 +1869,7 @@ function customerContractView(db, c) {
     esign: { status: c.esign?.status || ESIGN_STATUS.NONE, token: waiting ? c.esign.token : null, signedAt: c.esign?.signedAt || null },
     drawingCount: customerSeesDrawings(db, c) ? customerDrawingList(db, c).length : 0, // 고객 도면 보기 (기능 drawings + customerDrawings, 확정된 것만)
     docCount: customerDocCount(db, c), // 고객이 내려받을 수 있는 문서 수 (기능 customerDocs)
+    bank: a.balance > 0 ? bankText(company) : '', // 잔금 입금 계좌 (기능 bankAccount)
     install: customerInstall(company, c), // 설치 진행 { done, total } (기능 customerInstall — 기사가 도면에서 설치 체크한 수)
   };
 }
@@ -1960,7 +1969,33 @@ export const customerApp = {
       .map((c) => customerContractView(db, c));
     // 상담 버튼(기능 customerHelp): 고객센터 전화 · 카카오톡 상담 주소 · 상담 시간
     const help = hasFeature(company, 'customerHelp') ? { csPhone: company?.csPhone || '', kakaoUrl: company?.kakaoUrl || '', csHours: company?.csHours || '' } : null;
-    return { company: { name: company?.name || '', code: company?.code || '', help, scheduleText: hasFeature(company, 'customerScheduleText') }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
+    return { company: { name: company?.name || '', code: company?.code || '', help, scheduleText: hasFeature(company, 'customerScheduleText'), logVisits: hasFeature(company, 'customerAccessLog') }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
+  },
+
+  // 고객 링크 접근 기록 (기능 customerAccessLog): 고객 화면이 들어온 뒤 한 번 부름 → 내 계약마다 customerVisits [{ at, via }] (최근 30개)
+  //   via: 'link'(링크로) · 'login'(이름·번호) · 'open'(이미 로그인된 채로 다시 열기) — 같은 방법으로 30분 안에 다시 오면 남기지 않음
+  //   로그인 호출은 읽기 전용(저장 잠금 없음)으로 두고, 기록만 따로 저장 — 기능이 꺼진 업체는 아무것도 안 함
+  //   token: 링크로 들어왔으면 그 링크 값 — 로그인 쿠키와 상관없이 그 계약에 남김 (화면이 다른 요청과 겹쳐도 빠지지 않게)
+  async recordVisit(via = 'open', token = '') {
+    const db = await loadDb();
+    const t = String(token || '');
+    const byToken = t ? db.contracts.find((x) => !x.deletedAt && (x.customerToken === t || x.esign?.token === t || (x.esign?.pastTokens || []).includes(t))) : null;
+    if (t && !byToken) throw new ApiError('유효하지 않은 링크입니다.', 'NOT_FOUND');
+    const cust = byToken ? null : await customerSession(db);
+    const company = db.companies.find((x) => x.id === (byToken ? byToken.companyId : cust.companyId));
+    if (!hasFeature(company, 'customerAccessLog')) return { recorded: 0 };
+    const how = byToken ? 'link' : ['link', 'login', 'open'].includes(via) ? via : 'open';
+    const now = nowIso();
+    let n = 0;
+    (byToken ? [byToken] : db.contracts.filter((c) => ownedBy(c, cust)))
+      .forEach((c) => {
+        const last = (c.customerVisits || []).filter((v) => v.via === how).slice(-1)[0];
+        if (last && Date.parse(now) - Date.parse(last.at) < 30 * 60000) return;
+        c.customerVisits = [...(c.customerVisits || []), { at: now, via: how }].slice(-30);
+        n += 1;
+      });
+    if (n) saveDb(db);
+    return { recorded: n };
   },
 
   // 시공 도면 (읽기 전용) + 상품 줄별 제품 설명(이름·수량·내용·사양·사진) — 아이콘을 누르면 그 제품 카드
@@ -1999,7 +2034,7 @@ export const customerApp = {
             lineItems: (c.lineItems || []).map((l) => ({ name: l.name, detail: l.detail || '', qty: l.qty, unitPrice: l.unitPrice })),
             payments: (c.payments || []).map((p) => ({ kind: p.kind, amount: p.amount, method: p.method, refund: p.refund })),
           },
-          company: Object.fromEntries(['name', 'ceo', 'bizNo', 'address', 'bizType', 'bizItem', 'csPhone', 'mobile'].map((k) => [k, company?.[k] || ''])),
+          company: { ...Object.fromEntries(['name', 'ceo', 'bizNo', 'address', 'bizType', 'bizItem', 'csPhone', 'mobile'].map((k) => [k, company?.[k] || ''])), bankLine: bankText(company) }, // 입금 계좌 (기능 bankAccount)
         }
       : null;
     // 도면: 그림 + 도형 + 아이콘(메모 없이) — 화면에서 그림 파일로 만들어 내려받음
@@ -2074,6 +2109,25 @@ function drawingGroup(db, c, { forCustomer = false } = {}) {
 export const SHARED_ROW = '여러 기사 공동 시공';
 
 export const reports = {
+  // 기사 정산 비용 (기능 statsSettle): 정산 완료한 금액을 정산한 날(한국 날짜) 기준으로 → [{ date, category, amount }]
+  //   통계 '차액'에서 매입처럼 뺌 — 금액이라 '회사 매출 합계 보기' 권한이 있어야
+  async settleCosts({ from, to } = {}) {
+    const { db, user } = await authorize('stats.view');
+    requireFeature(db, user, 'engineerSettle');
+    requireFeature(db, user, 'statsSettle');
+    if (!can(user, 'sales.total')) return [];
+    const kst = (iso) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
+    const out = [];
+    visibleContracts(db, user)
+      .filter((c) => !c.deletedAt)
+      .forEach((c) =>
+        Object.values(c.settles || {}).forEach((s) => {
+          const date = s?.doneAt ? kst(s.doneAt) : '';
+          if (date && (!from || date >= from) && (!to || date <= to)) out.push({ date, category: c.category, amount: Number(s.amount) || 0 });
+        }),
+      );
+    return out;
+  },
   // 통계용 계약 목록 (기간 안, 휴지통 제외)
   async contracts({ dateType = 'contractDate', from, to } = {}) {
     const { db, user } = await authorize('stats.view');

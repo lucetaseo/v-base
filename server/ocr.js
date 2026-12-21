@@ -39,7 +39,7 @@ const ContractScan = z.object({
   uncertain: z.array(z.string()).describe('글씨가 흐리거나 확실하지 않은 칸 이름들 (위 칸 이름 그대로)'),
 });
 
-const PROMPT = `이 사진은 한국 조명·인테리어 시공 업체의 종이 계약서입니다.
+const PROMPT = `이 사진은 한국 조명·인테리어 시공 업체의 종이 계약서입니다. 사진이 여러 장이면 한 계약서의 여러 쪽이니 모두 합쳐 한 번만 옮겨 주세요 (품목 줄은 쪽 순서대로 이어서, 같은 줄을 두 번 넣지 않기).
 계약서에 적힌 내용만 정해진 칸에 옮겨 주세요.
 - 적혀 있지 않거나 읽을 수 없는 칸은 빈 값(숫자는 0)으로 두고, 추측해서 채우지 마세요.
 - 손글씨라 확실하지 않은 칸은 가장 그럴듯하게 읽되 uncertain 에 그 칸 이름을 넣어 주세요.
@@ -64,12 +64,13 @@ const FAKE = {
 
 let client = null;
 
-// image: data:image/jpeg;base64,... → 칸 값 (못 읽으면 오류)
+// image: data:image/jpeg;base64,... (또는 그 목록 — 여러 쪽 계약서, 최대 3장) → 칸 값 (못 읽으면 오류)
+//   여러 장은 한 요청의 사진 블록 여러 개로 보냄 (쪽 순서대로)
 export async function readContract(image) {
   if (process.env.OCR_FAKE === '1') return { ...FAKE };
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('계약서 스캔이 아직 연결되지 않았습니다. (운영자: ANTHROPIC_API_KEY 설정)');
-  const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(String(image || ''));
-  if (!m) throw new Error('계약서 사진(jpg, png)을 올려 주세요.');
+  const pages = (Array.isArray(image) ? image : [image]).slice(0, 3).map((x) => /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(String(x || '')));
+  if (!pages.length || pages.some((m) => !m)) throw new Error('계약서 사진(jpg, png)을 올려 주세요.');
   client ||= new Anthropic({ timeout: 50_000, maxRetries: 0 }); // Vercel 요청 한도(60초) 안에서 끝나게
   const res = await client.beta.messages.parse({
     model: MODEL,
@@ -82,7 +83,7 @@ export async function readContract(image) {
       {
         role: 'user',
         content: [
-          { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
+          ...pages.map((m) => ({ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } })),
           { type: 'text', text: PROMPT },
         ],
       },

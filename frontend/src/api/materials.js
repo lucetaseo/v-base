@@ -7,10 +7,11 @@
 //     engNew: 사무실이 답하거나 상태를 바꿨는데 기사가 아직 안 봄 / officeNew: 기사가 새로 요청·답글
 // ============================================================
 import { ApiError, authorizeAny, authorizeEngineer, nowIso, requireFeature } from './core.js';
-import { saveDb } from './runtime.js';
+import { nextId, saveDb } from './runtime.js';
 import { can } from '../auth/permissions.js';
 import { formatAddress } from '../utils/format.js';
-import { isDateKey } from '../utils/date.js';
+import { isDateKey, today } from '../utils/date.js';
+import { hasFeature } from '../constants.js';
 import { drawingMaterialText } from './drawings.js';
 
 export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가'];
@@ -86,6 +87,42 @@ function addReply(r, who, kind, text) {
   return true;
 }
 
+// ---------------- 자재 발송 → 재고 빼기 (기능 materialStock, 재고 stocks 도 켜져 있어야) ----------------
+//   자재 담당이 [→ 발송 완료] 때 재고 품목·수량을 고르면 재고에 '사용'으로 기록 (메모 '자재 발송: 고객')
+//   요청에는 r.stockUsed: [{ stockId, name, qty, moveId }] — 상태를 발송 완료에서 다른 것으로 되돌리면 그 기록도 지움(재고 되돌림)
+const stockOn = (db, user) => {
+  const co = db.companies.find((x) => x.id === user.companyId);
+  return hasFeature(co, 'stocks') && hasFeature(co, 'materialStock');
+};
+const stockLeft = (item) =>
+  Math.round([...(item.moves || [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).reduce((q, m) => (m.type === '실사' ? m.qty : m.type === '입고' ? q + m.qty : q - m.qty), 0) * 100) / 100;
+function takeStock(db, user, c, r, picks) {
+  const list = (Array.isArray(picks) ? picks : []).slice(0, 20).map((p) => ({ id: Number(p?.stockId), qty: Math.round(Number(p?.qty) * 100) / 100 })).filter((p) => p.id && p.qty > 0);
+  const used = [];
+  list.forEach((p) => {
+    const item = (db.stocks || []).find((x) => x.id === p.id && x.companyId === user.companyId && x.active !== false);
+    if (!item) throw new ApiError('재고 품목을 찾을 수 없습니다. 화면을 새로 열어 주세요.', 'NOT_FOUND');
+    item.moves = item.moves || [];
+    const moveId = nextId(db, 'stockMoves');
+    item.moves.push({ id: moveId, date: today(), type: '사용', qty: p.qty, memo: `자재 발송: ${c.customerName || ''}`.trim(), material: `${c.id}:${r.id}`, by: user.id, at: nowIso() });
+    item.updatedAt = nowIso();
+    used.push({ stockId: item.id, name: [item.name, item.spec].filter(Boolean).join(' '), unit: item.unit || '개', qty: p.qty, moveId });
+  });
+  if (!used.length) return '';
+  r.stockUsed = used;
+  return `재고에서 뺌: ${used.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}`;
+}
+function returnStock(db, user, r) {
+  if (!r.stockUsed?.length) return '';
+  r.stockUsed.forEach((u) => {
+    const item = (db.stocks || []).find((x) => x.id === u.stockId && x.companyId === user.companyId);
+    if (item) item.moves = (item.moves || []).filter((m) => m.id !== u.moveId);
+  });
+  const text = `재고 되돌림: ${r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}`;
+  delete r.stockUsed;
+  return text;
+}
+
 // ---------------- 사무실 · 자재 담당 ----------------
 // 자재 담당 화면 (상단 [자재요청]): 처리 권한(material.manage) 또는 계약 조회 권한
 async function office() {
@@ -101,6 +138,15 @@ const officeContract = (db, user, id) => {
 };
 
 export const materials = {
+  // 발송 때 고를 재고 품목 (기능 materialStock) — [{ id, name, spec, unit, qty }], 꺼져 있으면 []
+  async stockItems() {
+    const { db, user } = await office();
+    if (!stockOn(db, user) || !can(user, 'material.manage')) return [];
+    return (db.stocks || [])
+      .filter((x) => x.companyId === user.companyId && x.active !== false)
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+      .map((x) => ({ id: x.id, name: x.name, spec: x.spec || '', unit: x.unit || '개', qty: stockLeft(x) }));
+  },
   // 도면 수량으로 자재 요청 채우기 (기능 drawingMaterial) → { text, count } — 화면이 요청 칸에 넣고 사람이 고쳐서 보냄
   async drawingItems(contractId) {
     const { db, user } = await office();
@@ -139,7 +185,8 @@ export const materials = {
     return rowOf(c, r);
   },
   // 상태 바꾸기 + 답글 (둘 중 하나만도 됨) — 처리 권한(material.manage) 있는 사람만 상태를 바꿈
-  async update(contractId, reqId, { status, reply } = {}) {
+  //   stock: [{ stockId, qty }] — '발송 완료'로 바꿀 때 재고에서 뺄 품목 (기능 materialStock)
+  async update(contractId, reqId, { status, reply, stock } = {}) {
     const { db, user } = await office();
     const c = officeContract(db, user, contractId);
     const r = findReq(c, reqId);
@@ -149,6 +196,9 @@ export const materials = {
       if (!can(user, 'material.manage')) throw new ApiError('자재 요청 처리 권한이 없습니다.', 'FORBIDDEN');
       r.replies = r.replies || [];
       r.replies.push({ at: nowIso(), byKind: 'office', byName: user.name, text: `상태: ${r.status} → ${status}`, system: true });
+      // 재고 연결 (기능 materialStock): 발송 완료면 고른 품목을 빼고, 발송 완료에서 벗어나면 되돌림
+      const note = status === '발송 완료' ? (stock?.length && stockOn(db, user) ? takeStock(db, user, c, r, stock) : '') : returnStock(db, user, r);
+      if (note) r.replies.push({ at: nowIso(), byKind: 'office', byName: user.name, text: note, system: true });
       r.status = status;
       changed = true;
     }

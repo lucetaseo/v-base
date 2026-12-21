@@ -8378,3 +8378,13 @@ a.import-no:hover {
 .cust-install-bar { margin-top: 6px; height: 10px; border-radius: 5px; background: #dcfce7; overflow: hidden; }
 .cust-install-bar i { display: block; height: 100%; background: #16a34a; transition: width 0.3s; }
 .mat-form .mat-fill { align-self: flex-start; margin-bottom: 6px; }
+
+/* 남은 5가지: 자재 발송 재고 고르기 (materialStock) · 고객 접근 기록 (customerAccessLog) · 입금 계좌 (bankAccount) */
+.mat-ship { margin-top: 8px; padding: 10px; border: 1px solid #c7d2fe; border-radius: 8px; background: #eef2ff; display: flex; flex-direction: column; gap: 6px; }
+.mat-ship-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.mat-ship-row select { flex: 1 1 200px; min-width: 0; }
+.mat-ship-row input[type='number'] { width: 80px; }
+.cust-visits { flex-basis: 100%; font-size: 13px; }
+.cust-visit-list { margin: 4px 0 0 18px; padding: 0; font-size: 13px; color: #475569; max-height: 160px; overflow: auto; }
+.stmt-bank { margin: 10px 0 0; font-weight: 700; }
+.cust-bank { font-size: 13px; color: #334155; margin-top: 2px; }

@@ -294,7 +294,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
             <tr>
               <th>고객 링크</th>
               <td colSpan={5}>
-                <CustomerLinkBox key={selected.id} contractId={selected.id} canRenew={canDo('contract.edit')} onError={handleError} />
+                <CustomerLinkBox key={selected.id} contractId={selected.id} canRenew={canDo('contract.edit')} onError={handleError} visits={selected.customerVisits} />
               </td>
             </tr>
           )}

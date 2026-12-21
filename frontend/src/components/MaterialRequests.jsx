@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { materials as materialsApi } from '../api/index.js';
+import { currentHasFeature } from '../constants.js';
 
 // 자재 요청 (기능 materialRequest) 공용 화면 조각 — 사무실 [자재요청] · 계약 상세 · 기사모바일
 export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가'];
@@ -98,11 +100,23 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const unread = side === 'engineer' ? r.engNew : r.officeNew;
-  const send = async (status) => {
+  const [ship, setShip] = useState(null); // 발송 완료 때 재고 빼기 고르기 (기능 materialStock): { items, picks }
+  const stockOn = side === 'office' && canStatus && currentHasFeature('stocks') && currentHasFeature('materialStock');
+  const openShip = async () => {
+    try {
+      const items = await materialsApi.stockItems();
+      if (!items.length) return send('발송 완료');
+      setShip({ items, picks: [{ stockId: '', qty: 1 }] });
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+  const send = async (status, stock) => {
     setBusy(true);
     setError('');
     try {
-      await onUpdate({ reply, status });
+      await onUpdate({ reply, status, ...(stock?.length ? { stock } : {}) });
+      setShip(null);
       setReply('');
     } catch (err) {
       setError(err.message);
@@ -158,12 +172,58 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
       {canStatus && (
         <div className="mat-status-btns">
           {MATERIAL_STATUS.filter((s) => s !== r.status).map((s) => (
-            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => send(s)}>
+            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => (s === '발송 완료' && stockOn ? openShip() : send(s))}>
               → {s}
             </button>
           ))}
         </div>
       )}
+      {ship && (
+        <div className="mat-ship">
+          <b>재고에서 뺄 품목</b> <span className="sub-text">— 재고체크에 '사용'으로 기록됩니다</span>
+          {ship.picks.map((p, i) => {
+            const it = ship.items.find((x) => x.id === Number(p.stockId));
+            const set = (patch) => setShip({ ...ship, picks: ship.picks.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+            return (
+              <div key={i} className="mat-ship-row">
+                <select className="input-text" value={p.stockId} onChange={(e) => set({ stockId: e.target.value })}>
+                  <option value="">품목 고르기</option>
+                  {ship.items.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {[x.name, x.spec].filter(Boolean).join(' ')} (지금 {x.qty}{x.unit})
+                    </option>
+                  ))}
+                </select>
+                <input type="number" className="input-text" min="0" step="any" value={p.qty} onChange={(e) => set({ qty: e.target.value })} />
+                <span className="sub-text">{it?.unit || '개'}</span>
+                <button type="button" className="btn-link" onClick={() => setShip({ ...ship, picks: ship.picks.filter((_, j) => j !== i) })}>
+                  ✕
+                </button>
+              </div>
+            );
+          })}
+          <div className="mat-form-btns">
+            <button type="button" className="btn-link" onClick={() => setShip({ ...ship, picks: [...ship.picks, { stockId: '', qty: 1 }] })}>
+              + 품목 더
+            </button>
+            <button type="button" className="btn-cancel" disabled={busy} onClick={() => setShip(null)}>
+              취소
+            </button>
+            <button type="button" className="btn-cancel" disabled={busy} onClick={() => send('발송 완료')}>
+              재고 안 빼고 발송 완료
+            </button>
+            <button
+              type="button"
+              className="btn-confirm"
+              disabled={busy || !ship.picks.some((p) => p.stockId && Number(p.qty) > 0)}
+              onClick={() => send('발송 완료', ship.picks.filter((p) => p.stockId && Number(p.qty) > 0).map((p) => ({ stockId: Number(p.stockId), qty: Number(p.qty) })))}
+            >
+              재고에서 빼고 발송 완료
+            </button>
+          </div>
+        </div>
+      )}
+      {r.stockUsed?.length > 0 && <div className="sub-text">📦 재고에서 뺌: {r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}</div>}
       {error && <p className="login-error">{error}</p>}
     </div>
   );
