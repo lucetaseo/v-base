@@ -72,6 +72,9 @@ export function LineWork({ contractId }) {
   if (!data.lines.length) return null;
   const doneN = data.lines.filter((l) => l.done).length;
   const mine = data.lines.filter((l) => l.mine);
+  // 화면 보기 편하게(uiTidy): 도급가 0원 품목은 '도급가 없음' 대신 아래에 한 번만 안내
+  const tidy = currentHasFeature('uiTidy');
+  const noPrice = mine.filter((l) => l.price != null && !l.price).length;
   const all = doneN === data.lines.length;
   return (
     <div className="line-work">
@@ -89,7 +92,7 @@ export function LineWork({ contractId }) {
             <li key={l.key} className={l.done ? (l.mine ? 'mine' : 'other') : ''}>
               <div className="line-work-name">
                 {l.done ? '✅' : '⬜'} {lineText(l)}
-                {l.mine && l.price != null && <span className="sub-text"> · {l.price ? `${won(l.amount)}원` : '도급가 없음'}</span>}
+                {l.mine && l.price != null && (l.price || !tidy) && <span className="sub-text"> · {l.price ? `${won(l.amount)}원` : '도급가 없음'}</span>}
                 {l.done && !l.mine && <span className="sub-text"> · {l.by} 기사</span>}
                 {l.install && <span className="sub-text"> · 🔧 설치 체크로 완료</span>}
               </div>
@@ -114,6 +117,7 @@ export function LineWork({ contractId }) {
           내 품목 {mine.length}줄 · 도급가 합계 <b>{won(mine.reduce((s, l) => s + (l.amount || 0), 0))}원</b>
           {' '}
           <span className="sub-text">{data.settled ? '정산 완료' : all ? '정산 대기' : `사진 없는 품목 ${data.lines.length - doneN}줄 남음`}</span>
+          {tidy && noPrice > 0 && <div className="sub-text">도급가가 아직 안 정해진 품목 {noPrice}줄 — 금액은 사무실에 확인해 주세요.</div>}
         </div>
       )}
       {view && (

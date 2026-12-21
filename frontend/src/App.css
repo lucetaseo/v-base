@@ -8397,3 +8397,11 @@ a.import-no:hover {
   .ui-tidy .contract-table th,
   .ui-tidy .contract-table td { padding-left: 4px; padding-right: 4px; }
 }
+/* 기사모바일 상세시공 카드 (기능 uiTidy): 표 대신 계약마다 카드 한 장 — 휴대폰에서 옆으로 안 넘침 */
+.eng-line-cards { display: flex; flex-direction: column; gap: 8px; }
+.eng-line-card { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font: inherit; color: inherit; cursor: pointer; }
+.eng-line-card.selected { border-color: #2563eb; box-shadow: 0 0 0 1px #2563eb inset; background: #f8fbff; }
+.eng-line-head { font-size: 14px; margin-bottom: 6px; }
+.eng-line-row { display: flex; gap: 8px; font-size: 13px; padding: 3px 0; border-top: 1px dashed #eef2f7; }
+.eng-line-row > span { flex: 0 0 64px; color: #64748b; }
+.eng-line-row > div { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
