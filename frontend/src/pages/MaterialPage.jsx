@@ -9,6 +9,7 @@ import { MaterialCard } from '../components/MaterialRequests.jsx';
 import SpecialMaterialCalendar from '../components/SpecialMaterialCalendar.jsx';
 import { currentHasFeature } from '../constants.js';
 import { appUrl } from '../utils/install.js';
+import HelpButton from '../components/HelpButton.jsx';
 
 // 상단 [자재요청] (기능 materialRequest): 기사·사무실이 남긴 자재 요청을 자재 담당이 처리
 //   처리할 것(요청·준비 중) / 끝난 것(발송 완료·불가) — 필요한 날 순
@@ -75,7 +76,7 @@ export default function MaterialPage({ onCount, standalone = false }) {
   return (
     <div className={standalone ? 'material-standalone' : 'page-card'}>
       <div className="page-header">
-        {!standalone && <h2>자재요청</h2>}
+        {standalone ? <HelpButton topic="material" /> : <h2>자재요청 <HelpButton topic="material" /></h2>}
         <ul className="notice-list">
           {!standalone && <li>기사님(기사모바일 › 계약 › 자재 요청)과 사무실(계약 상세 › 시공관리)이 남긴 현장별 자재 요청입니다.</li>}
           <li>{can('material.manage') ? '[→ 준비 중] [→ 발송 완료] 를 누르면 기사님 화면에 바로 보입니다. 답글로 날짜·대체품을 알려 주세요.' : "상태는 '자재 요청 처리' 권한이 있는 담당자가 바꿉니다. 답글은 누구나 남길 수 있습니다."}</li>

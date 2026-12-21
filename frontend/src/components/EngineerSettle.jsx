@@ -10,6 +10,7 @@ import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
 import { currentHasFeature } from '../constants.js';
+import HelpButton from './HelpButton.jsx';
 
 // 사진을 몇 장씩 나눠 보낼지
 const PER_SEND = 5; // 서버가 한 번에 받는 장수 (stepPhotos.js STEP_PHOTOS_PER_SEND)
@@ -80,6 +81,7 @@ export function LineWork({ contractId }) {
     <div className="line-work">
       <h3 className="form-section-title">
         &gt; 품목 완료 사진 <span className="sub-text">{doneN}/{data.lines.length}줄</span>
+        <HelpButton topic="lineWork" />
       </h3>
       <p className="sub-text">
         시공을 끝낸 품목마다 사진을 올려 주세요{currentHasFeature('installSettle') && currentHasFeature('drawingField') ? ' (도면에서 그 품목 아이콘을 모두 설치 체크해도 완료)' : ''}. 모든 품목이 완료되면 <b>정산 대기</b>로 넘어갑니다.

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { materials as materialsApi } from '../api/index.js';
 import { currentHasFeature } from '../constants.js';
+import HelpButton from './HelpButton.jsx';
 
 // 자재 요청 (기능 materialRequest) 공용 화면 조각 — 사무실 [자재요청] · 계약 상세 · 기사모바일
 export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가'];
@@ -253,6 +254,7 @@ export function ContractMaterials({ api, schedules, side, canStatus, onError }) 
     <div className="mat-contract">
       <h3 className="form-section-title">
         &gt; 자재 요청 {rows?.length ? `(${rows.length})` : ''}
+        <HelpButton topic={side === 'engineer' ? 'materialEngineer' : 'material'} />
         {!adding && (
           <button type="button" className="btn-dark-sm mat-add" onClick={() => setAdding(true)}>
             + 자재 요청

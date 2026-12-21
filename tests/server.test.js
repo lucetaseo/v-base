@@ -4503,3 +4503,12 @@ test('타입 기본 도면 자동 넣기 (aptTypeAuto): 아파트 타입 기본 
   assert.equal(hasFeature({ features: { aptTypePlans: true } }, 'aptTypeAuto'), true);
   assert.equal(hasFeature({ features: { aptTypePlans: true, aptTypeAuto: false } }, 'aptTypeAuto'), false, '업체별로 끌 수 있음');
 });
+
+test('사용법 안내 버튼 (helpGuide): 기본 켜짐, 업체별로 끄기, 화면마다 안내 글', async () => {
+  const { FEATURES, hasFeature, parseFeatures } = await import('../frontend/src/constants.js');
+  const f = FEATURES.find((x) => x.key === 'helpGuide');
+  assert.ok(f && f.on === true, '기본 켜짐');
+  assert.equal(hasFeature({ features: {} }, 'helpGuide'), true);
+  assert.equal(hasFeature({ features: { helpGuide: false } }, 'helpGuide'), false, '운영자가 업체별로 끌 수 있음');
+  assert.deepEqual(parseFeatures({ helpGuide: false }), { helpGuide: false });
+});

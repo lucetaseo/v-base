@@ -9,6 +9,7 @@ import { won } from '../utils/format.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
+import HelpButton from '../components/HelpButton.jsx';
 
 // 통계정보 > 기사정산 (기능 engineerSettle, 권한 settle.manage)
 //   기사가 품목마다 완료 사진 → 모든 품목에 사진이 있으면 '정산 대기' → 여기서 [정산 완료]
@@ -130,7 +131,7 @@ export default function SettlePage() {
   return (
     <div className="page-card">
       <div className="page-header">
-        <h2>기사정산</h2>
+        <h2>기사정산 <HelpButton topic="settle" /></h2>
         <ul className="notice-list">
           <li>기사님이 기사모바일 › 계약 › [품목 완료 사진]을 품목마다 올리면, 모든 품목에 사진이 생긴 계약은 <b>정산 대기</b>로 넘어옵니다.
             {currentHasFeature('installSettle') && currentHasFeature('drawingField') && ' 도면에서 그 품목 아이콘을 모두 설치 체크해도 완료로 칩니다 (사진 0장).'}</li>
