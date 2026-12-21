@@ -338,7 +338,22 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
   // 시공 도면 (기능 drawings): 고른 시공의 층별 도면 + 조명 아이콘
   const drawingSection = selected && currentHasFeature('drawings') && (
     <>
-      <h3 className="form-section-title">&gt; 시공 도면 — {selected.category}</h3>
+      <h3 className="form-section-title">
+        &gt; 시공 도면 — {selected.category}
+        {/* 기사 설치 체크 (기능 drawingField): 도면 아이콘 중 설치 완료 수 */}
+        {currentHasFeature('drawingField') &&
+          dwgList?.id === selected.id &&
+          (() => {
+            const n = (dwgList.list || []).reduce(
+              (a, d) => {
+                const ids = new Set((d.icons || []).map((ic) => ic.id));
+                return { done: a.done + Object.keys(d.installed || {}).filter((id) => ids.has(id)).length, total: a.total + ids.size };
+              },
+              { done: 0, total: 0 },
+            );
+            return n.total > 0 && <span className="dwg-install-sum">✓ 기사 설치 {n.done}/{n.total}</span>;
+          })()}
+      </h3>
       <DrawingEditor
         ref={drawingRef}
         key={selected.id}

@@ -194,6 +194,7 @@ const READ_ONLY = new Set([
   'engineerApp.colleagues',
   'engineerApp.asPhotos',
   'engineerApp.stepPhotos',
+  'engineerApp.drawings', // 기사 도면 보기 (기능 drawingField)
   'contracts.receipt',
   'companies.publicInfo',
   'companies.toolHtml',
@@ -278,7 +279,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.drawings', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'apartments.renamePlan', 'apartments.removePlan', 'apartments.planImages', 'apartments.remove']);

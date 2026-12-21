@@ -72,13 +72,15 @@ const isPresetTool = (t) => typeof t === 'string' && t.startsWith('preset:');
 const isIconTool = (t) => !!t && !isShapeTool(t) && !isPresetTool(t);
 
 // 아이콘 하나 그리기 (도면 위·목록 버튼 공통)
-export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave }) {
+//   rot: 돌린 각도 (기능 drawingRotate) — 위치 잡는 translate 뒤에 돌림 (목록 버튼처럼 transform 을 직접 준 곳은 그대로)
+export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave, rot = 0 }) {
   const ic = ICONS[type] || ICONS.etc;
+  const turn = rot && !(style && 'transform' in style) ? { transform: `translate(-50%, -50%) rotate(${rot}deg)` } : {};
   return (
     <button
       type="button"
       className={`dwg-icon ${ic.wide ? 'wide' : ''} ${selected ? 'selected' : ''} ${className}`}
-      style={{ background: ic.color, ...style }}
+      style={{ background: ic.color, ...style, ...turn }}
       title={title === false ? undefined : title || ic.label}
       onPointerDown={onPointerDown}
       onClick={onClick}
@@ -169,6 +171,10 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   // 도면 2단계 (기능 drawingPlus 의 세부 기능)
   const plusScale = canEdit && currentHasFeature('drawingScale'); // 치수선 그리기·실제 길이(mm) 넣기 (그려진 치수선은 늘 보임)
   const plusCircuit = !customer && currentHasFeature('drawingCircuit'); // 회로 묶기 (고객 화면엔 안 보임)
+  // 도면 3단계 (기능 drawingEasy)
+  const fieldOn = !customer && currentHasFeature('drawingField'); // 기사 설치 체크 표시 (✓)
+  const rotOn = canEdit && currentHasFeature('drawingRotate'); // 돌리기·뒤집기
+  const alignOn = canEdit && currentHasFeature('drawingAlign'); // 맞춤 더하기·격자 배치
   const plusLayers = !customer && currentHasFeature('drawingLayers'); // 보기 층
   const plusSheet = !customer && currentHasFeature('drawingSheet'); // 수량표 붙은 그림 내려받기
   const plusPresets = canEdit && currentHasFeature('drawingPresets'); // 자주 쓰는 배치
@@ -543,6 +549,119 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     const want = new Map(order.map((it, i) => [it.id, lo + step * i]));
     shiftItems(multi, (it) => (k === 'x' ? { dx: want.get(it.id) - centerOf(it).x, dy: 0 } : { dx: 0, dy: want.get(it.id) - centerOf(it).y }), 'arrange');
   };
+  // ---- 도면 3단계 (기능 drawingRotate · drawingAlign) ----
+  // 항목 하나의 가로·세로 범위 (아이콘은 점, 도형은 두 끝)
+  const boundsOf = (it) => (it.kind ? { l: Math.min(it.x, it.x2), r: Math.max(it.x, it.x2), t: Math.min(it.y, it.y2), b: Math.max(it.y, it.y2) } : { l: it.x, r: it.x, t: it.y, b: it.y });
+  // 고른 것들 (잠근 것 빼고) — 여러 개 또는 하나
+  const pickedItems = () => {
+    const set = new Set(picked());
+    return [...icons, ...shapes].filter((it) => set.has(it.id) && !isLocked(it));
+  };
+  // 고른 것들의 바깥 범위
+  const groupBox = (items) => items.map(boundsOf).reduce((a, b) => ({ l: Math.min(a.l, b.l), r: Math.max(a.r, b.r), t: Math.min(a.t, b.t), b: Math.max(a.b, b.b) }));
+  // 각도 0~359
+  const normRot = (v) => ((Math.round(v) % 360) + 360) % 360;
+  // 묶음 돌리기·뒤집기: how = 'cw'(시계 90°) | 'ccw' | 'flipX'(좌우) | 'flipY'(상하)
+  //   도면 그림의 가로·세로 비율을 살려서(픽셀 자리로 바꿔) 돌림 — 묶음 가운데를 중심으로
+  const turnItems = (how) => {
+    const items = pickedItems();
+    if (!items.length) return;
+    const box = groupBox(items);
+    const W = imgW / 100;
+    const H = imgH / 100;
+    const cx = ((box.l + box.r) / 2) * W;
+    const cy = ((box.t + box.b) / 2) * H;
+    const pt = (x, y) => {
+      const px = x * W;
+      const py = y * H;
+      const [nx, ny] = how === 'cw' ? [cx - (py - cy), cy + (px - cx)] : how === 'ccw' ? [cx + (py - cy), cy - (px - cx)] : how === 'flipX' ? [2 * cx - px, py] : [px, 2 * cy - py];
+      return [clamp100(nx / W), clamp100(ny / H)];
+    };
+    const ids = new Set(items.map((it) => it.id));
+    const turnRot = (r = 0) => normRot(how === 'cw' ? r + 90 : how === 'ccw' ? r - 90 : -r); // 뒤집으면 각도가 반대로
+    remember('turn');
+    setIcons(icons.map((ic) => {
+      if (!ids.has(ic.id)) return ic;
+      const [x, y] = pt(ic.x, ic.y);
+      const rot = turnRot(ic.rot || 0);
+      const { rot: _old, ...rest } = ic; // eslint-disable-line no-unused-vars
+      return { ...rest, x, y, ...(rot ? { rot } : {}) };
+    }));
+    setShapes(shapes.map((sh) => {
+      if (!ids.has(sh.id)) return sh;
+      const [x, y] = pt(sh.x, sh.y);
+      const [x2, y2] = pt(sh.x2 ?? sh.x, sh.y2 ?? sh.y);
+      return { ...sh, x, y, x2, y2 };
+    }));
+    setDirty(true);
+  };
+  // 아이콘 하나 각도 바꾸기 (+45° / -45° / 0 으로)
+  const rotateSelected = (delta) => setSelected({ rot: delta === null ? 0 : normRot((selected?.rot || 0) + delta) });
+  // 맞춤 더하기: 'left'·'right'·'top'·'bottom' (바깥쪽 끝에 맞춤) · 'centerX'·'centerY' (묶음을 도면 가운데로)
+  const alignItems = (how) => {
+    const items = pickedItems();
+    if (!items.length) return;
+    const box = groupBox(items);
+    const ids = items.map((it) => it.id);
+    const fn = {
+      left: (it) => ({ dx: box.l - boundsOf(it).l, dy: 0 }),
+      right: (it) => ({ dx: box.r - boundsOf(it).r, dy: 0 }),
+      top: (it) => ({ dx: 0, dy: box.t - boundsOf(it).t }),
+      bottom: (it) => ({ dx: 0, dy: box.b - boundsOf(it).b }),
+      centerX: () => ({ dx: 50 - (box.l + box.r) / 2, dy: 0 }),
+      centerY: () => ({ dx: 0, dy: 50 - (box.t + box.b) / 2 }),
+    }[how];
+    if (fn) shiftItems(ids, fn, 'align');
+  };
+  // 격자로 고르게: 고른 것들을 지금 범위 안에 cols 개씩 줄 맞춰 (위→아래, 왼쪽→오른쪽 순서 유지)
+  const gridItems = () => {
+    const items = pickedItems();
+    if (items.length < 2) return;
+    const guess = Math.ceil(Math.sqrt(items.length));
+    const ans = window.prompt(`한 줄에 몇 개씩 놓을까요? (고른 ${items.length}개)`, String(guess));
+    const cols = Math.min(items.length, Math.max(1, Math.round(Number(ans) || 0)));
+    if (!ans || !cols) return;
+    const rows = Math.ceil(items.length / cols);
+    const box = groupBox(items);
+    const order = [...items].sort((a, b) => centerOf(a).y - centerOf(b).y || centerOf(a).x - centerOf(b).x);
+    const want = new Map(
+      order.map((it, k) => [
+        it.id,
+        { x: cols > 1 ? box.l + ((box.r - box.l) * (k % cols)) / (cols - 1) : (box.l + box.r) / 2, y: rows > 1 ? box.t + ((box.b - box.t) * Math.floor(k / cols)) / (rows - 1) : (box.t + box.b) / 2 },
+      ]),
+    );
+    shiftItems(order.map((it) => it.id), (it) => ({ dx: want.get(it.id).x - centerOf(it).x, dy: want.get(it.id).y - centerOf(it).y }), 'grid');
+  };
+  // 돌리기·맞춤 버튼 묶음 (여러 개 고른 칸 · 하나 고른 도형 칸)
+  //   turn: 90° 돌리기·뒤집기 버튼도 (아이콘 하나만 골랐을 때는 45° 버튼이 따로 있어서 뺌)
+  const easyBtns = (n, turn = true) => (
+    <>
+      {rotOn && turn && (
+        <>
+          <button type="button" className="btn-link" onClick={() => turnItems('ccw')} title="묶음 가운데를 중심으로 왼쪽으로 90°">⟲ 90°</button>
+          <button type="button" className="btn-link" onClick={() => turnItems('cw')} title="묶음 가운데를 중심으로 오른쪽으로 90°">⟳ 90°</button>
+          <button type="button" className="btn-link" onClick={() => turnItems('flipX')} title="좌우 뒤집기">⇋ 좌우</button>
+          <button type="button" className="btn-link" onClick={() => turnItems('flipY')} title="상하 뒤집기">⇅ 상하</button>
+        </>
+      )}
+      {alignOn && n > 1 && (
+        <>
+          <button type="button" className="btn-link" onClick={() => alignItems('left')} title="왼쪽 끝에 맞춤">⇤ 왼쪽</button>
+          <button type="button" className="btn-link" onClick={() => alignItems('right')} title="오른쪽 끝에 맞춤">⇥ 오른쪽</button>
+          <button type="button" className="btn-link" onClick={() => alignItems('top')} title="위쪽 끝에 맞춤">⤒ 위</button>
+          <button type="button" className="btn-link" onClick={() => alignItems('bottom')} title="아래쪽 끝에 맞춤">⤓ 아래</button>
+          {n > 2 && <button type="button" className="btn-link" onClick={gridItems} title="지금 범위 안에 한 줄 N개씩 같은 간격으로">▦ 격자로 고르게</button>}
+        </>
+      )}
+      {alignOn && (
+        <>
+          <button type="button" className="btn-link" onClick={() => alignItems('centerX')} title="묶음을 도면 가로 가운데로">↔ 도면 가운데</button>
+          <button type="button" className="btn-link" onClick={() => alignItems('centerY')} title="묶음을 도면 세로 가운데로">↕ 도면 가운데</button>
+        </>
+      )}
+    </>
+  );
+
   // 복사 · 붙여넣기 · 복제
   const copySel = () => {
     const set = new Set(picked());
@@ -1512,8 +1631,9 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
             <DrawingIcon
               key={ic.id}
               type={ic.type}
+              rot={ic.rot}
               selected={ic.id === sel || multi.includes(ic.id)}
-              className={isLocked(ic) ? 'locked' : ''}
+              className={`${isLocked(ic) ? 'locked' : ''} ${fieldOn && active?.installed?.[ic.id] ? 'installed' : ''}`}
               title={uxView ? false : [ICONS[ic.type]?.label, lineLabel(lines, ic.line), ic.note].filter(Boolean).join(' · ')}
               style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...colorStyle(lineColor(lines, ic.line)), ...(plusCircuit && layers.circuits && cColors[ic.circuit] ? { outline: `3px solid ${cColors[ic.circuit]}`, outlineOffset: '2px' } : {}) }}
               onPointerDown={(e) => onIconDown(e, ic)}
@@ -1588,6 +1708,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           <button type="button" className="btn-link" onClick={() => arrange('spaceY')}>↕ 세로 같은 간격</button>
         </>
       )}
+      {easyBtns(multi.length)}
       <button
         type="button"
         className="btn-link"
@@ -1695,6 +1816,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           <input type="checkbox" checked={!!selShape.fill} onChange={(e) => setSelShape({ fill: e.target.checked })} /> 안을 연하게 칠하기
         </label>
       )}
+      {(rotOn || alignOn) && !isLocked(selShape) && easyBtns(1)}
       {lockBox(selShape, setSelShape)}
       <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selShape)}>지우기</button>
       <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
@@ -1718,6 +1840,15 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           </select>
           <input className="input-text" value={selected.note} onChange={(e) => setSelected({ note: e.target.value })} placeholder="메모 (예: 거실 중앙, 높이 2.4m)" maxLength={100} />
           {plusCircuit && circuitSelect(selected.circuit || '', (name) => setCircuitOf([selected.id], name))}
+          {rotOn && !isLocked(selected) && (
+            <span className="dwg-rot">
+              <button type="button" className="btn-link" onClick={() => rotateSelected(-45)} title="왼쪽으로 45°">⟲</button>
+              <span className="sub-text">{selected.rot || 0}°</span>
+              <button type="button" className="btn-link" onClick={() => rotateSelected(45)} title="오른쪽으로 45°">⟳</button>
+              {!!selected.rot && <button type="button" className="btn-link" onClick={() => rotateSelected(null)}>바로</button>}
+            </span>
+          )}
+          {alignOn && !isLocked(selected) && easyBtns(1, false)}
           {lockBox(selected, setSelected)}
           <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selected)}>아이콘 삭제</button>
         </>
@@ -2379,7 +2510,7 @@ export function DrawingView({ drawing: d, lines = [] }) {
         <img src={d.image} alt={d.name} draggable={false} />
         <ShapeLayer w={d.w || 1000} h={d.h || 700} shapes={d.shapes || []} sel={null} canEdit={false} onDown={() => {}} />
         {icons.map((ic) => (
-          <DrawingIcon key={ic.id} type={ic.type} title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line)].filter(Boolean).join(' · ')} style={{ left: `${ic.x}%`, top: `${ic.y}%`, pointerEvents: 'none', ...colorStyle(lineColor(lines, ic.line)) }} />
+          <DrawingIcon key={ic.id} type={ic.type} rot={ic.rot} title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line)].filter(Boolean).join(' · ')} style={{ left: `${ic.x}%`, top: `${ic.y}%`, pointerEvents: 'none', ...colorStyle(lineColor(lines, ic.line)) }} />
         ))}
       </div>
       {(byType.length > 0 || byLine.length > 0) && (

@@ -14,6 +14,7 @@ import { loginEntry } from './LoginPage.jsx';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
 import StepPhotos from '../components/StepPhotos.jsx';
+import FieldDrawings from '../components/FieldDrawings.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
 import LineItems from '../components/LineItems.jsx';
 import InstallCard from '../components/InstallCard.jsx';
@@ -727,6 +728,14 @@ function ContractView({ id, step }) {
           )}
         </tbody>
       </table>
+      {/* 도면 보기 + 설치 체크 (기능 drawingField) */}
+      {currentHasFeature('drawings') && currentHasFeature('drawingField') && c.drawingCount > 0 && (
+        <FieldDrawings
+          key={`fd${c.id}`}
+          api={{ list: () => engineerApp.drawings(c.id), check: (drawingId, ids, on) => engineerApp.checkInstall(c.id, drawingId, ids, on) }}
+          onError={handleError}
+        />
+      )}
       {/* 시공 사진 (기능 stepPhotos): 내 회차는 올리기, 다른 회차는 보기만 — 지우기는 내가 올린 사진만 */}
       {currentHasFeature('stepPhotos') &&
         c.schedules

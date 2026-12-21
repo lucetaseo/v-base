@@ -123,8 +123,12 @@ export async function drawingToBlob(d, opts = {}) {
   const cColor = Object.fromEntries(paths.map((p) => [p.name, p.color]));
   for (const ic of layers.icons ? d.icons || [] : []) {
     const t = ICONS[ic.type] || ICONS.etc;
-    const cx = X(ic.x);
-    const cy = Y(ic.y);
+    // 돌린 아이콘 (기능 drawingRotate): 아이콘 가운데로 옮겨 돌린 뒤 (0,0) 에 그림
+    ctx.save();
+    ctx.translate(X(ic.x), Y(ic.y));
+    if (ic.rot) ctx.rotate((ic.rot * Math.PI) / 180);
+    const cx = 0;
+    const cy = 0;
     const half = t.wide ? r * 1.7 : r;
     ctx.beginPath();
     if (t.wide) ctx.roundRect(cx - half, cy - r * 0.8, half * 2, r * 1.6, r * 0.4);
@@ -148,6 +152,7 @@ export async function drawingToBlob(d, opts = {}) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(t.short, cx, cy);
+    ctx.restore();
     ctx.textAlign = 'start';
   }
 

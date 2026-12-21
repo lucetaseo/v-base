@@ -8353,3 +8353,21 @@ a.import-no:hover {
   background: #dc2626;
   border-color: #dc2626;
 }
+
+/* 도면 3단계 (기능 drawingEasy) — 설치 체크 ✓ · 아이콘 각도 · 기사 도면 보기 */
+.dwg-icon.installed { box-shadow: 0 0 0 3px #16a34a, 0 1px 4px rgba(0, 0, 0, 0.35); }
+.dwg-icon.installed::after { content: '✓'; position: absolute; top: -9px; right: -9px; width: 16px; height: 16px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
+.dwg-rot { display: inline-flex; align-items: center; gap: 4px; }
+.dwg-install-sum { margin-left: 8px; font-size: 13px; font-weight: 600; color: #16a34a; }
+.field-dwg { margin-top: 8px; }
+.field-dwg-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
+.field-dwg-tabs button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 16px; background: #fff; font-size: 13px; }
+.field-dwg-tabs button.on { background: #1a6fe0; border-color: #1a6fe0; color: #fff; }
+.field-dwg-board { position: relative; width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #fff; touch-action: manipulation; }
+.field-dwg-board img { display: block; width: 100%; height: auto; user-select: none; }
+.field-dwg-board .dwg-icon { min-width: 32px; height: 32px; line-height: 28px; cursor: pointer; }
+.field-dwg-board .dwg-icon.wide { min-width: 44px; }
+.field-dwg-board .dwg-text { position: absolute; transform: translate(-50%, -50%); font-weight: 700; white-space: nowrap; pointer-events: none; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
+.field-dwg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.field-dwg-bar .bar { flex: 1 1 120px; height: 8px; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
+.field-dwg-bar .bar span { display: block; height: 100%; background: #16a34a; }
