@@ -354,6 +354,22 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
         const errs = await drawingDraft.commit(saved.id);
         if (errs.length) photoError = `${photoError ? `${photoError}\n` : ''}시공 도면: ${errs.join(', ')}`;
       }
+      // 아파트 타입 기본 도면 자동 넣기 (기능 aptTypeAuto): 이 계약에 도면이 하나도 없고, 아파트·타입이 아파트관리에 등록한 타입과 맞으면
+      //   그 타입의 기본 도면(아이콘 포함)을 바로 넣음 — 새 계약, 또는 수정에서 아파트·타입을 바꿨을 때만 (일부러 지운 도면을 다시 넣지 않게)
+      let autoNote = '';
+      const typeChanged = !isEdit || (contract && (contract.aptType !== form.aptType || contract.aptName !== form.aptName));
+      if (currentHasFeature('aptTypeAuto') && String(form.aptType || '').trim() && typeChanged && !saveDrawings && !(contract?.drawings || []).length) {
+        try {
+          const t = await contractApi.typePlans(saved.id);
+          const m = (t.types || []).find((x) => x.id === t.matchTypeId);
+          if (m && m.plans.length) {
+            await contractApi.copyTypePlans(saved.id, t.apartmentId, m.id, { icons: true });
+            autoNote = `🏢 ${t.aptName} ${m.name}타입 기본 도면 ${m.plans.length}장을 시공 도면에 넣었습니다.`;
+          }
+        } catch (err) {
+          photoError = `${photoError ? `${photoError}\n` : ''}타입 기본 도면: ${err.message}`;
+        }
+      }
       // [+ 시공 추가]로 넣은 시공: 같은 고객·현장 정보로 시공마다 계약을 하나씩 더 만듦 (일정·입금도 그 계약에)
       const nos = [saved.no];
       const newIds = [saved.id];
@@ -386,9 +402,9 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
       }
       if (failed.length) alert(`계약 No.${nos.join(', No.')} 은 등록되었지만 추가 시공 일부를 등록하지 못했습니다.\n${failed.join('\n')}\n계약 상세의 [시공등록]으로 다시 추가해 주세요.`);
       else if (photoError) alert(`계약은 저장되었지만 사진·도면 일부를 올리지 못했습니다.\n${photoError}\n계약 수정에서 다시 첨부해 주세요.`);
-      else if (isEdit) alert('저장되었습니다.');
+      else if (isEdit) alert(`저장되었습니다.${autoNote ? `\n${autoNote}` : ''}`);
       // 새 계약: 저장이 끝난 뒤 그 자리에서 고객 서명을 받을지 물어봄 (서명 → 계약완료 알림톡)
-      if (!isEdit && window.confirm(`계약이 등록되었습니다. (No.${nos.join(', No.')})\n\n지금 이 기기에서 고객 서명을 받으시겠습니까?\n[취소]를 누르면 나중에 계약서 보기에서 서명 링크를 보낼 수 있습니다.`)) {
+      if (!isEdit && window.confirm(`계약이 등록되었습니다. (No.${nos.join(', No.')})${autoNote ? `\n${autoNote}` : ''}\n\n지금 이 기기에서 고객 서명을 받으시겠습니까?\n[취소]를 누르면 나중에 계약서 보기에서 서명 링크를 보낼 수 있습니다.`)) {
         releaseGuard.current();
         setSignFlow({ ids: newIds, saved });
         return;
@@ -576,6 +592,14 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
                 </span>
                 <span className="field-pair labeled">
                   타입 <input className="input-text" name="aptType" value={form.aptType} onChange={onField} style={{ width: 80 }} list={aptTypes.length ? 'apt-type-list' : undefined} />
+                  {/* 타입 기본 도면 자동 (기능 aptTypeAuto): 등록된 타입이면 저장할 때 도면에 들어간다고 미리 알림 */}
+                  {currentHasFeature('aptTypeAuto') &&
+                    !(contract?.drawings || []).length &&
+                    (() => {
+                      const k = (v) => String(v || '').replace(/\s/g, '').replace(/타입$/, '').toUpperCase();
+                      const m = aptTypes.find((t) => k(t.name) === k(form.aptType) && t.plans > 0);
+                      return m ? <span className="sub-text apt-type-hint">🏢 기본 도면 {m.plans}장 — 저장하면 시공 도면에 자동으로 들어갑니다</span> : null;
+                    })()}
                   {aptTypes.length > 0 && (
                     <datalist id="apt-type-list">
                       {aptTypes.map((t) => (

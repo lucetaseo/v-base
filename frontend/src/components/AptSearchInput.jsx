@@ -196,15 +196,16 @@ export function useAptTypes(aptName, on = true) {
       .then((rows) => {
         if (!alive) return;
         const same = rows.filter((a) => norm(a.name) === norm(aptName));
-        setTypes([...new Set(same.flatMap((a) => (a.types || []).map((t) => (t.area ? `${t.name}|${t.area}` : t.name))))]);
+        setTypes([...new Set(same.flatMap((a) => (a.types || []).map((t) => `${t.name}|${t.area || ''}|${(t.plans || []).length}`)))]);
       })
       .catch(() => alive && setTypes([]));
     return () => {
       alive = false;
     };
   }, [aptName, on]);
+  // { name, area, plans: 기본 도면 장수 }
   return types.map((x) => {
-    const [name, area = ''] = x.split('|');
-    return { name, area };
+    const [name, area = '', n = '0'] = x.split('|');
+    return { name, area, plans: Number(n) || 0 };
   });
 }
