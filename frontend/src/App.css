@@ -4793,7 +4793,8 @@ a.btn-quick.blue:hover {
     background: #1a6fe0;
     border-color: #1a6fe0;
   }
-  .view-compact .contract-table-container {
+  .view-compact .contract-table-container,
+  .view-compact .col-picker {
     display: none;
   }
   .view-compact .contract-compact-list {
@@ -8427,3 +8428,20 @@ a.import-no:hover {
 .cs-state.cs-done { background: #dcfce7; color: #166534; }
 .cs-adj { width: 150px; }
 .cs-memo { width: 160px; }
+/* 계약 목록 보기 칸 고르기 (기능 listColumns): 표 class hide-칸 이면 그 칸(머리 th[data-col]·칸 td[data-label]) 숨김 */
+.col-picker { position: relative; display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.col-picker-box { position: absolute; right: 0; top: 100%; z-index: 30; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; box-shadow: 0 6px 18px rgba(15,23,42,.12); min-width: 200px; display: flex; flex-direction: column; gap: 4px; }
+.col-picker-item { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.col-picker-foot { display: flex; gap: 8px; border-top: 1px solid #eef2f7; padding-top: 6px; margin-top: 4px; }
+.contract-table.hide-brand th[data-col="brand"], .contract-table.hide-brand td[data-label="브랜드"] { display: none; }
+.contract-table.hide-reception th[data-col="reception"], .contract-table.hide-reception td[data-label="접수형태"] { display: none; }
+.contract-table.hide-status th[data-col="status"], .contract-table.hide-status td[data-label="시공상태"] { display: none; }
+.contract-table.hide-schedule th[data-col="schedule"], .contract-table.hide-schedule td[data-label="시공 등록"] { display: none; }
+.contract-table.hide-assignee th[data-col="assignee"], .contract-table.hide-assignee td[data-label="시공담당"] { display: none; }
+.contract-table.hide-apt th[data-col="apt"], .contract-table.hide-apt td[data-label="아파트명"] { display: none; }
+.contract-table.hide-amount th[data-col="amount"], .contract-table.hide-amount td[data-label="계약금액"] { display: none; }
+.contract-table.hide-paid th[data-col="paid"], .contract-table.hide-paid td[data-label="입금 / 잔액"] { display: none; }
+/* 칸을 숨겼으면 태블릿 최소 폭(1100px)을 풀어 화면에 맞춤 */
+.contract-table[class*="hide-"] { min-width: 0; }
+.contract-table[class*="hide-"] .apt-cell { min-width: 140px; }
+.contract-table[class*="hide-"] .apt-cell .ellipsis { max-width: 160px; }
