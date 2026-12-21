@@ -4512,3 +4512,62 @@ test('사용법 안내 버튼 (helpGuide): 기본 켜짐, 업체별로 끄기, �
   assert.equal(hasFeature({ features: { helpGuide: false } }, 'helpGuide'), false, '운영자가 업체별로 끌 수 있음');
   assert.deepEqual(parseFeatures({ helpGuide: false }), { helpGuide: false });
 });
+
+test('계약 안에서 기사 정산 (settleInContract): 사진 없이 완료 기사 고르기·이 계약 도급가 → 정산 완료·잠금·취소, 권한·세부 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gongId = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong').id;
+  const p1 = await admin.ok('products', 'save', { name: '계약정산 다운라이트', category: '줄눈', price: 30000, contractPrice: 8000 });
+  const c = await admin.ok('contracts', 'create', {
+    ...base,
+    customerName: '계약정산고객',
+    customerPhone: '010-7373-1111',
+    lineItems: [
+      { productId: p1.id, name: '계약정산 다운라이트', qty: 5, unitPrice: 30000 },
+      { name: '직접 품목', qty: 2, unitPrice: 10000 },
+    ],
+    schedules: [{ date: '2026-12-01', time: '09:00', assignType: 'engineer', engineerId: gongId }],
+  });
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    assert.equal((await admin('settlements', 'ofContract', c.id)).status, 403, '큰 기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true, settleInContract: false } });
+    assert.equal((await admin('settlements', 'ofContract', c.id)).status, 403, '세부 기능 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { engineerSettle: true } });
+    let v = await admin.ok('settlements', 'ofContract', c.id);
+    assert.deepEqual(v.lines.map((l) => [l.key, l.price, l.amount, l.engineerId]), [['계약정산 다운라이트#1', 8000, 40000, null], ['직접 품목#1', 0, 0, null]]);
+    assert.ok(v.engineers.some((e) => e.id === gongId));
+    // 사진 없이 사무실이 완료 기사 고르기 + 이 계약만 도급가
+    v = await admin.ok('settlements', 'editLine', c.id, '계약정산 다운라이트#1', { engineerId: gongId });
+    assert.equal(v.lines[0].manual, true);
+    assert.equal(v.rows[0].state, '진행 중');
+    v = await admin.ok('settlements', 'editLine', c.id, '직접 품목#1', { engineerId: gongId, price: 15000 });
+    assert.deepEqual([v.lines[1].price, v.lines[1].custom, v.lines[1].amount], [15000, true, 30000]);
+    assert.equal(v.rows[0].state, '정산 대기');
+    assert.equal(v.rows[0].base, 70000, '40,000 + 15,000 × 2');
+    assert.equal((await admin('settlements', 'editLine', c.id, '없는#1', { engineerId: gongId })).status, 404);
+    assert.equal((await admin('settlements', 'editLine', c.id, '직접 품목#1', { price: -5 })).status, 400);
+    // 기사 화면에도 완료로
+    const lw = await eng.ok('engineerApp', 'lineWork', c.id);
+    assert.deepEqual(lw.lines.map((l) => l.done), [true, true]);
+    // 그 자리에서 정산 완료 → 줄 잠금 → 취소하면 다시 고침
+    await admin.ok('settlements', 'confirm', c.id, gongId, { adjust: -5000, memo: '자재 차감' });
+    v = await admin.ok('settlements', 'ofContract', c.id);
+    assert.equal(v.rows[0].amount, 65000);
+    assert.equal(v.lines[0].settled, true);
+    assert.equal((await admin('settlements', 'editLine', c.id, '직접 품목#1', { price: 1 })).status, 400, '정산 완료 줄은 잠김');
+    await admin.ok('settlements', 'cancel', c.id, gongId);
+    v = await admin.ok('settlements', 'editLine', c.id, '직접 품목#1', { price: null, engineerId: 0 });
+    assert.deepEqual([v.lines[1].price, v.lines[1].custom, v.lines[1].engineerId], [0, false, null], '지우면 상품관리 값·미완료');
+    const hist = (await admin.ok('contracts', 'get', c.id)).history || [];
+    assert.ok(JSON.stringify(hist).includes('계약에서 고침'), '변경이력에 남음');
+    // 권한: 정산 권한 없는 직원·기사는 막힘
+    assert.equal((await eng('settlements', 'editLine', c.id, '직접 품목#1', { engineerId: gongId })).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

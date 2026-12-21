@@ -137,6 +137,7 @@ export default function SettlePage() {
             {currentHasFeature('installSettle') && currentHasFeature('drawingField') && ' 도면에서 그 품목 아이콘을 모두 설치 체크해도 완료로 칩니다 (사진 0장).'}</li>
           <li>금액 = 상품관리의 <b>도급가</b> × 수량. 도급가가 비어 있는 상품은 0원으로 잡히니 설정 › 상품관리에서 먼저 넣어 주세요.</li>
           <li>보름 단위 (1~15일 / 16일~말일, 마지막 품목 사진을 올린 날 기준). 진행 중은 기간과 상관없이 모두 보입니다.</li>
+          {currentHasFeature('settleInContract') && <li>계약번호를 눌러 계약 상세 › 시공관리 <b>[기사 정산]</b> 칸에서 완료 기사·도급가를 바로 고치고 정산할 수 있습니다 (사진이 없어도 사무실이 완료 처리).</li>}
         </ul>
       </div>
 

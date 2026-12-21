@@ -29,6 +29,7 @@ import WorkRecord from '../components/WorkRecord.jsx';
 import { compressImage } from '../utils/image.js';
 import { CustomerLinkBox, TaxRequestLine } from '../components/CustomerLinkBox.jsx';
 import HelpButton from '../components/HelpButton.jsx';
+import ContractSettle from '../components/ContractSettle.jsx';
 
 const CIRCLED = ['①', '②', '③', '④'];
 // 날짜나 기사가 들어간 차수만 보여 줌 (빈 ②③④ 줄 숨김). 하나도 없으면 ① 한 줄만.
@@ -399,6 +400,10 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     // 도면 수량으로 채우기 (기능 drawingMaterial)
     ...(currentHasFeature('drawings') && currentHasFeature('drawingMaterial') ? { drawingItems: () => materialsApi.drawingItems(selected.id) } : {}),
   };
+  // 계약 안에서 기사 정산 (기능 settleInContract, 권한 settle.manage)
+  const settleSection = selected && !selected.deletedAt && !selected.readOnly && can('settle.manage') && currentHasFeature('engineerSettle') && currentHasFeature('settleInContract') && (
+    <ContractSettle key={`settle${selected.id}`} contractId={selected.id} onError={handleError} />
+  );
   const materialSection = selected && currentHasFeature('materialRequest') && !selected.deletedAt && (
     <ContractMaterials key={selected.id} api={materialApi} schedules={selected.schedules || []} side="office" canStatus={can('material.manage')} onError={handleError} />
   );
@@ -912,6 +917,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
           {workList}
           {workInfo}
           {stepPhotoSection}
+          {settleSection}
           {materialSection}
           {progressSection}
         </>
