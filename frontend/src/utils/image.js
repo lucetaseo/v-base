@@ -43,3 +43,9 @@ export function compressImage(file, { maxSize = 1280, quality = 0.7, maxBytes = 
     img.src = url;
   });
 }
+
+// 시공 사진 고화질 (기능 스위치 photoHigh): 확대해서 흠집·점·삐뚤어짐을 봐야 하는 시공기사 사진용
+//   긴 변 2560px · 약 700KB (보통의 2~3배) — 요청 하나가 너무 커지지 않게 한 번에 3장씩 보냄
+export const SITE_PHOTO_HIGH = { maxSize: 2560, quality: 0.85, maxBytes: 700 * 1024 };
+// 시공 사진 줄이기 설정 → { opts: compressImage 설정, perSend: 한 번에 보낼 장수 }
+export const sitePhotoOptions = (high, perSend = 5) => (high ? { opts: SITE_PHOTO_HIGH, perSend: Math.min(3, perSend) } : { opts: undefined, perSend });

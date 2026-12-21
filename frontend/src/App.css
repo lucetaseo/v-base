@@ -8348,3 +8348,8 @@ a.import-no:hover {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* 서버에서 정리 [서버에서 지우기] — 되돌릴 수 없어서 빨간 버튼 (기능 photoDriveClean) */
+.photo-drive .danger-bg {
+  background: #dc2626;
+  border-color: #dc2626;
+}

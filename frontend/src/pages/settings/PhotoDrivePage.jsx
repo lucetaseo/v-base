@@ -2,9 +2,93 @@
 //   ① 구글 드라이브 또는 원드라이브 [연결] (그 회사 계정으로 로그인·허락 — 이 프로그램이 만든 파일만 다룸)
 //   ② 6개월마다 자동: 1월·7월 새벽에 지난 6개월 시공 사진을 월별 ZIP 으로
 //   ③ [지금 올리기]: 기간을 골라 바로 — 창을 열어 두면 끝까지 이어서 올림 (닫아도 새벽 자동 실행이 이어서 함)
+//   ④ 서버에서 정리 (기능 photoDriveClean): 드라이브에 올라간 사진 중 시공일이 N개월 지난 것을 서버에서 지움
 import React, { useEffect, useRef, useState } from 'react';
 import { photoDrive } from '../../api/index.js';
 import { today } from '../../utils/date.js';
+import { currentHasFeature } from '../../constants.js';
+
+const CLEAN_BATCH = 5; // api/photoDrive.js CLEAN_BATCH 와 같게
+const CLEAN_MONTHS = [1, 3, 6, 12];
+
+// 서버에서 정리: 개월 수 고르기 → [대상 확인] → [서버에서 지우기] (계약 5건씩 나눠서)
+function CleanBox({ backedPhotos, onDone }) {
+  const [months, setMonths] = useState(3);
+  const [sum, setSum] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+
+  const check = async () => {
+    setErr('');
+    setMsg('');
+    try {
+      setSum(await photoDrive.cleanSummary(months));
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
+  const run = async () => {
+    if (!sum?.photoCount) return;
+    if (!window.confirm(`시공일이 ${sum.cutoff} 이전인 사진 ${sum.photoCount}장을 서버에서 지웁니다.\n드라이브의 ZIP 파일이 원본이 되고, 되돌릴 수 없습니다. 진행할까요?`)) return;
+    setErr('');
+    let removed = 0;
+    let kept = 0;
+    try {
+      const ids = sum.contracts.map((c) => c.id);
+      for (let i = 0; i < ids.length; i += CLEAN_BATCH) {
+        setBusy(`정리하는 중 ${Math.min(i + CLEAN_BATCH, ids.length)}/${ids.length}건`);
+        const r = await photoDrive.clean(ids.slice(i, i + CLEAN_BATCH), months);
+        removed += r.removed;
+        kept += r.kept;
+      }
+      setMsg(`✅ 사진 ${removed}장을 서버에서 정리했습니다.${kept ? ` (정산이 안 끝난 품목 사진 ${kept}장은 남겼습니다)` : ''}`);
+      setSum(null);
+      onDone?.();
+    } catch (e) {
+      setErr(e.message);
+    }
+    setBusy('');
+  };
+
+  return (
+    <div className="archive-box">
+      <h3>서버에서 정리 (저장 공간 비우기)</h3>
+      <p className="sub-text">
+        드라이브에 올라간 사진만 지웁니다 — 올린 뒤에 새로 붙인 사진, 정산이 안 끝난 품목 완료 사진은 남깁니다. 지운 사진은 드라이브의 ZIP 에서 찾아 주세요. 지금 드라이브에 백업된 채 서버에도 남은 사진: <b>{backedPhotos || 0}장</b>
+      </p>
+      <div className="filter-row">
+        <span>시공일이</span>
+        <select className="input-select" value={months} onChange={(e) => (setMonths(Number(e.target.value)), setSum(null))} disabled={!!busy}>
+          {CLEAN_MONTHS.map((m) => (
+            <option key={m} value={m}>
+              {m}개월
+            </option>
+          ))}
+        </select>
+        <span>지난 사진</span>
+        <button type="button" className="btn-dark-lg sm" onClick={check} disabled={!!busy}>
+          대상 확인
+        </button>
+      </div>
+      {sum && (
+        <>
+          <p>
+            {sum.cutoff} 이전 시공 · 계약 {sum.contracts.length}건 · 사진 <b>{sum.photoCount}장</b>
+          </p>
+          {sum.photoCount > 0 && (
+            <button type="button" className="btn-dark-lg sm danger-bg" onClick={run} disabled={!!busy}>
+              서버에서 지우기 ({sum.photoCount}장)
+            </button>
+          )}
+        </>
+      )}
+      {busy && <p className="sub-text">⏳ {busy}</p>}
+      {msg && <p className="archive-done">{msg}</p>}
+      {err && <p className="error-text">{err}</p>}
+    </div>
+  );
+}
 
 // 지난 반년 (화면 기본값 — server/drive.js lastHalf 와 같게)
 function lastHalf() {
@@ -101,7 +185,9 @@ export default function PhotoDrivePage() {
       <ul className="notice-list">
         <li>연결한 구글 드라이브 또는 원드라이브에 시공 사진을 <b>월별 ZIP 파일</b>로 올립니다 (시공일 기준, 계약·회차별 폴더).</li>
         <li><b>6개월마다 자동</b>: 1월·7월 새벽에 지난 6개월 치를 올립니다. 아래 [지금 올리기]로 기간을 골라 바로 올릴 수도 있습니다.</li>
-        <li>이 프로그램은 자기가 만든 폴더·파일만 다룰 수 있습니다 (드라이브의 다른 파일은 보지 못함). 서버의 사진은 지우지 않습니다.</li>
+        <li>
+          이 프로그램은 자기가 만든 폴더·파일만 다룰 수 있습니다 (드라이브의 다른 파일은 보지 못함). 서버의 사진은 지우지 않습니다{currentHasFeature('photoDriveClean') ? ' — 아래 [서버에서 정리]를 눌렀을 때만 지웁니다' : ''}.
+        </li>
       </ul>
       {back && <p className={back.ok ? 'archive-done' : 'error-text'}>{back.ok ? '✅ ' : ''}{back.msg}</p>}
       {err && <p className="error-text">{err}</p>}
@@ -176,6 +262,8 @@ export default function PhotoDrivePage() {
           </div>
         </>
       )}
+
+      {st.available && currentHasFeature('photoDriveClean') && <CleanBox backedPhotos={st.backedPhotos} onDone={load} />}
 
       {st.lastError && !job && <p className="error-text">마지막 오류: {st.lastError}</p>}
       {(st.runs || []).length > 0 && (
