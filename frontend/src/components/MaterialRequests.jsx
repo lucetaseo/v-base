@@ -172,7 +172,7 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
       {canStatus && (
         <div className="mat-status-btns">
           {MATERIAL_STATUS.filter((s) => s !== r.status).map((s) => (
-            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => (s === '발송 완료' && stockOn ? openShip() : send(s))}>
+            <button key={s} type="button" className={`mat-st-btn ${STATUS_CLASS[s]}`} disabled={busy} onClick={() => (s === '발송 완료' && stockOn ? openShip() : r.stockUsed?.length && !window.confirm(`상태를 '${s}'(으)로 바꾸면 재고에서 뺀 ${r.stockUsed.map((u) => `${u.name} ${u.qty}${u.unit}`).join(', ')}이(가) 재고로 다시 돌아갑니다. 바꿀까요?`) ? null : send(s))}>
               → {s}
             </button>
           ))}
