@@ -4551,9 +4551,12 @@ test('계약 안에서 기사 정산 (settleInContract): 사진 없이 완료 �
     assert.equal(v.rows[0].base, 70000, '40,000 + 15,000 × 2');
     assert.equal((await admin('settlements', 'editLine', c.id, '없는#1', { engineerId: gongId })).status, 404);
     assert.equal((await admin('settlements', 'editLine', c.id, '직접 품목#1', { price: -5 })).status, 400);
-    // 기사 화면에도 완료로
+    // 기사 화면에도 완료로 + 계약에서 바꾼 도급가·사무실 처리 표시
     const lw = await eng.ok('engineerApp', 'lineWork', c.id);
     assert.deepEqual(lw.lines.map((l) => l.done), [true, true]);
+    assert.deepEqual(lw.lines.map((l) => [l.price, l.amount, !!l.manual]), [[8000, 40000, true], [15000, 30000, true]], '기사 화면도 계약 도급가');
+    const my = (await eng.ok('engineerApp', 'mySettlements', {})).find((x) => x.contractId === c.id);
+    assert.equal(my.base, 70000, '기사 [정산] 탭도 같은 금액');
     // 그 자리에서 정산 완료 → 줄 잠금 → 취소하면 다시 고침
     await admin.ok('settlements', 'confirm', c.id, gongId, { adjust: -5000, memo: '자재 차감' });
     v = await admin.ok('settlements', 'ofContract', c.id);
@@ -4570,4 +4573,13 @@ test('계약 안에서 기사 정산 (settleInContract): 사진 없이 완료 �
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
+});
+
+test('계약 목록 보기 칸 고르기 (listColumns): 기본 켜짐, 업체별로 끄기', async () => {
+  const { FEATURES, hasFeature, parseFeatures } = await import('../frontend/src/constants.js');
+  const f = FEATURES.find((x) => x.key === 'listColumns');
+  assert.ok(f && f.on === true, '기본 켜짐');
+  assert.equal(hasFeature({ features: {} }, 'listColumns'), true);
+  assert.equal(hasFeature({ features: { listColumns: false } }, 'listColumns'), false);
+  assert.deepEqual(parseFeatures({ listColumns: false }), { listColumns: false });
 });

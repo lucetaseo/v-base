@@ -165,6 +165,7 @@ export const FEATURES = [
   { key: 'photoDrive', label: '사진 드라이브 백업 (구글 드라이브·원드라이브 연결 → 6개월마다 시공 사진을 월별 ZIP 으로 자동 올리기 + [지금 올리기], 관리자만)', on: false },
   { key: 'photoDriveClean', parent: 'photoDrive', label: '드라이브에 올린 사진 서버에서 정리 (시공일이 고른 개월 수 지난 것만 · 정산 안 끝난 품목 사진은 남김 — 되돌릴 수 없음)', on: false },
   { key: 'photoHigh', label: '시공 사진 고화질 (시공기사 사진을 긴 변 2560px 로 — 확대해서 흠집·점 확인, 용량 약 2~3배)', on: false },
+  { key: 'listColumns', label: '계약 목록 보기 칸 고르기 (목록 위 [보기 칸 ▾] — 브랜드·접수형태·시공담당 등 안 보는 칸 숨김, 기기마다 기억, 좁은 화면·태블릿용)', on: true },
   { key: 'helpGuide', label: "사용법 안내 버튼 (도면·자재 요청·기사 정산·품목 완료 사진 제목 옆 [사용법 ?] — 누르면 순서 3~4줄)", on: true },
   { key: 'uiTidy', label: '화면 보기 편하게 (휴대폰: 계약 검색 조건 접기·상단 줄이기·메뉴 옆으로 밀기 표시, 계약 상세 탭 한 줄, 일정 달력 기사 칸 한 줄)', on: true },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },

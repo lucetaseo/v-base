@@ -97,6 +97,7 @@ export function LineWork({ contractId }) {
                 {l.mine && l.price != null && (l.price || !tidy) && <span className="sub-text"> · {l.price ? `${won(l.amount)}원` : '도급가 없음'}</span>}
                 {l.done && !l.mine && <span className="sub-text"> · {l.by} 기사</span>}
                 {l.install && <span className="sub-text"> · 🔧 설치 체크로 완료</span>}
+                {l.manual && !l.count && !l.install && <span className="sub-text"> · ✍ 사무실에서 완료 처리</span>}
               </div>
               <div className="line-work-btns">
                 {l.count > 0 && (

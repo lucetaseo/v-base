@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import PaperChip from './PaperChip.jsx';
 import { calcAmounts, itemsSummary, kindBreakdown, timeLabel } from '../utils/contract.js';
 import { formatAddress, won } from '../utils/format.js';
-import { ESIGN_STATUS } from '../constants.js';
+import { ESIGN_STATUS, currentHasFeature } from '../constants.js';
 
 // 시공 회차 번호 표시 (①②③④)
 const CIRCLED = ['①', '②', '③', '④'];
@@ -40,6 +40,58 @@ const savedView = () => {
   }
 };
 
+// 보기 칸 고르기 (기능 listColumns): 숨길 수 있는 칸 — 번호·구분·계약자·관리는 늘 보임. 고른 값은 이 기기(브라우저)에 기억
+export const LIST_COLUMNS = [
+  { key: 'brand', label: '브랜드' },
+  { key: 'reception', label: '접수형태' },
+  { key: 'status', label: '시공상태' },
+  { key: 'schedule', label: '시공 등록' },
+  { key: 'assignee', label: '시공담당' },
+  { key: 'apt', label: '아파트명' },
+  { key: 'amount', label: '계약금액', amount: true },
+  { key: 'paid', label: '입금 / 잔액', amount: true },
+];
+const COLS_KEY = 'uffice.contractListHidden';
+// 숨긴 칸 목록 (기억해 둔 값, 없으면 다 보임)
+const savedHidden = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(COLS_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((k) => LIST_COLUMNS.some((c) => c.key === k)) : [];
+  } catch {
+    return [];
+  }
+};
+
+// [보기 칸 ▾] 버튼 + 칸 고르기 상자
+function ColumnPicker({ hidden, onChange, showAmount }) {
+  const [open, setOpen] = useState(false);
+  const cols = LIST_COLUMNS.filter((c) => showAmount || !c.amount);
+  const n = cols.filter((c) => hidden.includes(c.key)).length;
+  return (
+    <div className="col-picker">
+      <button type="button" className="btn-sm col-picker-btn" onClick={() => setOpen(!open)} aria-expanded={open}>
+        보기 칸 {n ? `(${n}개 숨김)` : ''} ▾
+      </button>
+      {open && (
+        <div className="col-picker-box">
+          <div className="sub-text">목록에 보일 칸을 고르세요 (이 기기에 기억)</div>
+          {cols.map((c) => (
+            <label key={c.key} className="col-picker-item">
+              <input type="checkbox" checked={!hidden.includes(c.key)} onChange={(e) => onChange(e.target.checked ? hidden.filter((k) => k !== c.key) : [...hidden, c.key])} />
+              {c.label}
+            </label>
+          ))}
+          <div className="col-picker-foot">
+            <button type="button" className="btn-link" onClick={() => onChange([])}>모두 보기</button>
+            <button type="button" className="btn-link" onClick={() => onChange(['brand', 'reception', 'assignee'])} title="브랜드·접수형태·시공담당을 숨겨 좁은 화면에 맞춤">좁은 화면용</button>
+            <button type="button" className="btn-link" onClick={() => setOpen(false)}>닫기</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // onOpen 이 있으면 줄에 마우스를 올렸을 때 강조되고, 누르면 계약 상세로 이동
 export default function ContractTable(props) {
   const [view, setViewState] = useState(savedView);
@@ -53,6 +105,17 @@ export default function ContractTable(props) {
     }
   };
   const { contracts, showAmount, onOpen } = props;
+  const colsOn = currentHasFeature('listColumns');
+  const [hidden, setHiddenState] = useState(savedHidden);
+  // 숨길 칸 바꾸고 기억
+  const setHidden = (v) => {
+    setHiddenState(v);
+    try {
+      localStorage.setItem(COLS_KEY, JSON.stringify(v));
+    } catch {
+      // 저장 안 되는 브라우저면 이번에만 적용
+    }
+  };
   return (
     <div className={`contract-list-wrap view-${view}`}>
       {/* 휴대폰에서만 보이는 보기 전환 */}
@@ -76,37 +139,38 @@ export default function ContractTable(props) {
           </button>
         ))}
       </div>
-      <FullTable {...props} />
+      {colsOn && <ColumnPicker hidden={hidden} onChange={setHidden} showAmount={showAmount} />}
+      <FullTable {...props} hidden={colsOn ? hidden : []} />
     </div>
   );
 }
 
 // PC 표: 체크 칸 · 계약 정보 칸들 · 금액(볼 수 있는 사람만) · 줄 끝 버튼
-function FullTable({ contracts, selectedIds, onToggle, onToggleAll, showAmount, renderActions, onOpen }) {
+function FullTable({ contracts, selectedIds, onToggle, onToggleAll, showAmount, renderActions, onOpen, hidden = [] }) {
   const allChecked = contracts.length > 0 && contracts.every((c) => selectedIds.has(c.id));
   const colCount = showAmount ? 13 : 11;
 
   return (
     <div className="contract-table-container">
-      <table className="contract-table">
+      <table className={['contract-table', ...hidden.map((k) => `hide-${k}`)].join(' ')}>
         <thead>
           <tr>
             <th>
               <input type="checkbox" checked={allChecked} onChange={(e) => onToggleAll(e.target.checked)} />
             </th>
             <th>번호</th>
-            <th>브랜드</th>
+            <th data-col="brand">브랜드</th>
             <th>구분</th>
-            <th>접수형태</th>
-            <th>시공상태</th>
-            <th>시공 등록</th>
-            <th>시공담당</th>
+            <th data-col="reception">접수형태</th>
+            <th data-col="status">시공상태</th>
+            <th data-col="schedule">시공 등록</th>
+            <th data-col="assignee">시공담당</th>
             <th>계약자</th>
-            <th>아파트명</th>
+            <th data-col="apt">아파트명</th>
             {showAmount && (
               <>
-                <th>계약금액</th>
-                <th>입금 / 잔액</th>
+                <th data-col="amount">계약금액</th>
+                <th data-col="paid">입금 / 잔액</th>
               </>
             )}
             <th>관리</th>

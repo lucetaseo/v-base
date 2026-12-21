@@ -358,8 +358,8 @@ export const engineerSettle = {
       lines: (c.lineItems || []).map((l, i) => {
         const d = c.lineDone?.[keys[i]];
         const mine = d?.engineerId === user.engineerId;
-        const price = priceOf(db, c, l);
-        return { key: keys[i], name: l.name, qty: l.qty || 1, done: !!d, mine, by: d?.engineerName || '', count: d?.count || 0, at: d?.at || '', ...(d?.install ? { install: true } : {}), ...(mine || !d ? { price, amount: price * (l.qty || 1) } : {}) };
+        const price = priceOf(db, c, l, keys[i]); // 계약에서 바꾼 도급가 우선 (기능 settleInContract)
+        return { key: keys[i], name: l.name, qty: l.qty || 1, done: !!d, mine, by: d?.engineerName || '', count: d?.count || 0, at: d?.at || '', ...(d?.install ? { install: true } : {}), ...(d?.manual ? { manual: true } : {}), ...(mine || !d ? { price, amount: price * (l.qty || 1) } : {}) };
       }),
     };
   },
