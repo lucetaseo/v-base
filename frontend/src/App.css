@@ -8415,3 +8415,15 @@ a.import-no:hover {
 .help-guide-box ol { margin: 6px 0 0 18px; padding: 0; }
 .help-guide-box li { margin: 2px 0; }
 .help-guide-x { position: absolute; top: 6px; right: 6px; border: 0; background: none; color: #64748b; cursor: pointer; font-size: 13px; }
+/* 계약 안에서 기사 정산 (기능 settleInContract) */
+.cs-table select { min-width: 96px; }
+.cs-price { width: 100px; text-align: right; }
+.cs-locked td { background: #f8fafc; color: #64748b; }
+.cs-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.cs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+.cs-row.done { background: #f0fdf4; border-color: #bbf7d0; }
+.cs-state { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #f1f5f9; }
+.cs-state.cs-wait { background: #fef3c7; color: #92400e; }
+.cs-state.cs-done { background: #dcfce7; color: #166534; }
+.cs-adj { width: 150px; }
+.cs-memo { width: 160px; }

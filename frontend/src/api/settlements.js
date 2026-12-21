@@ -6,7 +6,10 @@
 //   3) 계약의 모든 품목 줄에 사진이 있으면 → 기사마다 '정산 대기' (그 기사 줄의 도급가 × 수량 합)
 //   4) 사무실(권한 settle.manage)이 확인 → '정산 완료' (그때 금액을 고정해 c.settles 에 남김, 추가·차감 금액 가능)
 //   기간: 보름 단위 (1~15일 / 16일~말일) — 시공 완료일(마지막 품목 사진 날, 한국 날짜) 기준
-//   c.lineDone: { [lineKey]: { engineerId, engineerName, at, count } }
+//   c.lineDone: { [lineKey]: { engineerId, engineerName, at, count, manual? } } — manual: 사무실이 계약 안에서 직접 완료 처리
+//   c.settlePrices: { [lineKey]: 금액 } — 이 계약에서만 바꾼 도급가 (없으면 상품관리 도급가)
+//   계약 안에서 정산 (기능 settleInContract): 계약 상세 › 시공관리 [기사 정산] 칸에서 품목마다 기사·도급가를 바로 고치고
+//     사진이 없어도 사무실이 완료 처리 → 그 자리에서 [정산 완료]·[정산 취소] (settlements.ofContract·editLine)
 //   c.settles:  { [engineerId]: { engineerName, base, adjust, memo, amount, lines: [{ name, qty, price }], doneAt, doneBy, invoice } }
 //   기사 세금계산서 발행 알림 (기능 settleInvoice): 기사가 보름치 정산 완료 건에 [🧾 계산서 발행했어요]
 //     → 그 건마다 invoice: { at, memo, checkedAt, checkedBy } → 사무실 기사정산 화면에 표시, 정산 담당이 [확인]
@@ -23,16 +26,22 @@ export { lineKeysOf };
 
 export const SETTLE_STATE = ['진행 중', '정산 대기', '정산 완료'];
 const FEATURE = 'engineerSettle';
+const IN_CONTRACT = 'settleInContract'; // 계약 안에서 정산 (세부 기능)
 
 // 한국 날짜 (서버는 UTC 로 돌 수 있어 9시간 더함)
 export const kstDate = (iso) => (iso ? new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10) : '');
 
 // 내 일정인지 (팀 배정이면 내 팀)
 const isMine = (me, s) => (s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId);
-// 품목의 도급가 (상품관리 contractPrice)
-const priceOf = (db, c, l) => {
+// 상품관리 도급가 (contractPrice)
+const productPriceOf = (db, c, l) => {
   const p = l.productId && db.products.find((x) => x.id === l.productId && x.companyId === c.companyId);
   return Math.max(0, Number(p?.contractPrice) || 0);
+};
+// 품목의 도급가: 이 계약에서 바꾼 값(c.settlePrices)이 있으면 그것, 없으면 상품관리 도급가
+const priceOf = (db, c, l, key) => {
+  const own = key && c.settlePrices?.[key];
+  return own != null ? Math.max(0, Number(own) || 0) : productPriceOf(db, c, l);
 };
 
 // 계약 하나의 정산 모양 — 기사마다 한 줄 (사진 올린 기사만)
@@ -41,7 +50,7 @@ export function settleRowsOf(db, c) {
   const done = c.lineDone || {};
   const lines = (c.lineItems || []).map((l, i) => {
     const d = done[keys[i]];
-    const price = priceOf(db, c, l);
+    const price = priceOf(db, c, l, keys[i]);
     return { key: keys[i], name: l.name, qty: l.qty || 1, price, amount: price * (l.qty || 1), engineerId: d?.engineerId || null, engineerName: d?.engineerName || '', at: d?.at || '', count: d?.count || 0 };
   });
   const missing = lines.filter((l) => !l.engineerId).length;
@@ -194,7 +203,101 @@ export const settlements = {
     saveDb(db);
     return { ok: true };
   },
+
+  // 계약 안에서 정산 (기능 settleInContract): 품목 줄마다 완료 기사·도급가 + 기사별 정산 줄 + 고를 기사 목록
+  async ofContract(contractId) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    requireFeature(db, user, IN_CONTRACT);
+    const c = findSettleContract(db, user, contractId);
+    return contractSettleView(db, c);
+  },
+
+  // 품목 줄 고치기: engineerId (숫자 = 그 기사가 끝낸 것으로, 0·null = 미완료로) / price (숫자 = 이 계약 도급가, null = 상품관리 값으로)
+  //   정산 완료된 기사의 줄은 먼저 [정산 취소] 해야 고침
+  async editLine(contractId, lineKey, patch = {}) {
+    const { db, user } = await authorize('settle.manage');
+    requireFeature(db, user, FEATURE);
+    requireFeature(db, user, IN_CONTRACT);
+    const c = findSettleContract(db, user, contractId);
+    const keys = lineKeysOf(c);
+    const i = keys.indexOf(String(lineKey));
+    if (i < 0) throw new ApiError('품목 줄을 찾을 수 없습니다.', 'NOT_FOUND');
+    const key = keys[i];
+    const l = c.lineItems[i];
+    const cur = c.lineDone?.[key];
+    const locked = (id) => id && c.settles?.[id];
+    if (locked(cur?.engineerId)) throw new ApiError(`${cur.engineerName} 기사는 이미 정산 완료되었습니다. 먼저 [정산 취소]를 눌러 주세요.`);
+    const changed = [];
+    if ('engineerId' in patch) {
+      const id = Number(patch.engineerId) || 0;
+      if (id) {
+        const e = db.engineers.find((x) => x.id === id && x.companyId === user.companyId);
+        if (!e) throw new ApiError('기사를 찾을 수 없습니다.', 'NOT_FOUND');
+        if (locked(id)) throw new ApiError(`${e.name} 기사는 이미 정산 완료되었습니다. 먼저 [정산 취소]를 눌러 주세요.`);
+        if (cur?.engineerId !== id) {
+          c.lineDone = { ...(c.lineDone || {}), [key]: { ...(cur || {}), engineerId: id, engineerName: e.name, at: cur?.at || nowIso(), count: cur?.count || 0, manual: true, by: user.name } };
+          changed.push({ label: `${l.name} 완료 기사`, from: cur?.engineerName || '미완료', to: e.name });
+        }
+      } else if (cur) {
+        const done = { ...c.lineDone };
+        delete done[key];
+        if (Object.keys(done).length) c.lineDone = done;
+        else delete c.lineDone;
+        changed.push({ label: `${l.name} 완료 기사`, from: cur.engineerName, to: '미완료' });
+      }
+    }
+    if ('price' in patch) {
+      const before = priceOf(db, c, l, key);
+      const prices = { ...(c.settlePrices || {}) };
+      if (patch.price == null || patch.price === '') delete prices[key];
+      else {
+        const n = Math.round(Number(patch.price));
+        if (!Number.isFinite(n) || n < 0 || n > 100000000) throw new ApiError('도급가를 확인해 주세요.');
+        prices[key] = n;
+      }
+      if (Object.keys(prices).length) c.settlePrices = prices;
+      else delete c.settlePrices;
+      const after = priceOf(db, c, l, key);
+      if (after !== before) changed.push({ label: `${l.name} 도급가`, from: won(before), to: won(after) });
+    }
+    if (changed.length) {
+      addHistory(c, user, '기사 정산 (계약에서 고침)', changed);
+      c.updatedAt = nowIso();
+      saveDb(db);
+    }
+    return contractSettleView(db, c);
+  },
 };
+
+// 계약 하나의 정산 화면 모양 (계약 상세 › 시공관리 [기사 정산] 칸)
+function contractSettleView(db, c) {
+  const keys = lineKeysOf(c);
+  const done = c.lineDone || {};
+  const lines = (c.lineItems || []).map((l, i) => {
+    const d = done[keys[i]];
+    const qty = l.qty || 1;
+    const price = priceOf(db, c, l, keys[i]);
+    return {
+      key: keys[i],
+      name: l.name,
+      detail: l.detail || '',
+      qty,
+      price,
+      productPrice: productPriceOf(db, c, l),
+      custom: c.settlePrices?.[keys[i]] != null,
+      amount: price * qty,
+      engineerId: d?.engineerId || null,
+      engineerName: d?.engineerName || '',
+      count: d?.count || 0,
+      install: !!d?.install,
+      manual: !!d?.manual,
+      settled: !!(d?.engineerId && c.settles?.[d.engineerId]),
+    };
+  });
+  const engineers = db.engineers.filter((e) => e.companyId === c.companyId && e.active !== false).map((e) => ({ id: e.id, name: e.name }));
+  return { lines, rows: settleRowsOf(db, c), engineers };
+}
 
 // 기사모바일: 품목별 완료 사진 + 내 정산 (engineerApp 에 합쳐짐)
 // ============================================================

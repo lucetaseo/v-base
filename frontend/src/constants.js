@@ -150,6 +150,7 @@ export const FEATURES = [
   { key: 'aptTypePlans', label: '아파트 타입별 기본 도면 (아파트관리에서 타입·평면도 등록 → 같은 아파트·타입 계약 도면에서 바로 불러오기 · 계약 도면을 기본 도면으로 저장)', on: false },
   { key: 'aptTypeAuto', parent: 'aptTypePlans', label: '타입 기본 도면 자동 넣기 (계약 등록·수정에서 아파트·타입을 적고 저장하면, 도면이 없는 계약에 그 타입 기본 도면을 아이콘까지 바로 넣음)', on: true },
   { key: 'engineerSettle', label: '기사 정산 (상품 도급가 × 수량, 기사가 품목마다 완료 사진 → 정산 대기 → 사무실 확인, 보름 단위)', on: false },
+  { key: 'settleInContract', parent: 'engineerSettle', label: '계약 안에서 정산 (계약 상세 › 시공관리 [기사 정산] 칸 — 품목마다 완료 기사·도급가를 바로 고치고 사진 없이도 완료 처리, 그 자리에서 정산 완료·취소)', on: true },
   { key: 'installSettle', parent: 'engineerSettle', label: '설치 체크 → 정산 (기사가 도면에서 품목 줄의 아이콘을 모두 설치 체크하면 사진 없이도 그 줄 완료 — 기능 drawingField 도 켜야 함)', on: true },
   { key: 'statsSettle', parent: 'engineerSettle', label: '통계에 기사 정산 반영 (통계정보 차액 = 매출 − 매입 − 정산 완료한 기사 도급비, 정산한 날 기준)', on: true },
   { key: 'settleInvoice', parent: 'engineerSettle', label: '기사 세금계산서 발행 알림 (기사모바일 [정산]에서 보름치 정산 완료 금액에 [🧾 계산서 발행했어요] → 기사정산 화면에 표시·[확인])', on: true },
