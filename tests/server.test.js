@@ -4317,3 +4317,12 @@ test('도면 3단계 (drawingEasy): 아이콘 각도 저장(기능 꺼지면 못
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('타입 기본 도면 자동 넣기 (aptTypeAuto): 아파트 타입 기본 도면의 세부 스위치 — 큰 기능을 켜야 동작', async () => {
+  const { FEATURES, hasFeature } = await import('../frontend/src/constants.js');
+  const f = FEATURES.find((x) => x.key === 'aptTypeAuto');
+  assert.ok(f && f.parent === 'aptTypePlans' && f.on === true);
+  assert.equal(hasFeature({ features: {} }, 'aptTypeAuto'), false, '타입 기본 도면이 꺼져 있으면 꺼짐');
+  assert.equal(hasFeature({ features: { aptTypePlans: true } }, 'aptTypeAuto'), true);
+  assert.equal(hasFeature({ features: { aptTypePlans: true, aptTypeAuto: false } }, 'aptTypeAuto'), false, '업체별로 끌 수 있음');
+});
