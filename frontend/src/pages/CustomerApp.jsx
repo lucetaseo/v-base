@@ -281,6 +281,20 @@ function MyContracts({ data, onChanged }) {
             </div>
           )}
 
+          {/* 설치 진행 (기능 customerInstall): 기사가 도면에서 설치 체크한 수 */}
+          {c.install && (
+            <div className="cust-install">
+              <div className="cust-install-top">
+                <b>🔧 설치 진행</b>
+                <span>
+                  {c.install.done >= c.install.total ? '모두 설치 완료' : `${c.install.done} / ${c.install.total}개 설치`}
+                </span>
+              </div>
+              <div className="cust-install-bar">
+                <i style={{ width: `${Math.round((c.install.done / c.install.total) * 100)}%` }} />
+              </div>
+            </div>
+          )}
           {c.drawingCount > 0 && <CustDrawings contractId={c.id} count={c.drawingCount} />}
           {c.docCount > 0 && <CustDocs contractId={c.id} count={c.docCount} />}
           {c.tax && (c.tax.kinds || [1]).length > 0 && c.status !== '취소' && (

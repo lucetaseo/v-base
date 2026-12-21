@@ -4318,6 +4318,89 @@ test('도면 3단계 (drawingEasy): 아이콘 각도 저장(기능 꺼지면 못
   }
 });
 
+test('연결 3가지: 설치 체크 → 정산 품목 완료(installSettle), 도면 수량 → 자재 요청 글(drawingMaterial), 고객 페이지 설치 진행(customerInstall)', async () => {
+  const { FEATURES } = await import('../frontend/src/constants.js');
+  assert.equal(FEATURES.find((x) => x.key === 'installSettle').parent, 'engineerSettle');
+  assert.equal(FEATURES.find((x) => x.key === 'drawingMaterial').parent, 'materialRequest');
+  assert.equal(FEATURES.find((x) => x.key === 'customerInstall').parent, 'drawingField');
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+  const gong = client();
+  await gong.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    const c = await admin.ok('contracts', 'create', {
+      ...base,
+      customerName: '연결고객',
+      customerPhone: '010-5151-6262',
+      lineItems: [
+        { name: '다운라이트', detail: '3인치', qty: 2, unitPrice: 30000 },
+        { name: '실링팬', qty: 1, unitPrice: 300000 },
+        { name: '사진만 품목', qty: 1, unitPrice: 10000 },
+      ],
+      schedules: [{ date: '2027-04-04', time: '09:00', engineerId: eng.id }],
+    });
+    const img = 'data:image/png;base64,' + Buffer.from('link-plan').toString('base64');
+    const icons = [
+      { id: 'a', type: 'downlight', x: 10, y: 10, line: 0 },
+      { id: 'b', type: 'downlight', x: 20, y: 10, line: 0 },
+      { id: 'c', type: 'ceilingfan', x: 50, y: 50, line: 1 },
+      { id: 'd', type: 'switch', x: 90, y: 90 },
+    ];
+    const dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 500, icons });
+    const id = dr.drawing?.id ?? dr.id;
+
+    // 기능 꺼짐: 자재 글 못 받음, 고객 페이지에 설치 진행 없음
+    assert.equal((await admin('materials', 'drawingItems', c.id)).status, 403);
+    const { token } = await admin.ok('contracts', 'customerLink', c.id);
+    const cust = client();
+    let cv = (await cust.ok('customerApp', 'linkLogin', token)).contracts.find((x) => x.id === c.id);
+    assert.equal(cv.install, null);
+
+    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true, engineerSettle: true, materialRequest: true } });
+
+    // ② 도면 수량 → 자재 요청 글 (품목 줄 이름 + 상세, 안 이어진 아이콘은 종류 이름)
+    const m = await admin.ok('materials', 'drawingItems', c.id);
+    assert.equal(m.text, '다운라이트 3인치 × 2개\n실링팬 × 1개\n스위치 × 1개');
+    assert.equal(m.count, 4);
+    assert.deepEqual(await gong.ok('engineerApp', 'drawingMaterialItems', c.id), m, '기사도 같은 글');
+
+    // ③ 고객 페이지 설치 진행
+    cv = (await cust.ok('customerApp', 'linkLogin', token)).contracts.find((x) => x.id === c.id);
+    assert.deepEqual(cv.install, { done: 0, total: 4 });
+
+    // ① 설치 체크 → 정산 품목 완료 (줄의 아이콘을 모두 체크해야)
+    let r = await gong.ok('engineerApp', 'checkInstall', c.id, id, ['a'], true);
+    assert.equal(r.lineDone, 0, '한 줄의 아이콘이 다 체크되지 않으면 그대로');
+    r = await gong.ok('engineerApp', 'checkInstall', c.id, id, ['b', 'c'], true);
+    assert.equal(r.lineDone, 2);
+    let lw = await gong.ok('engineerApp', 'lineWork', c.id);
+    assert.deepEqual(lw.lines.map((l) => [l.done, !!l.install, l.count]), [[true, true, 0], [true, true, 0], [false, false, 0]], '아이콘 없는 품목은 사진으로만');
+    cv = (await cust.ok('customerApp', 'linkLogin', token)).contracts.find((x) => x.id === c.id);
+    assert.deepEqual(cv.install, { done: 3, total: 4 });
+
+    // 체크를 풀면 설치로만 완료된 줄은 다시 미완료, 사진으로 완료된 줄은 그대로
+    await gong.ok('engineerApp', 'addLinePhotos', c.id, lw.lines[1].key, ['data:image/png;base64,' + 'Q'.repeat(400)]);
+    r = await gong.ok('engineerApp', 'checkInstall', c.id, id, ['a', 'c'], false);
+    assert.equal(r.lineDone, 1);
+    lw = await gong.ok('engineerApp', 'lineWork', c.id);
+    assert.deepEqual(lw.lines.map((l) => [l.done, l.count]), [[false, 0], [true, 1], [false, 0]]);
+
+    // 세부 스위치를 끄면 정산은 안 바뀜
+    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true, engineerSettle: true, materialRequest: true, installSettle: false, customerInstall: false } });
+    r = await gong.ok('engineerApp', 'checkInstall', c.id, id, ['a'], true);
+    assert.equal(r.lineDone, undefined);
+    assert.equal((await gong.ok('engineerApp', 'lineWork', c.id)).lines[0].done, false);
+    cv = (await cust.ok('customerApp', 'linkLogin', token)).contracts.find((x) => x.id === c.id);
+    assert.equal(cv.install, null);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('타입 기본 도면 자동 넣기 (aptTypeAuto): 아파트 타입 기본 도면의 세부 스위치 — 큰 기능을 켜야 동작', async () => {
   const { FEATURES, hasFeature } = await import('../frontend/src/constants.js');
   const f = FEATURES.find((x) => x.key === 'aptTypeAuto');

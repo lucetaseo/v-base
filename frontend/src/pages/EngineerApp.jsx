@@ -656,6 +656,7 @@ function ContractView({ id, step }) {
   const { user, handleError } = useAuth();
   const [data, setData] = useState(null);
   const [selectedId, setSelectedId] = useState(id);
+  const [lwTick, setLwTick] = useState(0); // 설치 체크로 정산 품목이 바뀌면 품목 완료 목록을 다시 불러옴 (기능 installSettle)
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
@@ -732,7 +733,14 @@ function ContractView({ id, step }) {
       {currentHasFeature('drawings') && currentHasFeature('drawingField') && c.drawingCount > 0 && (
         <FieldDrawings
           key={`fd${c.id}`}
-          api={{ list: () => engineerApp.drawings(c.id), check: (drawingId, ids, on) => engineerApp.checkInstall(c.id, drawingId, ids, on) }}
+          api={{
+            list: () => engineerApp.drawings(c.id),
+            check: async (drawingId, ids, on) => {
+              const r = await engineerApp.checkInstall(c.id, drawingId, ids, on);
+              if (r?.lineDone) setLwTick((t) => t + 1); // 정산 품목이 바뀌면 아래 품목 완료 목록 새로
+              return r;
+            },
+          }}
           onError={handleError}
         />
       )}
@@ -758,7 +766,7 @@ function ContractView({ id, step }) {
             />
           ))}
 
-      {currentHasFeature('engineerSettle') && <LineWork key={`lw${c.id}`} contractId={c.id} />}
+      {currentHasFeature('engineerSettle') && <LineWork key={`lw${c.id}-${lwTick}`} contractId={c.id} />}
 
       {currentHasFeature('materialRequest') && (
         <ContractMaterials
@@ -767,6 +775,7 @@ function ContractView({ id, step }) {
             list: () => engineerApp.materialRequests({ contractId: c.id }),
             create: (input) => engineerApp.requestMaterial(c.id, input),
             update: (r, patch) => engineerApp.replyMaterial(c.id, r.id, patch.reply),
+            ...(currentHasFeature('drawings') && currentHasFeature('drawingMaterial') && c.drawingCount > 0 ? { drawingItems: () => engineerApp.drawingMaterialItems(c.id) } : {}),
           }}
           schedules={c.schedules}
           side="engineer"

@@ -8371,3 +8371,10 @@ a.import-no:hover {
 .field-dwg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .field-dwg-bar .bar { flex: 1 1 120px; height: 8px; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
 .field-dwg-bar .bar span { display: block; height: 100%; background: #16a34a; }
+
+/* 연결 3가지: 고객 설치 진행 막대 (기능 customerInstall) · 자재 요청 [도면 수량으로 채우기] (기능 drawingMaterial) */
+.cust-install { margin: 12px 0; padding: 10px 12px; border: 1px solid #bbf7d0; border-radius: 8px; background: #f0fdf4; }
+.cust-install-top { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.cust-install-bar { margin-top: 6px; height: 10px; border-radius: 5px; background: #dcfce7; overflow: hidden; }
+.cust-install-bar i { display: block; height: 100%; background: #16a34a; transition: width 0.3s; }
+.mat-form .mat-fill { align-self: flex-start; margin-bottom: 6px; }

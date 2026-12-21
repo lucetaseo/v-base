@@ -36,7 +36,7 @@ import { calcAmounts, materialText, scopeOf, timeLabel } from '../utils/contract
 import { formatAddress } from '../utils/format.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
 import { engineerMaterials } from './materials.js';
-import { engineerSettle } from './settlements.js';
+import { engineerSettle, syncInstallDone } from './settlements.js';
 import { contractInstallCount, fieldDrawings, setInstalled } from './drawings.js';
 
 // 업체의 일정 설정 (없는 칸은 기본값)
@@ -675,6 +675,9 @@ export const engineerApp = {
     const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
     if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
     const n = setInstalled(user, c, drawingId, iconIds, !!on);
+    // 기능 installSettle: 품목 줄의 아이콘을 모두 설치 체크하면 정산에서 그 줄 완료 (사진 없이도)
+    const co = companyOf(db, user);
+    if (hasFeature(co, 'engineerSettle') && hasFeature(co, 'installSettle')) n.lineDone = syncInstallDone(user, c);
     saveDb(db);
     return n;
   },

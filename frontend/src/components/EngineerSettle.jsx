@@ -79,7 +79,7 @@ export function LineWork({ contractId }) {
         &gt; 품목 완료 사진 <span className="sub-text">{doneN}/{data.lines.length}줄</span>
       </h3>
       <p className="sub-text">
-        시공을 끝낸 품목마다 사진을 올려 주세요. 모든 품목에 사진이 생기면 <b>정산 대기</b>로 넘어갑니다.
+        시공을 끝낸 품목마다 사진을 올려 주세요{currentHasFeature('installSettle') && currentHasFeature('drawingField') ? ' (도면에서 그 품목 아이콘을 모두 설치 체크해도 완료)' : ''}. 모든 품목이 완료되면 <b>정산 대기</b>로 넘어갑니다.
         {data.settled && ' (이 계약은 정산 완료)'}
       </p>
       <ul className="line-work-list">
@@ -91,6 +91,7 @@ export function LineWork({ contractId }) {
                 {l.done ? '✅' : '⬜'} {lineText(l)}
                 {l.mine && l.price != null && <span className="sub-text"> · {l.price ? `${won(l.amount)}원` : '도급가 없음'}</span>}
                 {l.done && !l.mine && <span className="sub-text"> · {l.by} 기사</span>}
+                {l.install && <span className="sub-text"> · 🔧 설치 체크로 완료</span>}
               </div>
               <div className="line-work-btns">
                 {l.count > 0 && (

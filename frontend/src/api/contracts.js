@@ -7,7 +7,7 @@ import { loadDb, saveDb, nextId, publicBaseUrl, clientInfo, getSession, setSessi
 import { ApiError, authorize, authorizeAny, clone, companyOf, findContract, findReadableContract, ownsContract, readableContracts, requireFeature, isLoginIdTaken, nowIso, validatePassword, visibleContracts } from './core.js';
 import { addHistory, assigneeOf, contractListView, contractView, hideAmounts } from './views.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
-import { confirmDrawing, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
+import { confirmDrawing, contractInstallCount, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, TAX_KINDS, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
@@ -1861,7 +1861,15 @@ function customerContractView(db, c) {
     esign: { status: c.esign?.status || ESIGN_STATUS.NONE, token: waiting ? c.esign.token : null, signedAt: c.esign?.signedAt || null },
     drawingCount: customerSeesDrawings(db, c) ? customerDrawingList(db, c).length : 0, // 고객 도면 보기 (기능 drawings + customerDrawings, 확정된 것만)
     docCount: customerDocCount(db, c), // 고객이 내려받을 수 있는 문서 수 (기능 customerDocs)
+    install: customerInstall(company, c), // 설치 진행 { done, total } (기능 customerInstall — 기사가 도면에서 설치 체크한 수)
   };
+}
+
+// 고객 페이지 설치 진행 (기능 drawings + drawingField + customerInstall): 도면 아이콘 중 기사가 설치 체크한 수 — 아이콘 없으면 null
+function customerInstall(company, c) {
+  if (!hasFeature(company, 'drawings') || !hasFeature(company, 'drawingField') || !hasFeature(company, 'customerInstall')) return null;
+  const n = contractInstallCount(c);
+  return n.total ? n : null;
 }
 
 // 고객이 내려받을 수 있는 문서 (기능 customerDocs) — 사무실이 고른 것 중 지금 실제로 있는 것만

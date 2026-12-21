@@ -139,6 +139,8 @@ const READ_ONLY = new Set([
   'contracts.taxRequests',
   'materials.list',
   'materials.count',
+  'materials.drawingItems',
+  'engineerApp.drawingMaterialItems',
   'specialMaterials.calendar',
   'settlements.list',
   'canned.list',
