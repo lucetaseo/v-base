@@ -686,6 +686,8 @@ function ContractView({ id, step }) {
   const c = list.find((x) => x.id === selectedId) || list[0];
   const mine = c.schedules.filter((s) => s.mine);
 
+  // 시공 회차: 화면 보기 편하게(기능 uiTidy)면 날짜·담당이 있는 회차만 (빈 ②③④ 줄 숨김), 아니면 늘 4줄
+  const steps = [0, 1, 2, 3].filter((i) => !currentHasFeature('uiTidy') || i === 0 || c.schedules[i]?.date || c.schedules[i]?.assigneeName);
   return (
     <div className="engineer-body engineer-detail">
       {back}
@@ -803,7 +805,7 @@ function ContractView({ id, step }) {
           <tr>
             <th>시공 등록</th>
             <td colSpan={2}>
-              {[0, 1, 2, 3].map((i) => (
+              {steps.map((i) => (
                 <div key={i} className={c.schedules[i]?.mine ? 'my-step' : ''}>
                   {CIRCLED[i]} : {scheduleLine(c.schedules[i])}
                 </div>
@@ -811,7 +813,7 @@ function ContractView({ id, step }) {
             </td>
             <th>시공담당</th>
             <td colSpan={2}>
-              {[0, 1, 2, 3].map((i) => (
+              {steps.map((i) => (
                 <div key={i} className={c.schedules[i]?.mine ? 'my-step' : ''}>
                   {CIRCLED[i]} : {c.schedules[i]?.assigneeName || ''}
                   {c.schedules[i]?.mine && <span className="sub-text"> (나)</span>}

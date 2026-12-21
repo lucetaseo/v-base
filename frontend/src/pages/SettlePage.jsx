@@ -4,11 +4,11 @@ import { settlements } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navigateForward } from '../router.js';
 import { downloadExcel } from '../utils/excel.js';
+import { currentHasFeature } from '../constants.js';
 import { won } from '../utils/format.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
-import { currentHasFeature } from '../constants.js';
 
 // 통계정보 > 기사정산 (기능 engineerSettle, 권한 settle.manage)
 //   기사가 품목마다 완료 사진 → 모든 품목에 사진이 있으면 '정산 대기' → 여기서 [정산 완료]
@@ -132,7 +132,8 @@ export default function SettlePage() {
       <div className="page-header">
         <h2>기사정산</h2>
         <ul className="notice-list">
-          <li>기사님이 기사모바일 › 계약 › [품목 완료 사진]을 품목마다 올리면, 모든 품목에 사진이 생긴 계약은 <b>정산 대기</b>로 넘어옵니다.</li>
+          <li>기사님이 기사모바일 › 계약 › [품목 완료 사진]을 품목마다 올리면, 모든 품목에 사진이 생긴 계약은 <b>정산 대기</b>로 넘어옵니다.
+            {currentHasFeature('installSettle') && currentHasFeature('drawingField') && ' 도면에서 그 품목 아이콘을 모두 설치 체크해도 완료로 칩니다 (사진 0장).'}</li>
           <li>금액 = 상품관리의 <b>도급가</b> × 수량. 도급가가 비어 있는 상품은 0원으로 잡히니 설정 › 상품관리에서 먼저 넣어 주세요.</li>
           <li>보름 단위 (1~15일 / 16일~말일, 마지막 품목 사진을 올린 날 기준). 진행 중은 기간과 상관없이 모두 보입니다.</li>
         </ul>

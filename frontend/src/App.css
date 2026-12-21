@@ -8388,3 +8388,12 @@ a.import-no:hover {
 .cust-visit-list { margin: 4px 0 0 18px; padding: 0; font-size: 13px; color: #475569; max-height: 160px; overflow: auto; }
 .stmt-bank { margin: 10px 0 0; font-weight: 700; }
 .cust-bank { font-size: 13px; color: #334155; margin-top: 2px; }
+
+/* 사용성 점검: 도면 왼쪽 도구 막대 아이콘 아래 이름 (기능 uiTidy) */
+.dwg-rail .dwg-tool:has(.dwg-rail-label) { flex-direction: column; gap: 0; line-height: 1.1; }
+.dwg-rail-label { display: block; font-size: 10px; color: #64748b; font-weight: 500; white-space: nowrap; }
+/* 사용성 점검: 1366px 이하 노트북에서 계약 목록 오른쪽 [관리] 칸이 잘리지 않게 칸 여백만 줄임 (기능 uiTidy) */
+@media (min-width: 901px) and (max-width: 1366px) {
+  .ui-tidy .contract-table th,
+  .ui-tidy .contract-table td { padding-left: 4px; padding-right: 4px; }
+}

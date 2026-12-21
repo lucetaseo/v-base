@@ -48,7 +48,7 @@
 - `components/DrawingEditor.jsx` 시공 도면 편집(확정 포함) / `CustomerDocsPanel.jsx` 고객 공개 문서 / `utils/drawingImage.js` 도면 → 그림 파일 / `ContractScan.jsx` 계약서 스캔 / `StatementModal.jsx` 거래명세서
 - `components/InstallCard.jsx` + `utils/install.js` 앱 설치 / `auth/AuthContext.jsx` 로그인 상태
 
-아르떼 진행 상황·받을 자료 `docs/ARTE.md`
+아르떼 진행 상황·받을 자료 `docs/ARTE.md` / 사용성 점검·남은 것 목록 `docs/UX-CHECK.md`
 
 시험 `tests/server.test.js`(서버 시험, `VB_VERIFY_FAST=1` 로 빠른 불러오기 비교) · `tests/load/run.mjs`(부하 시험)
 

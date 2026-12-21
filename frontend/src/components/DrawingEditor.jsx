@@ -1424,9 +1424,11 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     </div>
   );
   // [고르기] 도구 버튼
+  // 왼쪽 도구 막대 아이콘 아래 작은 이름 (화면 보기 편하게, 기능 uiTidy) — 그림만으로는 무슨 도구인지 모르는 분을 위해
+  const railLabel = (text) => (currentHasFeature('uiTidy') ? <small className="dwg-rail-label">{text}</small> : '');
   const selectBtn = (
     <button type="button" className={`dwg-tool ${tool === null ? 'active' : ''}`} onClick={() => setTool(null)} title="아이콘을 누르면 선택, 끌면 옮김">
-      ✋ {uxLayout ? '' : '선택·옮기기'}
+      ✋ {uxLayout ? railLabel('선택') : '선택·옮기기'}
     </button>
   );
   // 예전 아이콘 버튼 줄
@@ -1480,7 +1482,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   );
   const shapeButtons = Object.entries(SHAPES).filter(([k]) => k !== 'dim' || plusScale).map(([k, v]) => (
     <button key={k} type="button" className={`dwg-tool ${tool === `shape:${k}` ? 'active' : ''}`} onClick={() => setTool(`shape:${k}`)} title={k === 'text' ? '글자 넣기: 도면을 누르세요' : k === 'dim' ? '치수선: 벽 끝에서 끝까지 끌고 실제 길이(mm)를 넣으면 축척이 정해집니다' : `${v.label} 그리기: 도면에서 끌어서 그리세요`}>
-      <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {uxLayout ? '' : v.label}
+      <span className="dwg-shape-mark" style={{ color: pen.color }}>{v.mark}</span> {uxLayout ? railLabel(v.label) : v.label}
     </button>
   ));
   // 도형·선·글자 도구
@@ -1554,16 +1556,16 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const undoBtns = proUndo && (
     <>
       <button type="button" className="dwg-tool" onClick={undo} disabled={!hist.current.past.length} title="되돌리기 (Ctrl+Z)">
-        ↶ {uxLayout ? '' : '되돌리기'}
+        ↶ {uxLayout ? railLabel('되돌리기') : '되돌리기'}
       </button>
       <button type="button" className="dwg-tool" onClick={redo} disabled={!hist.current.future.length} title="다시하기 (Ctrl+Y)">
-        ↷ {uxLayout ? '' : '다시하기'}
+        ↷ {uxLayout ? railLabel('다시') : '다시하기'}
       </button>
     </>
   );
   const gridBtn = proSnap && (
     <button type="button" className={`dwg-tool ${grid ? 'active' : ''}`} onClick={() => setGrid((g) => !g)} title="격자를 보이고 놓는 자리를 격자에 맞춤 (자석 맞춤은 늘 켜짐)">
-      ▦ {uxLayout ? '' : '격자'}
+      ▦ {uxLayout ? railLabel('격자') : '격자'}
     </button>
   );
   const arraySel = proArray && isIconTool(tool) && (
