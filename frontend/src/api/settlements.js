@@ -197,6 +197,37 @@ export const settlements = {
 };
 
 // 기사모바일: 품목별 완료 사진 + 내 정산 (engineerApp 에 합쳐짐)
+// ============================================================
+// 설치 체크 → 정산 (기능 installSettle) — 도면에서 그 품목 줄에 이어진 아이콘을 모두 '설치' 체크하면
+//   사진이 없어도 그 줄은 체크한 기사가 끝낸 것 (c.lineDone[줄] = { ..., count: 0, install: true })
+//   체크를 하나라도 풀면 설치 체크로만 완료된 줄(사진 0장)은 다시 미완료. 사진으로 완료된 줄·정산 끝난 기사 줄은 건드리지 않음
+//   아이콘이 하나도 없는 품목 줄은 예전처럼 사진으로만 완료
+// ============================================================
+export function syncInstallDone(user, c) {
+  const keys = lineKeysOf(c);
+  const icons = (c.drawings || []).flatMap((d) => (d.icons || []).map((ic) => ({ line: ic.line, on: !!d.installed?.[ic.id] })));
+  const done = { ...(c.lineDone || {}) };
+  const changed = [];
+  keys.forEach((key, i) => {
+    const mine = icons.filter((ic) => ic.line === i);
+    const all = mine.length > 0 && mine.every((ic) => ic.on);
+    const d = done[key];
+    if (all && !d) {
+      if (c.settles?.[user.engineerId]) return;
+      done[key] = { engineerId: user.engineerId, engineerName: user.name, at: nowIso(), count: 0, install: true };
+      changed.push({ label: c.lineItems[i]?.name || key, from: '', to: '설치 체크로 완료' });
+    } else if (!all && d?.install && !d.count && !c.settles?.[d.engineerId]) {
+      delete done[key];
+      changed.push({ label: c.lineItems[i]?.name || key, from: '설치 체크로 완료', to: '미완료' });
+    }
+  });
+  if (!changed.length) return 0;
+  if (Object.keys(done).length) c.lineDone = done;
+  else delete c.lineDone;
+  addHistory(c, user, '품목 완료 (설치 체크)', changed);
+  return changed.length;
+}
+
 const assignedContract = (db, user, id) => {
   const c = db.contracts.find((x) => x.id === Number(id) && x.companyId === user.companyId && !x.deletedAt);
   if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
@@ -225,7 +256,7 @@ export const engineerSettle = {
         const d = c.lineDone?.[keys[i]];
         const mine = d?.engineerId === user.engineerId;
         const price = priceOf(db, c, l);
-        return { key: keys[i], name: l.name, qty: l.qty || 1, done: !!d, mine, by: d?.engineerName || '', count: d?.count || 0, at: d?.at || '', ...(mine || !d ? { price, amount: price * (l.qty || 1) } : {}) };
+        return { key: keys[i], name: l.name, qty: l.qty || 1, done: !!d, mine, by: d?.engineerName || '', count: d?.count || 0, at: d?.at || '', ...(d?.install ? { install: true } : {}), ...(mine || !d ? { price, amount: price * (l.qty || 1) } : {}) };
       }),
     };
   },

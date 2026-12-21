@@ -11,6 +11,7 @@ import { saveDb } from './runtime.js';
 import { can } from '../auth/permissions.js';
 import { formatAddress } from '../utils/format.js';
 import { isDateKey } from '../utils/date.js';
+import { drawingMaterialText } from './drawings.js';
 
 export const MATERIAL_STATUS = ['요청', '준비 중', '발송 완료', '불가'];
 const OPEN = new Set(['요청', '준비 중']);
@@ -100,6 +101,13 @@ const officeContract = (db, user, id) => {
 };
 
 export const materials = {
+  // 도면 수량으로 자재 요청 채우기 (기능 drawingMaterial) → { text, count } — 화면이 요청 칸에 넣고 사람이 고쳐서 보냄
+  async drawingItems(contractId) {
+    const { db, user } = await office();
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingMaterial');
+    return drawingMaterialText(officeContract(db, user, contractId));
+  },
   // state: 'open'(요청·준비 중) | 'done'(발송 완료·불가) | '' 전체 / contractId: 한 계약만
   async list({ state = 'open', contractId } = {}) {
     const { db, user } = await office();
@@ -213,6 +221,13 @@ const assignedContract = (db, me, id) => {
 };
 
 export const engineerMaterials = {
+  // 도면 수량으로 자재 요청 채우기 (기능 drawingMaterial) — 내게 배정된 계약만
+  async drawingMaterialItems(contractId) {
+    const { db, user } = await engineer();
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'drawingMaterial');
+    return drawingMaterialText(assignedContract(db, user, contractId));
+  },
   // 내 자재 요청: 내가 남긴 것 + 내게 배정된 계약에 사무실이 남긴 것 (contractId 주면 그 계약만)
   async materialRequests({ contractId } = {}) {
     const { db, user } = await engineer();

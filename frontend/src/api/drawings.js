@@ -213,6 +213,25 @@ export function setInstalled(user, c, drawingId, iconIds, on = true) {
   c.updatedAt = nowIso();
   return installCount(d);
 }
+// ============================================================
+// 도면 수량 → 자재 요청 (기능 drawingMaterial) — 모든 도면의 아이콘을 세어 요청 글로
+//   계약 품목 줄에 이어진 아이콘은 그 품목 이름(+상세)으로, 안 이어진 아이콘은 아이콘 종류 이름으로 묶음
+//   예: "다운라이트 3인치 화이트 × 12개\n실링팬 코타 × 1개" — 화면에서 사람이 고쳐서 보냄
+// ============================================================
+const ICON_NAMES = { downlight: '다운라이트', recessed: '우물·매입등', ceilingfan: '실링팬', pendant: '펜던트', indirect: '간접조명', track: '레일등', wall: '벽등', spot: '스포트', sensor: '센서등', switch: '스위치', outlet: '콘센트', etc: '기타' };
+export function drawingMaterialText(c) {
+  const lines = c.lineItems || [];
+  const rows = new Map(); // 이름 → 개수 (처음 나온 순서대로)
+  (c.drawings || []).forEach((d) =>
+    (d.icons || []).forEach((ic) => {
+      const l = Number.isInteger(ic.line) ? lines[ic.line] : null;
+      const name = l ? [l.name, l.detail].filter(Boolean).join(' ') : ICON_NAMES[ic.type] || '기타';
+      rows.set(name, (rows.get(name) || 0) + 1);
+    }),
+  );
+  const list = [...rows].map(([name, qty]) => ({ name, qty }));
+  return { rows: list, count: list.reduce((n, r) => n + r.qty, 0), text: list.map((r) => `${r.name} × ${r.qty}개`).join('\n').slice(0, 1000) };
+}
 // 기사에게 보낼 도면 (그림 + 아이콘·글자만 — 회로·치수·메모 등 내부 표시는 뺌)
 export function fieldDrawings(db, c) {
   return (c.drawings || []).map((d) => ({

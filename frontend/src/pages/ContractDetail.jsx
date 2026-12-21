@@ -394,6 +394,8 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     list: () => materialsApi.list({ state: '', contractId: selected.id }),
     create: (input) => materialsApi.create(selected.id, input),
     update: (r, patch) => materialsApi.update(selected.id, r.id, patch),
+    // 도면 수량으로 채우기 (기능 drawingMaterial)
+    ...(currentHasFeature('drawings') && currentHasFeature('drawingMaterial') ? { drawingItems: () => materialsApi.drawingItems(selected.id) } : {}),
   };
   const materialSection = selected && currentHasFeature('materialRequest') && !selected.deletedAt && (
     <ContractMaterials key={selected.id} api={materialApi} schedules={selected.schedules || []} side="office" canStatus={can('material.manage')} onError={handleError} />

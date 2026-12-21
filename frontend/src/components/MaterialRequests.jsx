@@ -11,7 +11,8 @@ export function MaterialStatus({ status }) {
 }
 
 // 새 요청: 필요한 자재 · 필요한 날 · 회차 · 메모
-export function MaterialForm({ schedules = [], onSubmit, onCancel }) {
+//   fromDrawing: 있으면 [📐 도면 수량으로 채우기] — 도면 아이콘 수를 품목별로 센 글을 요청 칸에 넣음 (기능 drawingMaterial)
+export function MaterialForm({ schedules = [], onSubmit, onCancel, fromDrawing }) {
   const dated = schedules.map((s, i) => ({ s, i })).filter(({ s }) => s.date);
   const [items, setItems] = useState('');
   const [stepIndex, setStepIndex] = useState(dated[0]?.i ?? 0);
@@ -19,6 +20,17 @@ export function MaterialForm({ schedules = [], onSubmit, onCancel }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const fill = async () => {
+    setError('');
+    try {
+      const r = await fromDrawing();
+      if (!r?.count) return setError('도면에 아이콘이 없습니다. 시공 도면에 조명을 먼저 놓아 주세요.');
+      if (items.trim() && !window.confirm('적어 둔 자재 내용을 도면 수량으로 바꿀까요?')) return;
+      setItems(r.text);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -35,6 +47,11 @@ export function MaterialForm({ schedules = [], onSubmit, onCancel }) {
   };
   return (
     <form className="mat-form" onSubmit={submit}>
+      {fromDrawing && (
+        <button type="button" className="btn-sm mat-fill" onClick={fill} disabled={busy}>
+          📐 도면 수량으로 채우기
+        </button>
+      )}
       <textarea className="input-text" rows={3} value={items} onChange={(e) => setItems(e.target.value)} placeholder={'필요한 자재 (예: 실링팬 코타 화이트 1개, 식탁등 2개)'} required maxLength={1000} />
       <div className="mat-form-row">
         {dated.length > 1 && (
@@ -153,7 +170,7 @@ export function MaterialCard({ r, side, canStatus, showSite = true, onUpdate, on
 }
 
 // 한 계약의 자재 요청 (계약 상세 › 시공관리 / 기사모바일 계약 화면): 목록 + [+ 자재 요청]
-//   api: { list(), create(input), update(r, { reply, status }) }
+//   api: { list(), create(input), update(r, { reply, status }), drawingItems?() } — drawingItems 가 있으면 [📐 도면 수량으로 채우기]
 export function ContractMaterials({ api, schedules, side, canStatus, onError }) {
   const [rows, setRows] = useState(null);
   const [adding, setAdding] = useState(false);
@@ -185,6 +202,7 @@ export function ContractMaterials({ api, schedules, side, canStatus, onError }) 
       {adding && (
         <MaterialForm
           schedules={schedules}
+          fromDrawing={api.drawingItems}
           onCancel={() => setAdding(false)}
           onSubmit={async (input) => {
             await api.create(input);
