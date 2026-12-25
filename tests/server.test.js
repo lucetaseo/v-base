@@ -4263,7 +4263,8 @@ test('도면 3단계 (drawingEasy): 아이콘 각도 저장(기능 꺼지면 못
       { id: 'b', type: 'indirect', x: 50, y: 50, rot: -90, circuit: '거실 1' },
       { id: 'c', type: 'downlight', x: 80, y: 20 },
     ];
-    // 기능 꺼짐: 각도는 저장 안 됨
+    // 기능 꺼짐: 각도는 저장 안 됨 (직접 조작 drawingDirect 도 각도를 바꾸므로 함께 끔)
+    await sup.ok('companies', 'update', good.id, { features: { drawingDirect: false } });
     let dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 500, icons, shapes: [{ kind: 'text', x: 30, y: 30, text: '거실' }] });
     const id = dr.drawing?.id ?? dr.id;
     let list = await admin.ok('contracts', 'drawings', c.id);
@@ -4308,7 +4309,7 @@ test('도면 3단계 (drawingEasy): 아이콘 각도 저장(기능 꺼지면 못
     assert.deepEqual((await gong.ok('engineerApp', 'contract', c.id)).contracts.find((x) => x.id === c.id).install, { done: 2, total: 2 });
 
     // 기능을 끄면 새 각도는 못 넣고 있던 각도만 그대로
-    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true, drawingRotate: false } });
+    await sup.ok('companies', 'update', good.id, { features: { drawingEasy: true, drawingRotate: false, drawingDirect: false } });
     list = await admin.ok('contracts', 'drawings', c.id);
     await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: id, icons: list[0].icons.map((ic) => ({ ...ic, rot: 90 })) });
     list = await admin.ok('contracts', 'drawings', c.id);
@@ -4698,5 +4699,42 @@ test('쉬운 로그인 (easyLogin): 어느 주소로도 로그인, 직원·기�
   }
   async function companiesPublic() {
     return client().ok('companies', 'publicInfo', 'thegood');
+  }
+});
+
+test('도면 PPT식 직접 조작 (drawingDirect): 아이콘 크기 배율 저장·정리(0.4~4), 자유 각도, 기사 도면에도, 기능 끄면 크기 못 바꿈', async () => {
+  const { FEATURES } = await import('../frontend/src/constants.js');
+  assert.equal(FEATURES.find((x) => x.key === 'drawingDirect')?.on, true, '기본 켜짐 (도면 기능이 켜진 업체)');
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+  const gong = client();
+  await gong.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingEasy: true, drawingField: true } });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '직접조작고객', customerPhone: '010-4949-1212', schedules: [{ date: '2027-03-04', time: '09:00', engineerId: eng.id }] });
+    const img = 'data:image/png;base64,' + Buffer.from('direct-plan').toString('base64');
+    const icons = [
+      { id: 'a', type: 'downlight', x: 10, y: 10, scale: 1.5, rot: 37 },
+      { id: 'b', type: 'indirect', x: 50, y: 50, scale: 9 },
+      { id: 'c', type: 'spot', x: 60, y: 60, scale: 0.1 },
+      { id: 'd', type: 'spot', x: 70, y: 70, scale: 1 },
+    ];
+    const dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 500, icons });
+    let list = await admin.ok('contracts', 'drawings', c.id);
+    assert.deepEqual(list[0].icons.map((ic) => ic.scale ?? 1), [1.5, 4, 0.4, 1], '배율은 0.4~4, 1 이면 안 남김');
+    assert.equal(list[0].icons[0].rot, 37, '자유 각도');
+    const fd = await gong.ok('engineerApp', 'drawings', c.id);
+    assert.equal(fd[0].icons[0].scale, 1.5, '기사 도면에도 크기');
+    // 끄면 새 배율은 못 넣고 있던 것만 그대로
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingEasy: true, drawingField: true, drawingDirect: false } });
+    await admin.ok('contracts', 'saveDrawing', c.id, { drawingId: dr.id ?? list[0].id, icons: list[0].icons.map((ic) => ({ ...ic, scale: 2 })) });
+    list = await admin.ok('contracts', 'drawings', c.id);
+    assert.deepEqual(list[0].icons.map((ic) => ic.scale ?? 1), [1.5, 4, 0.4, 1]);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });

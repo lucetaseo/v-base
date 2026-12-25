@@ -52,8 +52,11 @@ function cleanIcons(icons, lineCount) {
     ...(ic?.lock ? { lock: true } : {}), // 잠금 (기능 drawingUxSafe — 실수로 안 움직이게)
     ...(cleanCircuit(ic?.circuit) ? { circuit: cleanCircuit(ic.circuit) } : {}), // 회로 (기능 drawingCircuit)
     ...(cleanRot(ic?.rot) ? { rot: cleanRot(ic.rot) } : {}), // 돌린 각도 (기능 drawingRotate, 0 이면 안 남김)
+    ...(cleanScale(ic?.scale) !== 1 ? { scale: cleanScale(ic.scale) } : {}), // 크기 배율 (기능 drawingDirect, 1 이면 안 남김)
   }));
 }
+// 아이콘 크기 배율: 0.4~4, 0.05 단위 (없으면 1)
+export const cleanScale = (v) => (Number(v) > 0 ? Math.min(4, Math.max(0.4, Math.round(Number(v) * 20) / 20)) : 1);
 // 아이콘 각도: 0~359 정수 (0 은 없음)
 export const cleanRot = (v) => ((Math.round(Number(v) || 0) % 360) + 360) % 360;
 
@@ -120,12 +123,20 @@ export function saveDrawing(db, user, c, { drawingId, name, image, w, h, icons, 
         else delete ic.circuit;
       });
     }
-    // 돌리기 기능(drawingRotate)이 꺼진 업체: 각도는 바꾸지 못함 (이미 있던 각도만 그대로)
-    if (!hasFeature(company, 'drawingRotate')) {
+    // 돌리기 기능(drawingRotate)도 직접 조작(drawingDirect)도 꺼진 업체: 각도는 바꾸지 못함 (이미 있던 각도만 그대로)
+    if (!hasFeature(company, 'drawingRotate') && !hasFeature(company, 'drawingDirect')) {
       const prev = new Map((d.icons || []).map((ic) => [ic.id, ic.rot]));
       next.forEach((ic) => {
         if (prev.get(ic.id)) ic.rot = prev.get(ic.id);
         else delete ic.rot;
+      });
+    }
+    // 직접 조작 기능(drawingDirect)이 꺼진 업체: 크기 배율은 바꾸지 못함 (이미 있던 배율만 그대로)
+    if (!hasFeature(company, 'drawingDirect')) {
+      const prev = new Map((d.icons || []).map((ic) => [ic.id, ic.scale]));
+      next.forEach((ic) => {
+        if (prev.get(ic.id)) ic.scale = prev.get(ic.id);
+        else delete ic.scale;
       });
     }
     d.icons = next;
@@ -240,7 +251,7 @@ export function fieldDrawings(db, c) {
     w: d.w || null,
     h: d.h || null,
     image: imageOf(db, c, d.imageId)?.image || '',
-    icons: (d.icons || []).map((ic) => ({ id: ic.id, type: ic.type, x: ic.x, y: ic.y, ...(ic.rot ? { rot: ic.rot } : {}), line: ic.line ?? null, note: ic.note || '', installed: !!d.installed?.[ic.id] })),
+    icons: (d.icons || []).map((ic) => ({ id: ic.id, type: ic.type, x: ic.x, y: ic.y, ...(ic.rot ? { rot: ic.rot } : {}), ...(ic.scale ? { scale: ic.scale } : {}), line: ic.line ?? null, note: ic.note || '', installed: !!d.installed?.[ic.id] })),
     texts: (d.shapes || []).filter((sh) => sh.kind === 'text').map((sh) => ({ id: sh.id, x: sh.x, y: sh.y, text: sh.text, color: sh.color, size: sh.size })),
     ...installCount(d),
   }));

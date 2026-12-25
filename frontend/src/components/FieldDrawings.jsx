@@ -89,6 +89,7 @@ export default function FieldDrawings({ api, onError, onCount }) {
                 key={ic.id}
                 type={ic.type}
                 rot={ic.rot}
+                scale={ic.scale}
                 className={ic.installed ? 'installed' : ''}
                 title={false}
                 style={{ left: `${ic.x}%`, top: `${ic.y}%` }}
