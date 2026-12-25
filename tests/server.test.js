@@ -4762,3 +4762,53 @@ test('고객 도면 보기: 사무실 도면과 같은 아이콘 각도·크기 
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('도면 아이콘 정보 (drawingInfo): 설정에서 설명·예시 사진 → 직원·기사·고객이 봄, 고객은 자기 도면에 있는 종류만, 권한·기능 스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const png = (t) => 'data:image/png;base64,' + Buffer.from(t).toString('base64');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: false } });
+    assert.equal((await admin('drawingInfo', 'list')).status, 403, '도면 기능이 꺼지면 막힘');
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true } });
+    let m = await admin.ok('drawingInfo', 'save', 'downlight', { label: '3인치 다운라이트', desc: '4000K · 타공 75mm' });
+    assert.equal(m.downlight.desc, '4000K · 타공 75mm');
+    m = await admin.ok('drawingInfo', 'setPhoto', 'downlight', png('dl-photo'));
+    assert.equal(m.downlight.photo, true);
+    assert.equal(m.downlight.label, '3인치 다운라이트', '사진을 바꿔도 설명은 그대로');
+    await admin.ok('drawingInfo', 'setPhoto', 'pendant', png('pd-photo'));
+    assert.equal((await admin('drawingInfo', 'save', 'rocket', { desc: 'x' })).status, 400, '없는 종류');
+    assert.equal((await admin('drawingInfo', 'setPhoto', 'downlight', 'data:text/html;base64,AAAA')).status, 400, '사진만');
+    // 기사: 보기만
+    assert.equal((await eng.ok('drawingInfo', 'list')).downlight.label, '3인치 다운라이트');
+    assert.equal(await eng.ok('drawingInfo', 'photo', 'downlight'), png('dl-photo'));
+    assert.equal((await eng('drawingInfo', 'save', 'downlight', { desc: 'x' })).status, 403);
+    // 고객: 자기 확정 도면에 있는 종류만
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '아이콘정보고객', customerPhone: '010-6363-1414' });
+    const dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: png('info-plan'), w: 1000, h: 500, icons: [{ id: 'a', type: 'downlight', x: 50, y: 50 }] });
+    await admin.ok('contracts', 'confirmDrawing', c.id, dr.drawing?.id ?? dr.id, true);
+    const link = await admin.ok('contracts', 'customerLink', c.id);
+    const cust = client();
+    await cust.ok('customerApp', 'linkLogin', link.token);
+    const v = await cust.ok('customerApp', 'drawings', c.id);
+    assert.deepEqual(v.info, { downlight: { label: '3인치 다운라이트', desc: '4000K · 타공 75mm', photo: true } });
+    assert.equal(await cust.ok('customerApp', 'drawingInfoPhoto', c.id, 'downlight'), png('dl-photo'));
+    assert.equal((await cust('customerApp', 'drawingInfoPhoto', c.id, 'pendant')).status, 404, '도면에 없는 종류');
+    assert.equal((await client()('customerApp', 'drawingInfoPhoto', c.id, 'downlight')).status, 401, '로그인 안 한 사람');
+    // 사진 지우기 · 기능 끄기
+    m = await admin.ok('drawingInfo', 'setPhoto', 'downlight', '');
+    assert.equal(m.downlight.photo, false);
+    assert.equal(await admin.ok('drawingInfo', 'photo', 'downlight'), '');
+    assert.equal(await admin.ok('drawingInfo', 'photo', 'pendant'), png('pd-photo'), '다른 종류 사진은 그대로');
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingInfo: false } });
+    assert.equal((await admin('drawingInfo', 'list')).status, 403);
+    assert.deepEqual((await cust.ok('customerApp', 'drawings', c.id)).info, {});
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

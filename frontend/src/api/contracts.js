@@ -12,6 +12,7 @@ import { addContractFile, contractFileList, customerDocsOf, removeContractFile, 
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, TAX_KINDS, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
 import { invalidateNumbers, numberOf } from './numbering.js';
+import { drawingInfoOf, infoPhotoOf } from './drawingInfo.js';
 import { can, ROLES, DATA_SCOPES, DEFAULT_MANAGER_PERMISSIONS, isOwnScopeOnly } from '../auth/permissions.js';
 import {
   ASSIGN_TYPES,
@@ -2014,7 +2015,25 @@ export const customerApp = {
     });
     const shown = new Set(customerDrawingList(db, c).map((d) => d.id));
     const drawings = listDrawings(db, c).filter((d) => shown.has(d.id)).map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ id: iid, type, x, y, line, rot, scale }) => ({ id: iid, type, x, y, line, ...(rot ? { rot } : {}), ...(scale ? { scale } : {}) })) })); // 각도·크기도 (기능 drawingRotate·drawingDirect — 고객 도면이 사무실 도면과 똑같이 보이게)
-    return { drawings, lines };
+    // 도면 아이콘 정보 (기능 drawingInfo): 이 도면들에 있는 종류의 설명·사진 유무만 (사진은 drawingInfoPhoto 로 따로)
+    const infoAll = drawingInfoOf(db.companies.find((x) => x.id === c.companyId));
+    const used = new Set(drawings.flatMap((d) => d.icons.map((ic) => ic.type)));
+    const info = Object.fromEntries(Object.entries(infoAll).filter(([t, v]) => used.has(t) && (v.desc || v.photo || v.label)).map(([t, v]) => [t, { label: v.label || '', desc: v.desc || '', photo: !!v.photo }]));
+    return { drawings, lines, info };
+  },
+
+  // 도면 아이콘 예시 사진 (기능 drawingInfo) — 내 계약의 고객 공개 도면에 그 종류의 아이콘이 있을 때만
+  async drawingInfoPhoto(id, type) {
+    const db = await loadDb();
+    const cust = await customerSession(db);
+    const c = db.contracts.find((x) => x.id === Number(id) && ownedBy(x, cust));
+    if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
+    requireFeature(db, cust.companyId, 'drawings');
+    requireFeature(db, cust.companyId, 'customerDrawings');
+    requireFeature(db, cust.companyId, 'drawingInfo');
+    const shown = customerDrawingList(db, c);
+    if (!shown.some((d) => (d.icons || []).some((ic) => ic.type === type))) throw new ApiError('도면에 없는 아이콘입니다.', 'NOT_FOUND');
+    return infoPhotoOf(db, c.companyId, type);
   },
 
   // 내려받을 수 있는 문서 (기능 customerDocs): 계약서 링크 · 확정 도면 · 거래명세서(인쇄용 자료) · 파일(내려받기 주소)

@@ -8519,3 +8519,26 @@ a.import-no:hover {
 /* 고객 서명 화면: 빈 서명 칸 안내 · 동의 안내 */
 .sign-pad-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: #94a3b8; font-size: 15px; pointer-events: none; white-space: nowrap; }
 .sign-hint { margin: 6px 0 0; font-size: 13px; color: #64748b; text-align: center; word-break: keep-all; }
+/* 도면 아이콘 정보 (기능 drawingInfo): 설정 화면 · 아이콘 누르면 뜨는 카드 */
+.dwg-info-card { display: block; margin-top: 8px; padding: 10px 12px; border: 1px solid #bfdbfe; border-radius: 8px; background: #fff; text-align: left; }
+.dwg-info-head { font-weight: 700; font-size: 14px; color: #1e3a8a; }
+.dwg-info-desc { margin: 6px 0 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; color: #1e293b; }
+.dwg-info-photo { display: block; margin-top: 8px; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.dwg-info-photo img { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; }
+.dwg-info-big { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #fff; cursor: zoom-out; }
+.dwg-info-big img { max-width: 94vw; max-height: 84vh; border-radius: 6px; }
+.dinfo-list { display: flex; flex-direction: column; gap: 10px; }
+.dinfo-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 200px; gap: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.dinfo-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.dinfo-fields { display: flex; flex-direction: column; gap: 6px; }
+.dinfo-fields .input-text { width: 100%; box-sizing: border-box; }
+.dinfo-fields textarea { height: auto; padding: 8px; font: inherit; font-size: 13px; resize: vertical; }
+.dinfo-photo { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.dinfo-photo img { max-width: 100%; max-height: 120px; border-radius: 6px; }
+.dinfo-photo label { cursor: pointer; }
+@media (max-width: 768px) { .dinfo-row { grid-template-columns: 1fr; } }
+.dinfo-upload { display: inline-block; padding: 5px 12px; border: 1px solid #93c5fd; border-radius: 6px; background: #eff6ff; color: #1d4ed8; font-size: 13px; font-weight: 600; }
+.dinfo-upload:hover { background: #dbeafe; }
+.field-dwg-mode { display: flex; gap: 6px; margin: 8px 0 4px; }
+.field-dwg-mode button { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; color: #475569; cursor: pointer; }
+.field-dwg-mode button.on { background: #1a6fe0; border-color: #1a6fe0; color: #fff; }

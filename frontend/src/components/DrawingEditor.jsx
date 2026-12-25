@@ -1,11 +1,12 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { compressImage } from '../utils/image.js';
 import { PLAN_ACCEPT, planPages } from '../utils/planFile.js';
-import { companies as companiesApi, products as productsApi } from '../api/index.js';
+import { companies as companiesApi, drawingInfo as drawingInfoApi, products as productsApi } from '../api/index.js';
 import { currentHasFeature } from '../constants.js';
 import { DRAG_MIME, HelpCard, ItemPicker, Minimap, StartGuide } from './DrawingUx.jsx';
 import { CircuitLayer, CircuitPanel, LayerToggles, PresetPanel } from './DrawingPlus.jsx';
 import DrawingQuote from './DrawingQuote.jsx';
+import DrawingInfoCard from './DrawingInfoCard.jsx';
 import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLen, shapeLen, shapesInLayers } from '../utils/drawingPlus.js';
 import { downloadDrawing } from '../utils/drawingImage.js';
 
@@ -119,8 +120,16 @@ const colorStyle = (c) => (c ? { background: c } : {});
 const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 // 도면 편집 본체 (밖에서 ref 로 addFile·저장 등을 부름)
-export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false, customer = false, onLines, quoteLink, autoQuote = false }, ref) {
+export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], canEdit = false, onError, renderInfo, deferred = false, confirmable = false, onListChange, helper = false, customer = false, onLines, quoteLink, autoQuote = false, infoApi = null }, ref) {
   const [list, setList] = useState(null);
+  // 도면 아이콘 정보 (기능 drawingInfo): 아이콘을 누르면 설정에 넣은 설명·예시 사진 — 고객 화면은 infoApi { map, photo(type) } 로 받음
+  const [infoMap, setInfoMap] = useState(null);
+  useEffect(() => {
+    if (infoApi || customer || !currentHasFeature('drawings') || !currentHasFeature('drawingInfo')) return;
+    drawingInfoApi.list().then(setInfoMap).catch(() => setInfoMap({}));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const iconInfo = infoApi?.map || infoMap || {};
+  const loadInfoPhoto = infoApi?.photo || ((t) => drawingInfoApi.photo(t));
   // 도면 도우미: 계약 품목의 아이콘 모양·색 (상품관리) — 화면이 이미 넣어 보냈으면 그대로, 아니면 상품 목록에서
   const [prodMap, setProdMap] = useState(null);
   useEffect(() => {
@@ -2161,13 +2170,18 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
           <button type="button" className="btn-text-danger" onClick={removeSelected} disabled={isLocked(selected)}>아이콘 삭제</button>
         </>
       ) : renderInfo ? (
-        renderInfo(selected, selected.line === null || selected.line === undefined ? null : lines[selected.line])
+        <>
+          {renderInfo(selected, selected.line === null || selected.line === undefined ? null : lines[selected.line])}
+          <DrawingInfoCard type={selected.type} info={iconInfo[selected.type]} loadPhoto={loadInfoPhoto} />
+        </>
       ) : (
         <span>
           <b>{ICONS[selected.type]?.label}</b> {lineLabel(lines, selected.line)} {selected.note && `· ${selected.note}`}
           {plusCircuit && selected.circuit && ` · 〰 회로 ${selected.circuit}`}
+          <DrawingInfoCard type={selected.type} info={iconInfo[selected.type]} loadPhoto={loadInfoPhoto} />
         </span>
       )}
+      {canEdit && <DrawingInfoCard type={selected.type} info={iconInfo[selected.type]} loadPhoto={loadInfoPhoto} />}
       <button type="button" className="btn-link" onClick={() => setSel(null)}>닫기</button>
     </div>
   );
