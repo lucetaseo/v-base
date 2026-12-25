@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { products as productsApi, stocks } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { currentHasFeature, currentPurchaseCategories } from '../constants.js';
+import { currentHasFeature, currentPurchaseCategories, exampleText } from '../constants.js';
 import { today } from '../utils/date.js';
 import { downloadExcel } from '../utils/excel.js';
 
@@ -171,7 +171,7 @@ export default function StockPage() {
     <div className="page-card">
       <h2>재고체크</h2>
       <ul className="notice-list">
-        <li>[물품 등록]으로 페인트·자재 품목을 만들고, [물품 사용]이나 목록의 [사용] 버튼으로 쓴 수량을 적으면 현재고가 자동으로 계산됩니다.</li>
+        <li>[물품 등록]으로 {exampleText('stockKind')} 품목을 만들고, [물품 사용]이나 목록의 [사용] 버튼으로 쓴 수량을 적으면 현재고가 자동으로 계산됩니다.</li>
         <li>실사: 창고에서 실제로 세어 본 남은 수량을 적으면 그 수량으로 맞춰집니다.</li>
         <li>[매입관리]에서 매입을 등록할 때 재고 품목을 고르면 입고가 함께 기록됩니다.</li>
         <li>부족 알림 수량을 정해 두면 그 이하로 남았을 때 빨간색으로 표시됩니다.</li>
@@ -235,7 +235,7 @@ export default function StockPage() {
       <form className="purchase-form" onSubmit={saveItem}>
         <label className="wide">
           <span>품목명</span>
-          <input className="input-text" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder="예: 탄성코트 페인트" required />
+          <input className="input-text" value={item.name} onChange={(e) => setItem({ ...item, name: e.target.value })} placeholder={`예: ${exampleText('stockName')}`} required />
         </label>
         <label>
           <span>구분</span>
@@ -247,7 +247,7 @@ export default function StockPage() {
         </label>
         <label>
           <span>색상·규격</span>
-          <input className="input-text" value={item.spec} onChange={(e) => setItem({ ...item, spec: e.target.value })} placeholder="예: 화이트 18L" />
+          <input className="input-text" value={item.spec} onChange={(e) => setItem({ ...item, spec: e.target.value })} placeholder={`예: ${exampleText('stockSpec')}`} />
         </label>
         <label>
           <span>단위</span>

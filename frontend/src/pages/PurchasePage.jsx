@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { purchases, stocks } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { currentHasFeature, currentPurchaseCategories } from '../constants.js';
+import { currentHasFeature, currentPurchaseCategories, exampleText } from '../constants.js';
 import { presetRange, today } from '../utils/date.js';
 import { won } from '../utils/format.js';
 import { downloadExcel } from '../utils/excel.js';
@@ -84,7 +84,7 @@ export default function PurchasePage() {
       <ul className="notice-list">
         <li><b>매입</b>: 자재비·인건비·박람회비 등 쓴 비용 / <b>매출</b>: 계약 말고 따로 들어온 돈 (박람회 현장 판매 등)을 날짜별로 입력합니다.</li>
         <li>입력한 내용은 [통계정보]에서 같은 기간의 계약 매출과 함께 합계·차액(매출 − 매입)으로 보여집니다.</li>
-        {canStock && <li>페인트 등 재고 품목을 사면 [재고 입고]에서 품목과 수량을 고르세요. [재고체크]에 입고가 함께 기록됩니다.</li>}
+        {canStock && <li>{exampleText('stockWord')} 등 재고 품목을 사면 [재고 입고]에서 품목과 수량을 고르세요. [재고체크]에 입고가 함께 기록됩니다.</li>}
       </ul>
 
       <form className="purchase-form" onSubmit={submit}>
@@ -116,7 +116,7 @@ export default function PurchasePage() {
         </label>
         <label className="wide">
           <span>품목·내용</span>
-          <input className="input-text" value={form.item} onChange={(e) => setField('item', e.target.value)} placeholder={isSale ? '예: 박람회 현장 판매' : '예: 줄눈재 20박스, 박람회 부스비'} required />
+          <input className="input-text" value={form.item} onChange={(e) => setField('item', e.target.value)} placeholder={isSale ? '예: 박람회 현장 판매' : `예: ${exampleText('purchase')}`} required />
         </label>
         <label>
           <span>금액(원)</span>

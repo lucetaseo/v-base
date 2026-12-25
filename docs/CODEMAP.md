@@ -113,6 +113,7 @@
 - **사진·그림 저장**: 모두 `paymentReceipts` 표에 `kind` 로 구분 — `stepPhoto`·`drawing`·`productPhoto`(contractId 0)·`aptPlan`(contractId = -아파트번호)·`contractPaper`·`asPhoto`. 서버는 `scope.receiptsFor` 의 계약 번호 것만 읽음
 - **운영자 화면** `pages/AccountManagement.jsx` (업체 수정 창·`FeatureSwitches`)
 - **주소 해석** `router.js`(업체 코드 붙이기)·`routePages.js`(화면 이름 목록 — 서버 `server/page.js`·업체 코드 금지 목록도 같이 씀) · 업체 코드 없이 친 주소는 `App.jsx` `MoveToCompany` 가 마지막으로 쓴 업체 주소로 옮김
+- **예시 글('예: …')·기본값의 조명/줄눈 구분**: `constants.js` `EXAMPLES`·`exampleText(key)`·`isLightingCompany`(업체 시공 구분에 '조명'이 있으면) — 자재 기본 목록 `scheduleSettingsOf`, 직책 `positionsFor`, 가져오기 양식 `utils/importTemplates.js` (`npm run templates --prefix frontend` 로 `{kind}-lighting.xlsx` 도 만듦)
 - **CSS**: `App.css` 한 파일 — 클래스 이름으로 grep 후 그 근처에 추가
 
 ## 5. 확인 방법

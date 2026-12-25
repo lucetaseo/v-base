@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { DrawingIcon, ICONS, guessIcon } from '../../components/DrawingEditor.jsx';
-import { currentHasFeature, currentWorkCategories, DEFAULT_SCHEDULE_SETTINGS, PRODUCT_KINDS, teamColor } from '../../constants.js';
+import { currentHasFeature, currentWorkCategories, PRODUCT_KINDS, teamColor, exampleText, scheduleSettingsOf } from '../../constants.js';
 import { formatPhone, won } from '../../utils/format.js';
 import Pagination from '../../components/Pagination.jsx';
 import MoneyInput from '../../components/MoneyInput.jsx';
@@ -506,7 +506,7 @@ export function ProductSettings({ path = '' }) {
       fields={[
         { key: 'name', label: '상품명', required: true },
         { key: 'kind', label: '상품 종류', type: 'radio', options: PRODUCT_KINDS.slice(0, 2), help: '계약 등록 [시공선택]에서 패키지 칸 / 추가시공품목 칸 중 어디에 나올지 정합니다.' },
-        { key: 'category', label: '시공 구분', type: 'radio', options: WORK_CATEGORIES, help: '계약 등록의 시공 구분(줄눈·청소…)과 같습니다. 패키지·추가시공품목 모두 같은 시공 구분일 때만 보입니다.' },
+        { key: 'category', label: '시공 구분', type: 'radio', options: WORK_CATEGORIES, help: `계약 등록의 시공 구분(${exampleText('categories')}…)과 같습니다. 패키지·추가시공품목 모두 같은 시공 구분일 때만 보입니다.` },
         { key: 'detail', label: '상세품목', type: 'textarea', rows: 10 },
         { key: 'freeDetail', label: '무료시공내역', type: 'textarea', rows: 10 },
         { key: 'price', label: '금액', type: 'money', help: '계약 등록 [시공선택]에서 이 상품을 고르면 이 금액이 단가로 들어갑니다.' },
@@ -733,7 +733,7 @@ export function ApartmentSettings({ path = '' }) {
 
 // 설정 > 일정 설정 (하루 배정 한도 등)
 export function ScheduleSettings() {
-  const { handleError, refresh } = useAuth();
+  const { handleError, refresh, company } = useAuth();
   const [form, setForm] = useState(null);
 
   useEffect(() => {
@@ -766,7 +766,7 @@ export function ScheduleSettings() {
         <ul className="notice-list">
           <li>계약서/일정관리의 시간 선택 목록과 기사 휴무(오전/오후) 판단 기준을 설정합니다.</li>
           <li>기사 1인 하루 최대 배정 건수를 정하면 초과 배정이 차단됩니다. (0 = 제한 없음)</li>
-          <li>시공 자재 목록은 기사 모바일 시공완료 보고 때 고르는 목록입니다. 기사는 자재를 고르고 번호(색상)만 적습니다. (예: 크린파파 위너스 101번)</li>
+          <li>시공 자재 목록은 기사 모바일 시공완료 보고 때 고르는 목록입니다. 기사는 자재를 고르고 {exampleText('materialGuide')}만 적습니다. (예: {exampleText('materialNo')})</li>
         </ul>
       </div>
       <form onSubmit={save}>
@@ -806,16 +806,16 @@ export function ScheduleSettings() {
                   rows={6}
                   value={(form.materials || []).join('\n')}
                   onChange={(e) => setForm({ ...form, materials: e.target.value.split('\n') })}
-                  placeholder={'한 줄에 하나씩\n크린파파 위너스\n빅라이언'}
+                  placeholder={`한 줄에 하나씩\n${exampleText('materialList')}`}
                 />
-                <div className="sub-text">한 줄에 자재 하나씩 적어 주세요. 번호(색상)는 기사가 현장에서 적습니다.</div>
+                <div className="sub-text">한 줄에 자재 하나씩 적어 주세요. {exampleText('materialGuide')}은(는) 기사가 현장에서 적습니다.</div>
               </td>
             </tr>
           </tbody>
         </table>
         <div className="form-bottom-btns under-narrow">
           <button type="submit" className="btn-dark-lg">저장</button>
-          <button type="button" className="btn-dark-lg cancel" onClick={() => setForm({ ...DEFAULT_SCHEDULE_SETTINGS })}>기본값으로</button>
+          <button type="button" className="btn-dark-lg cancel" onClick={() => setForm(scheduleSettingsOf(company, null))}>기본값으로</button>
         </div>
       </form>
     </div>

@@ -5017,3 +5017,43 @@ test('시공 사진 작은 미리보기 (photoThumb): 함께 저장·목록에 �
     await set({});
   }
 });
+
+test('조명 업체 예시·기본값: 자재 목록·상품 가져오기 구분·직책이 조명용, 직접 고친 목록과 다른 업체는 그대로', async () => {
+  const { exampleText, setCurrentCompany, scheduleSettingsOf, positionsFor, LIGHTING_MATERIALS, DEFAULT_SCHEDULE_SETTINGS } = await import('../frontend/src/constants.js');
+  const { buildTemplateWorkbook, templateUrl } = await import('../frontend/src/utils/importTemplates.js');
+  const { sup, admin } = await fiveSetup();
+  const code = `light${Date.now() % 100000}`;
+  await sup.ok('companies', 'create', {
+    company: { code, name: '조명시험', categories: ['조명', '목공', '전선', '기타'], periodStart: '2026-01-01', periodEnd: '2030-12-31' },
+    admin: { loginId: `${code}adm`, password: 'light1234', name: '조명관리' },
+  });
+  const lit = client();
+  await lit.ok('auth', 'login', `${code}adm`, 'light1234');
+  // 자재 기본 목록
+  const s = await lit.ok('scheduleSettings', 'get');
+  assert.deepEqual(s.materials, LIGHTING_MATERIALS);
+  await lit.ok('scheduleSettings', 'save', { ...s, materials: ['우리컨버터'] });
+  assert.deepEqual((await lit.ok('scheduleSettings', 'get')).materials, ['우리컨버터'], '직접 고친 목록은 그대로');
+  assert.deepEqual(scheduleSettingsOf({ categories: ['조명'], scheduleSettings: { ...DEFAULT_SCHEDULE_SETTINGS } }).materials, LIGHTING_MATERIALS, '예전 줄눈 기본 목록이 저장돼 있어도 조명용');
+  assert.deepEqual(scheduleSettingsOf({ categories: ['줄눈'] }).materials, DEFAULT_SCHEDULE_SETTINGS.materials);
+  assert.ok(!(await admin.ok('scheduleSettings', 'get')).materials.includes(LIGHTING_MATERIALS[0]), '다른 업체는 그대로');
+  // 구분이 빈 상품: 줄눈이 아니라 조명·목공·전선
+  await lit.ok('imports', 'products', [{ name: '다운라이트 3인치' }, { name: '간접조명 박스' }, { name: '조명 배선 이설' }, { name: '실링팬', category: '줄눈' }]);
+  const cat = Object.fromEntries((await lit.ok('products', 'list')).map((p) => [p.name, p.category]));
+  assert.deepEqual(cat, { '다운라이트 3인치': '조명', '간접조명 박스': '목공', '조명 배선 이설': '전선', 실링팬: '조명' });
+  // 화면 예시 글 · 직책 · 엑셀 양식
+  try {
+    setCurrentCompany({ categories: ['조명'] });
+    assert.equal(exampleText('stockName'), '다운라이트 3인치');
+    setCurrentCompany({ categories: ['줄눈'] });
+    assert.equal(exampleText('stockName'), '탄성코트 페인트');
+  } finally {
+    setCurrentCompany(null);
+  }
+  assert.ok(positionsFor({ categories: ['조명'] }).includes('조명시공팀') && !positionsFor({ categories: ['조명'] }).includes('줄눈시공팀'));
+  assert.ok(positionsFor({}).includes('줄눈시공팀') && !positionsFor({}).includes('조명시공팀'));
+  assert.ok(!/줄눈|탄성/.test(JSON.stringify(buildTemplateWorkbook('contracts', true).Sheets)));
+  assert.equal(templateUrl('contracts', true), '/templates/contracts-lighting.xlsx');
+  assert.equal(templateUrl('users', true), '/templates/users.xlsx');
+  assert.equal(templateUrl('contracts'), '/templates/contracts.xlsx');
+});

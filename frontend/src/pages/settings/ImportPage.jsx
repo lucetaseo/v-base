@@ -5,7 +5,7 @@ import { apartments, imports } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { categoriesFromName, legacyKeys, mapLegacyRow, parseLegacyHtml } from '../../utils/legacyImport.js';
 import { won } from '../../utils/format.js';
-import { currentCategories } from '../../constants.js';
+import { currentCategories, isLightingCurrent } from '../../constants.js';
 import { TEMPLATES, mapSheetContractRow, readSheetRows, templateUrl } from '../../utils/importTemplates.js';
 import { parseProductText } from '../../utils/productImport.js';
 import { normalizeSido, parseApartmentText } from '../../utils/apartmentImport.js';
@@ -47,7 +47,7 @@ const readFile = (file, as) =>
   });
 
 // 양식 엑셀 내려받기 링크 (public/templates/{kind}.xlsx, 받는 파일 이름은 한글)
-const templateLink = (kind) => ({ href: templateUrl(kind), download: `${TEMPLATES[kind].file}.xlsx` });
+const templateLink = (kind) => ({ href: templateUrl(kind, isLightingCurrent()), download: `${TEMPLATES[kind].file}.xlsx` });
 
 // 제목: 앞 번호를 누르면 그 가져오기 양식이 받아짐
 function ImportTitle({ no, kind, children }) {
@@ -151,7 +151,7 @@ function EngineerImport() {
   return (
     <section className="import-box">
       <ImportTitle no="1" kind="engineers">기사 목록</ImportTitle>
-      <p className="sub-text">엑셀(.xlsx) 또는 CSV. 첫 줄 제목: <b>이름, 아이디, 연락처</b> (담당시공은 선택). 담당시공 칸이 비어 있으면 이름 앞 표시(줄)·청)·코)·탄))로 자동 지정됩니다.</p>
+      <p className="sub-text">엑셀(.xlsx) 또는 CSV. 첫 줄 제목: <b>이름, 아이디, 연락처</b> (담당시공은 선택). 담당시공 칸이 비어 있으면 이름 앞 표시({isLightingCurrent() ? '조)·목)·전)' : '줄)·청)·코)·탄)'})로 자동 지정됩니다.</p>
       <FilePick kind="engineers" accept=".xlsx,.xls,.csv" onPick={pick} />
       {rows && (
         <>

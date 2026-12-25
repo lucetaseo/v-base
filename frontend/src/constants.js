@@ -54,6 +54,32 @@ export function setCurrentCompany(company) {
 }
 // 로그인한 업체의 시공 구분
 export const currentCategories = () => companyCategories(currentCompany);
+// ---------------- 조명 업체용 예시 글 · 기본값 ----------------
+// 시공 구분에 '조명'이 있으면 조명 업체로 봄 (아르떼) — 화면의 '예: …' 글과 기본 목록만 달라지고 기능은 같음
+export const isLightingCompany = (company) => companyCategories(company).includes('조명');
+// 입력 칸 '예: …' 글: [기본, 조명 업체]
+const EXAMPLES = {
+  as: ['안방 욕실 바닥 줄눈 들뜸, 현관 쪽 변색', '거실 다운라이트 1개 깜빡임, 식탁등 높이 조절'],
+  material: ['크린파파 위너스, 케라폭시', '컨버터, 커넥터'],
+  materialNo: ['크린파파 위너스 101번', '컨버터 40W'],
+  materialList: ['크린파파 위너스\n빅라이언', '컨버터(안정기)\n커넥터'],
+  materialGuide: ['번호(색상)', '규격(수량)'],
+  stockKind: ['페인트·자재', '조명·자재'],
+  stockWord: ['페인트', '조명'],
+  stockName: ['탄성코트 페인트', '다운라이트 3인치'],
+  stockSpec: ['화이트 18L', '화이트 · 4000K'],
+  purchase: ['줄눈재 20박스, 박람회 부스비', '다운라이트 20박스, 박람회 부스비'],
+  extraItem: ['무료 실리콘 오염방지', '기존 조명 철거 · 폐기물 정리'],
+  otherWork: ['줄눈 + 청소', '조명 + 목공'],
+  call: ['줄눈 견적 문의', '거실 조명 견적 문의'],
+  categories: ['줄눈·청소', '조명·목공'],
+  category: ['줄눈', '조명'],
+};
+// 로그인한 업체가 조명 업체인지
+export const isLightingCurrent = () => isLightingCompany(currentCompany);
+// 로그인한 업체에 맞는 예시 글
+export const exampleText = (key) => EXAMPLES[key][isLightingCurrent() ? 1 : 0];
+
 // ---------------- 업체별 기능 스위치 ----------------
 // 운영자(super)가 업체/계정관리 > [수정/연장] 에서 업체마다 켜고 끕니다.
 // 새 기능을 만들면 여기에 한 줄 추가하고, 화면은 currentHasFeature(key), 서버는 requireFeature(db, user, key) 로 막습니다.
@@ -255,6 +281,15 @@ export const DEFAULT_SCHEDULE_SETTINGS = {
   // 시공 자재 목록 — 기사가 시공완료 보고 때 골라 쓰고 번호(색상)만 적음 (예: 크린파파 위너스 101번)
   materials: ['크린파파 위너스', '빅라이언', '케라폭시', '폴리'],
 };
+// 조명 업체의 시공 자재 기본 목록 (기사는 규격·수량만 적음, 예: 컨버터 40W)
+export const LIGHTING_MATERIALS = ['컨버터(안정기)', '커넥터', '전선', '스위치·콘센트', '피스·앙카'];
+// 업체의 일정관리설정: 저장한 값 → 없으면 기본값
+//   조명 업체는 자재 목록을 정한 적이 없거나 예전 줄눈 기본 목록 그대로면 조명용 목록 (직접 고친 목록은 그대로)
+export function scheduleSettingsOf(company, saved = company?.scheduleSettings) {
+  const s = { ...DEFAULT_SCHEDULE_SETTINGS, ...(saved || {}) };
+  const untouched = (s.materials || []).join('|') === DEFAULT_SCHEDULE_SETTINGS.materials.join('|');
+  return isLightingCompany(company) && untouched ? { ...s, materials: [...LIGHTING_MATERIALS] } : s;
+}
 
 // 입금 구분
 export const PAYMENT_KINDS = ['계약금', '중도금', '잔금', '추가금', '환불'];
@@ -370,4 +405,9 @@ export const MAX_SCHEDULE_STEPS = 4; // 시공 회차 ①~④ (아르떼: 1~4차
 
 // 사용자관리: 부서 / 직책 (선택 목록)
 export const DEPARTMENTS = ['본사', '지부', '협력업체', '기타', '상담팀', '시공팀', '박람회팀'];
-export const POSITIONS = ['대표', '지부장', '이사', '상무', '전무', '실장', '부장', '차장', '과장', '대리', '주임', '사원', '팀장', '줄눈시공팀', '나노시공팀', '탄성시공팀', '청소시공팀', '기타'];
+export const POSITIONS = ['대표', '지부장', '이사', '상무', '전무', '실장', '부장', '차장', '과장', '대리', '주임', '사원', '팀장', '줄눈시공팀', '나노시공팀', '탄성시공팀', '청소시공팀', '조명시공팀', '목공시공팀', '전선시공팀', '기타'];
+// 직책 선택 목록: 조명 업체에는 줄눈·나노·탄성·청소 시공팀 대신 조명·목공·전선 시공팀만 (다른 업체는 예전 목록 그대로)
+export const positionsFor = (company) => {
+  const hide = isLightingCompany(company) ? /^(줄눈|나노|탄성|청소)시공팀$/ : /^(조명|목공|전선)시공팀$/;
+  return POSITIONS.filter((p) => !hide.test(p));
+};

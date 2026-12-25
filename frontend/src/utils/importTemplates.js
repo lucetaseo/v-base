@@ -6,7 +6,7 @@
 // ============================================================
 
 import * as XLSX from 'xlsx';
-import { CATEGORIES, RECEPTION_TYPES, WORK_STATUS, WORK_TYPES } from '../constants.js';
+import { CATEGORIES, LIGHTING_CATEGORIES, RECEPTION_TYPES, WORK_STATUS, WORK_TYPES } from '../constants.js';
 
 // [칸 이름, 필수 여부, 설명, 예시]
 export const TEMPLATES = {
@@ -59,13 +59,23 @@ export const TEMPLATES = {
   },
 };
 
-// 양식 엑셀 파일 (frontend/public/templates/{kind}.xlsx 로 미리 만들어 둠 → 화면에서는 링크로 내려받기)
+// 조명 업체용 양식: 구분 설명·예시만 다름 (칸은 같음)
+const LIGHTING_CELLS = {
+  담당시공: [`여러 개면 쉼표로 (${LIGHTING_CATEGORIES.join(', ')})`, '조명, 목공'],
+  구분: [LIGHTING_CATEGORIES.join(', '), '조명'],
+  시공내용: ['계약서에 보이는 시공 내용', '거실 다운라이트 12개, 식탁등 1개'],
+};
+const lightingColumns = (columns) => columns.map(([name, req, desc, ex]) => [name, req, ...(LIGHTING_CELLS[name] || [desc, ex])]);
+// 조명 업체용 파일이 따로 있는 양식인지 (직원 계정은 시공 구분이 없어 하나로 씀)
+export const hasLightingTemplate = (kind) => TEMPLATES[kind].columns.some(([name]) => LIGHTING_CELLS[name]);
+
+// 양식 엑셀 파일 (frontend/public/templates/{kind}.xlsx, 조명 업체용은 {kind}-lighting.xlsx 로 미리 만들어 둠 → 화면에서는 링크로 내려받기)
 //   칸을 바꾸면: npm run templates --prefix frontend 로 파일을 다시 만듭니다
-export const templateUrl = (kind) => `/templates/${kind}.xlsx`;
+export const templateUrl = (kind, lighting = false) => `/templates/${kind}${lighting && hasLightingTemplate(kind) ? '-lighting' : ''}.xlsx`;
 
 // 가져오기 양식 엑셀 만들기 (첫 줄 제목, 둘째 줄 예시)
-export function buildTemplateWorkbook(kind) {
-  const t = TEMPLATES[kind];
+export function buildTemplateWorkbook(kind, lighting = false) {
+  const t = lighting ? { ...TEMPLATES[kind], columns: lightingColumns(TEMPLATES[kind].columns) } : TEMPLATES[kind];
   const sheet = XLSX.utils.aoa_to_sheet([t.columns.map((c) => c[0]), t.columns.map((c) => c[3])]);
   sheet['!cols'] = t.columns.map((c) => ({ wch: Math.max(10, c[0].length * 2 + 4, String(c[3]).length + 2) }));
   const guide = XLSX.utils.aoa_to_sheet([

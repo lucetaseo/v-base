@@ -2488,13 +2488,19 @@ export const imports = {
 
   // 상품 일괄 등록 (예전 프로그램 상품 목록: 상품명, 구분, 품목, 상세품목, 노출여부)
   //   같은 상품명·상세품목이 이미 있으면 건너뜀 (다시 올려도 중복 없음). 가격은 없어서 0 — [상품관리]에서 입력
-  //   품목이 비어 있으면 상품명·상세품목으로 짐작 (코팅·오염방지 → 나노코팅, 청소, 탄성, 그 외 줄눈)
+  //   품목이 비어 있으면 상품명·상세품목으로 짐작 (코팅·오염방지 → 나노코팅, 청소, 탄성, 그 외 줄눈 / 조명 업체는 목공·전선, 그 외 조명)
   async products(rows = []) {
     const { db, user } = authorizeImport(await authorize('settings.manage'));
     const result = { created: 0, skipped: 0, errors: [] };
     const key = (name, detail) => `${String(name).trim()}\u0000${String(detail || '').trim()}`;
     const have = new Set(db.products.filter((p) => p.companyId === user.companyId).map((p) => key(p.name, p.detail)));
-    const guess = (text) => (/코팅|오염방지/.test(text) ? '나노코팅' : /청소/.test(text) ? '청소' : /탄성/.test(text) ? '탄성' : '줄눈');
+    const cats = companyCategories(db.companies.find((c) => c.id === user.companyId));
+    const lighting = cats.includes('조명');
+    const guess = (text) => {
+      // 조명 업체: 목공·전선 글자가 있으면 그 구분, 그 외 조명 (줄눈 등 없는 구분으로 들어가지 않게)
+      if (lighting) return /목공|목작업|박스/.test(text) && cats.includes('목공') ? '목공' : /배선|전선|이설/.test(text) && cats.includes('전선') ? '전선' : '조명';
+      return /코팅|오염방지/.test(text) ? '나노코팅' : /청소/.test(text) ? '청소' : /탄성/.test(text) ? '탄성' : '줄눈';
+    };
     for (const row of rows.slice(0, IMPORT_BATCH_MAX)) {
       const name = String(row.name || '').trim();
       const detail = String(row.detail || '').trim();
@@ -2512,7 +2518,7 @@ export const imports = {
         createdAt: nowIso(),
         name,
         kind,
-        category: companyCategories(db.companies.find((c) => c.id === user.companyId)).includes(cat) ? cat : guess(`${name} ${detail}`),
+        category: cats.includes(cat) ? cat : guess(`${name} ${detail}`),
         detail,
         freeDetail: String(row.freeDetail || '').trim(),
         price: Math.max(0, Number(String(row.price ?? '').replace(/[^\d.]/g, '')) || 0),

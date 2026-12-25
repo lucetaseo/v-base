@@ -9,7 +9,7 @@ import {
   ROLES,
   permissionsOf,
 } from '../auth/permissions.js';
-import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, POSITIONS, companyCategories, currentHasFeature, hasFeature } from '../constants.js';
+import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, positionsFor, companyCategories, currentHasFeature, hasFeature } from '../constants.js';
 
 // 업체 기능 스위치 → { key: true/false } (화면 체크박스용)
 // 세부 기능은 저장된 값(없으면 기본) 그대로 — 큰 기능이 꺼져 있어도 고른 상태를 기억 (hasFeature 는 큰 기능이 꺼지면 false)
@@ -675,8 +675,8 @@ function ManagerAccountsView() {
             </select>
             <select className="input-text" value={form.position || ''} onChange={(e) => setForm({ ...form, position: e.target.value })}>
               <option value="">선택하세요</option>
-              {form.position && !POSITIONS.includes(form.position) && <option value={form.position}>{form.position}</option>}
-              {POSITIONS.map((p) => <option key={p} value={p}>{p}</option>)}
+              {form.position && !positionsFor(company).includes(form.position) && <option value={form.position}>{form.position}</option>}
+              {positionsFor(company).map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </Row>
           <Row label="데이터 범위">

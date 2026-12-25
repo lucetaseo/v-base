@@ -4,7 +4,7 @@ import PhotoPickButton from './CameraButton.jsx';
 import { backdrop } from '../utils/backdrop.js';
 import { today } from '../utils/date.js';
 import { compressImage } from '../utils/image.js';
-import { currentHasFeature } from '../constants.js';
+import { currentHasFeature, exampleText } from '../constants.js';
 import PhotoViewer from './PhotoViewer.jsx';
 
 // AS 사진 장수 한도
@@ -90,7 +90,7 @@ export default function AsModal({ title, onSave, onClose, engineers = [], defaul
                     rows={4}
                     value={request}
                     onChange={(e) => setRequest(e.target.value)}
-                    placeholder="예: 안방 욕실 바닥 줄눈 들뜸, 현관 쪽 변색"
+                    placeholder={`예: ${exampleText('as')}`}
                     maxLength={500}
                     autoFocus
                   />

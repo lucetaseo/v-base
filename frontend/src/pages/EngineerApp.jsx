@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePageTitle } from '../utils/title.js';
 import { API_MODE, engineerApp } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
-import { DEFAULT_SCHEDULE_SETTINGS, MOBILE_STATUS, OFF_LABEL, currentHasFeature } from '../constants.js';
+import { MOBILE_STATUS, OFF_LABEL, currentHasFeature, exampleText, scheduleSettingsOf } from '../constants.js';
 import { timeLabel } from '../utils/contract.js';
 import { WEEKDAYS, addDays, formatKoreanDate, toDateKey, today } from '../utils/date.js';
 import { won } from '../utils/format.js';
@@ -496,7 +496,7 @@ const scopeKey = (g, p) => `${g}|${p}`;
 // 시공완료 보고: 항목마다 완료 체크(기본 체크) + 자재·색상 + 작업자(팀장), 함께한 사람, 직접 적기
 function ReportForm({ contractId, step, onReported }) {
   const { handleError, company } = useAuth();
-  const materials = company?.scheduleSettings?.materials || DEFAULT_SCHEDULE_SETTINGS.materials; // 설정 > 일정관리설정의 시공 자재 목록
+  const materials = scheduleSettingsOf(company).materials; // 설정 > 일정관리설정의 시공 자재 목록
   const listId = `materials-${contractId}-${step.stepIndex}`;
   const [d, setD] = useState({ mobileStatus: step.mobileStatus || '', memo: step.mobileMemo || '' });
   const scope = step.scope || [];
@@ -572,7 +572,7 @@ function ReportForm({ contractId, step, onReported }) {
             <textarea
               className="input-text full scope-common-mat"
               rows={2}
-              placeholder="자재 (예: 크린파파 위너스, 케라폭시) — 아래 목록에서 골라도 됩니다"
+              placeholder={`자재 (예: ${exampleText('material')}) — 아래 목록에서 골라도 됩니다`}
               value={material}
               onChange={(e) => setMaterial(e.target.value)}
               maxLength={500}

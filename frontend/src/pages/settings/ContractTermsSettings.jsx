@@ -86,7 +86,7 @@ export default function ContractTermsSettings() {
   // [저장]: 구분 이름 확인 → 서버에 저장
   const save = async () => {
     const terms = toTerms(form);
-    if (form.sections.some((s) => s.lines.trim() && !s.name.trim())) return alert('구분 이름을 넣어 주세요. (예: 줄눈)');
+    if (form.sections.some((s) => s.lines.trim() && !s.name.trim())) return alert('구분 이름을 넣어 주세요. (예: 줄눈, 조명)');
     setSaving(true);
     try {
       await companyApi.saveContractTerms({ companyId, brand, terms });
@@ -116,7 +116,7 @@ export default function ContractTermsSettings() {
         <h2>계약조건</h2>
         <ul className="notice-list">
           <li>업체 · 브랜드마다 계약서의 &apos;계약 조건&apos;을 넣습니다. 운영자만 바꿀 수 있습니다.</li>
-          <li>중요 조항은 모든 계약서 맨 앞에 강조 상자로, 구분별 조건은 그 구분(줄눈·청소 등)을 계약한 계약서에만 나옵니다.</li>
+          <li>중요 조항은 모든 계약서 맨 앞에 강조 상자로, 구분별 조건은 그 구분(줄눈·조명 등)을 계약한 계약서에만 나옵니다.</li>
           <li>이미 서명한 계약서는 서명할 때의 조건이 그대로 남습니다.</li>
         </ul>
       </div>
@@ -162,7 +162,7 @@ export default function ContractTermsSettings() {
             {form.sections.map((s, i) => (
               <div key={i} className="terms-section">
                 <div className="inline-fields">
-                  <input className="input-text terms-name" list="terms-categories" value={s.name} onChange={(e) => setSection(i, { name: e.target.value.replace(/[[\]]/g, '') })} placeholder="구분 (예: 줄눈)" />
+                  <input className="input-text terms-name" list="terms-categories" value={s.name} onChange={(e) => setSection(i, { name: e.target.value.replace(/[[\]]/g, '') })} placeholder="구분 (예: 줄눈, 조명)" />
                   <button type="button" className="btn-text-danger" onClick={() => change({ sections: form.sections.filter((_, j) => j !== i) })}>
                     빼기
                   </button>
