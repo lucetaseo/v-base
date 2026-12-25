@@ -141,6 +141,7 @@ export const FEATURES = [
   { key: 'customerInstall', parent: 'drawingField', label: '고객 페이지 설치 진행 (고객확인 화면에 \'설치 N/M 완료\' 막대 — 기사가 도면에서 설치 체크한 수)', on: true },
   { key: 'drawingRotate', parent: 'drawingEasy', label: '돌리기·뒤집기 (아이콘 45° 돌리기 · 고른 것 묶음 90° 돌리기 · 좌우/상하 뒤집기)', on: true },
   { key: 'drawingAlign', parent: 'drawingEasy', label: '맞춤 더하기 (왼쪽·오른쪽·위·아래 맞춤 · 도면 가운데로 · 격자로 고르게 배치 — 여러 개 선택 기능 drawingMulti 와 함께)', on: true },
+  { key: 'drawingInfo', parent: 'drawings', label: '도면 아이콘 정보 (설정 › 도면 아이콘 정보에서 아이콘 종류마다 설명·예시 사진 → 사무실·기사·고객 도면에서 아이콘을 누르면 보임)', on: true },
   { key: 'drawingDirect', label: '도면 PPT식 직접 조작 (아이콘 모서리 손잡이로 크기·위 손잡이로 회전(Shift 15°씩) · 사각형·원 네 모서리 · Shift 로 선 45° · 오른쪽 클릭 메뉴 · 앞/뒤 순서 · 크기·각도 숫자 입력 · 단축키)', on: true },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
   { key: 'drawingLinePalette', parent: 'drawingTools', label: '계약 품목 버튼 (견적 품목만 바로 놓기 · 놓은 수/계약 수)', on: true },

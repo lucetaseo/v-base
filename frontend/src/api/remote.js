@@ -97,6 +97,7 @@ export const SERVICE_NAMES = [
   'specialMaterials',
   'settlements',
   'canned',
+  'drawingInfo',
   'callLogs',
   'purchases',
   'stocks',

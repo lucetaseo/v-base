@@ -20,6 +20,7 @@ import { hashPassword, verifyPassword } from './password.js';
 import { bootstrap } from './bootstrap.js';
 import { hasFeature } from '../frontend/src/constants.js';
 import { CANNED_SLOT } from '../frontend/src/api/canned.js';
+import { DRAWING_INFO_SLOT } from '../frontend/src/api/drawingInfo.js';
 import { ocrConfigured, readContract } from './ocr.js';
 import { driveGateway, handleCallback as handleDriveCallback, runDue as runDriveDue } from './drive.js';
 import { createUploadUrl, photoStoreConfigured, removeObjects, signDownloads, signPhotosIn } from './photoStore.js';
@@ -105,6 +106,7 @@ const SERVICES = {
   specialMaterials: services.specialMaterials,
   settlements: services.settlements,
   canned: services.canned,
+  drawingInfo: services.drawingInfo,
 };
 const BLOCKED = new Set(['auth.resetDemoData']);
 
@@ -147,6 +149,9 @@ const READ_ONLY = new Set([
   'settlements.list',
   'canned.list',
   'canned.images',
+  'drawingInfo.list',
+  'drawingInfo.photo',
+  'customerApp.drawingInfoPhoto',
   'contracts.drawingSources',
   'contracts.typePlans',
   'apartments.planImages',
@@ -267,6 +272,8 @@ const LIGHT_TABLES = {
   'engineerApp.colleagues': [], // 기사 목록만
   'companyFiles.list': [], // 회사 자료: 업체 정보만
   'canned.list': [], // 상담 문구: 업체 정보만 (그림은 canned.images 로 따로)
+  'drawingInfo.list': [], // 도면 아이콘 정보: 업체 정보만 (사진은 drawingInfo.photo 로 따로)
+  'drawingInfo.save': [],
   'canned.save': [],
   'companyFiles.add': [],
   'companyFiles.confirm': [],
@@ -294,6 +301,8 @@ const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'a
 const PRODUCT_PHOTO_CALLS = new Set(['products.photo', 'products.setPhoto', 'products.remove']);
 // 상담 문구 그림 (기능 cannedMessages): 그림 자리(CANNED_SLOT)의 그림만 읽음
 const CANNED_IMAGE_CALLS = new Set(['canned.images', 'canned.addImage', 'canned.removeImage', 'canned.remove']);
+// 도면 아이콘 예시 사진 (기능 drawingInfo): 사진 자리(DRAWING_INFO_SLOT)의 사진만 읽음
+const DRAWING_INFO_PHOTO_CALLS = new Set(['drawingInfo.photo', 'drawingInfo.setPhoto']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
 const SLIM_CALLS = new Set(['contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary']);
@@ -518,6 +527,7 @@ async function handleRpcOnce(req, attempt) {
       if (name === 'customerApp.drawings') Object.assign(scope, { receiptsFor: args[0], productPhotos: true }); // 도면 그림 + 제품 사진
       if (name === 'customerApp.documents') scope.receiptsFor = args[0]; // 내려받을 도면 그림
       if (name === 'customerApp.requestTax') scope.receiptsFor = args[0]; // 사업자등록증 사진 (한 장 — 새로 올리면 바꿈)
+      if (name === 'customerApp.drawingInfoPhoto') scope.receiptsFor = [DRAWING_INFO_SLOT]; // 도면 아이콘 예시 사진 (기능 drawingInfo)
     } else {
       const who = await resolveCompanyId(client, ctx.session);
       scope = who.isSuper ? { allCompanies: true } : { companyId: who.companyId };
@@ -531,6 +541,7 @@ async function handleRpcOnce(req, attempt) {
       if (name === 'contracts.saveAsTypePlan') scope.receiptsFor = args[0];
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
       if (CANNED_IMAGE_CALLS.has(name)) Object.assign(scope, { receiptsFor: [CANNED_SLOT], tables: [] }); // 상담 문구 그림만
+      if (DRAWING_INFO_PHOTO_CALLS.has(name)) Object.assign(scope, { receiptsFor: [DRAWING_INFO_SLOT], tables: [] }); // 도면 아이콘 예시 사진만
       if (name === 'auditLogs.list') scope.auditLogs = true; // 수정 로그 화면
       if (name === 'auditLogs.undo') scope.auditLogId = Number(args[0]) || -1; // 되돌리기: 그 기록 하나 (+ 이미 되돌렸는지)
       if (SLIM_CALLS.has(name) && readOnlyCall) scope.slimContracts = true; // 목록: 긴 글·변경이력은 읽지 않음

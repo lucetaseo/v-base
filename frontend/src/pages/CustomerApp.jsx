@@ -535,6 +535,7 @@ function CustDrawings({ contractId, count }) {
             customer
             onError={(e) => setError(e.message)}
             renderInfo={(icon, line) => <ProductCard icon={icon} line={line} />}
+            infoApi={{ map: data.info || {}, photo: (t) => customerApp.drawingInfoPhoto(contractId, t) }}
           />
         </>
       )}

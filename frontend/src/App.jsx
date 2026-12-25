@@ -40,6 +40,7 @@ import PhotoDrivePage from './pages/settings/PhotoDrivePage.jsx';
 import CompanyFilesPage from './pages/settings/CompanyFilesPage.jsx';
 import BackupPage from './pages/settings/BackupPage.jsx';
 import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.jsx';
+import DrawingInfoPage from './pages/settings/DrawingInfoPage.jsx';
 import { CannedButton } from './components/CannedMessages.jsx';
 import { EngineerSettings, TeamSettings, ProductSettings, ApartmentSettings, ScheduleSettings } from './pages/settings/MasterSettings.jsx';
 import BrandMark from './components/BrandMark.jsx';
@@ -93,6 +94,7 @@ const MENUS = [
       { key: 'teams', group: 'base', label: '팀관리', path: '/settings/teams', perm: 'settings.manage' },
       { key: 'products', group: 'base', label: '상품관리', path: '/settings/products', perm: 'settings.manage' },
       { key: 'apartments', group: 'base', label: '아파트관리', path: '/settings/apartments', perm: 'settings.manage' },
+      { key: 'drawingInfo', group: 'base', label: '도면 아이콘 정보', path: '/settings/drawing-info', perm: 'settings.manage', feature: 'drawingInfo' },
       { key: 'scheduleSetting', group: 'base', label: '일정관리설정', path: '/settings/schedule', perm: 'settings.manage' },
       { key: 'import', group: 'data', label: '데이터 가져오기', path: '/settings/import', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'files', group: 'data', label: '회사 자료 백업', path: '/settings/files', feature: 'companyFiles', visible: (u) => u.role === ROLES.ADMIN || u.role === ROLES.MANAGER },
@@ -125,6 +127,7 @@ const SETTING_PAGES = {
   photoDrive: PhotoDrivePage,
   backup: BackupPage,
   quickLinks: QuickLinksPage,
+  drawingInfo: DrawingInfoPage,
   logs: AuditLogPage,
   me: SettingsPage,
 };

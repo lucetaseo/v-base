@@ -4,6 +4,9 @@
 //   api: { list(), check(drawingId, iconIds, on) } — 기사는 engineerApp.drawings·checkInstall
 import React, { useEffect, useState } from 'react';
 import { DrawingIcon, ICONS } from './DrawingEditor.jsx';
+import DrawingInfoCard from './DrawingInfoCard.jsx';
+import { drawingInfo } from '../api/index.js';
+import { currentHasFeature } from '../constants.js';
 
 export default function FieldDrawings({ api, onError, onCount }) {
   const [list, setList] = useState(null);
@@ -11,6 +14,11 @@ export default function FieldDrawings({ api, onError, onCount }) {
   const [cur, setCur] = useState(0);
   const [tip, setTip] = useState(null); // 마지막으로 누른 아이콘 (설명 한 줄)
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState('check'); // 아이콘을 누르면: 'check' 설치 체크 / 'info' 설명·사진 보기
+  const [info, setInfo] = useState({}); // 도면 아이콘 정보 (기능 drawingInfo) — 누른 아이콘의 설명·예시 사진
+  useEffect(() => {
+    if (open && currentHasFeature('drawingInfo')) drawingInfo.list().then(setInfo).catch(() => {});
+  }, [open]);
 
   // 도면 불러오기 (펼칠 때 한 번)
   const load = () =>
@@ -44,6 +52,9 @@ export default function FieldDrawings({ api, onError, onCount }) {
   };
 
   const d = list?.[cur] || null;
+  // 이 도면에 볼 정보가 있는 아이콘이 있으면 [설치 체크]·[정보 보기]를 나눔 — 정보만 보려다 설치 완료(→ 정산)로 체크되지 않게
+  const hasInfo = !!d && d.icons.some((ic) => info[ic.type]?.desc || info[ic.type]?.photo || info[ic.type]?.label);
+  const looking = hasInfo && mode === 'info';
   return (
     <div className="field-dwg">
       <button type="button" className="btn-dark-lg sm" onClick={() => setOpen((v) => !v)}>
@@ -76,7 +87,13 @@ export default function FieldDrawings({ api, onError, onCount }) {
               </button>
             )}
           </div>
-          <p className="sub-text">아이콘을 누르면 설치 완료(✓), 다시 누르면 취소됩니다.</p>
+          {hasInfo && (
+            <div className="field-dwg-mode">
+              <button type="button" className={looking ? '' : 'on'} onClick={() => (setMode('check'), setTip(null))}>✓ 설치 체크</button>
+              <button type="button" className={looking ? 'on' : ''} onClick={() => (setMode('info'), setTip(null))}>ℹ️ 정보 보기</button>
+            </div>
+          )}
+          <p className="sub-text">{looking ? '아이콘을 누르면 설명과 예시 사진이 보입니다. (설치 체크는 바뀌지 않습니다)' : '아이콘을 누르면 설치 완료(✓), 다시 누르면 취소됩니다.'}</p>
           <div className="field-dwg-board">
             <img src={d.image} alt={d.name} draggable={false} />
             {d.texts.map((t) => (
@@ -95,7 +112,7 @@ export default function FieldDrawings({ api, onError, onCount }) {
                 style={{ left: `${ic.x}%`, top: `${ic.y}%` }}
                 onClick={() => {
                   setTip(ic);
-                  toggle(d, [ic.id], !ic.installed);
+                  if (!looking) toggle(d, [ic.id], !ic.installed);
                 }}
               />
             ))}
@@ -106,6 +123,8 @@ export default function FieldDrawings({ api, onError, onCount }) {
               {tip.note ? ` · ${tip.note}` : ''} — {list[cur].icons.find((x) => x.id === tip.id)?.installed ? '설치 완료' : '설치 전'}
             </p>
           )}
+          {looking && tip && <DrawingInfoCard type={tip.type} info={info[tip.type]} loadPhoto={(t) => drawingInfo.photo(t)} />}
+          {looking && tip && !(info[tip.type]?.desc || info[tip.type]?.photo || info[tip.type]?.label) && <p className="sub-text">이 아이콘은 등록된 정보가 없습니다.</p>}
         </>
       )}
     </div>
