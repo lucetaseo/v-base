@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { callLogs } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import PhoneInput from '../components/PhoneInput.jsx';
+import { exampleText } from '../constants.js';
 
 // 상담내역 (상단 메뉴): 전화번호별 통화 메모
 //   위: 전화번호 검색 (가운데 4자리·뒷자리 4자리 등 아무 자리나, 이름·메모 글자도 가능)
@@ -91,7 +92,7 @@ export default function CallLogPage() {
             rows={3}
             value={form.memo}
             onChange={(e) => setForm((f) => ({ ...f, memo: e.target.value }))}
-            placeholder="통화 내용 (예: 줄눈 견적 문의, 다음 주 화요일 다시 연락)"
+            placeholder={`통화 내용 (예: ${exampleText('call')}, 다음 주 화요일 다시 연락)`}
             required
           />
         </label>

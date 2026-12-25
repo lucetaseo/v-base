@@ -30,7 +30,7 @@ import {
 import { addHistory, assigneeOf, contractView } from './views.js';
 import { ROLES, can } from '../auth/permissions.js';
 import { numberOf } from './numbering.js';
-import { DEFAULT_SCHEDULE_SETTINGS, MOBILE_STATUS, OFF_LABEL, hasFeature } from '../constants.js';
+import { MOBILE_STATUS, OFF_LABEL, hasFeature, scheduleSettingsOf } from '../constants.js';
 import { inRange, isDateKey, today } from '../utils/date.js';
 import { calcAmounts, materialText, scopeOf, timeLabel } from '../utils/contract.js';
 import { formatAddress } from '../utils/format.js';
@@ -40,7 +40,7 @@ import { engineerSettle, syncInstallDone } from './settlements.js';
 import { contractInstallCount, fieldDrawings, productLines, setInstalled } from './drawings.js';
 
 // 업체의 일정 설정 (없는 칸은 기본값)
-export const settingsOf = (company) => ({ ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) });
+export const settingsOf = (company) => scheduleSettingsOf(company);
 
 // 일정의 시간대 ('AM' | 'PM' | null=미정)
 export function slotOf(s, settings) {

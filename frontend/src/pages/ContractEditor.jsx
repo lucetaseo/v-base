@@ -28,7 +28,6 @@ import {
   BRANDS,
   currentCategories,
   currentHasFeature,
-  DEFAULT_SCHEDULE_SETTINGS,
   MAX_SCHEDULE_STEPS,
   MOLD_PRICE,
   MOLD_ROOMS,
@@ -43,6 +42,8 @@ import {
   RECEPTION_TYPES,
   WORK_STATUS,
   WORK_TYPES,
+  exampleText,
+  scheduleSettingsOf,
 } from '../constants.js';
 import {
   calcAmounts,
@@ -150,7 +151,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
   const { user, company, can, handleError } = useAuth();
   const isEdit = !!contractId;
   const showAmount = can('contract.amount');
-  const settings = { ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) };
+  const settings = scheduleSettingsOf(company);
   const brands = company?.brands?.length ? company.brands : BRANDS;
 
   const [contract, setContract] = useState(null);
@@ -771,7 +772,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
             <tr>
               <td className="label-col">추가 시공내용</td>
               <td className="input-col">
-                <textarea className="input-text full" rows={2} name="items" value={form.items} onChange={onField} placeholder="상품 외 추가 내용 (예: 무료 실리콘 오염방지)" />
+                <textarea className="input-text full" rows={2} name="items" value={form.items} onChange={onField} placeholder={`상품 외 추가 내용 (예: ${exampleText('extraItem')})`} />
               </td>
             </tr>
             {showAmount && (
@@ -870,7 +871,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
             >
               + 시공 추가
             </button>
-            <span className="sub-text">같은 고객·현장에 다른 시공(예: 줄눈 + 청소)을 함께 등록합니다. 위 [구분]에서 여러 개 체크해도 됩니다. 시공마다 계약이 하나씩 만들어지고 일정(기사 배정)·입금도 시공별로 들어갑니다.</span>
+            <span className="sub-text">같은 고객·현장에 다른 시공(예: {exampleText('otherWork')})을 함께 등록합니다. 위 [구분]에서 여러 개 체크해도 됩니다. 시공마다 계약이 하나씩 만들어지고 일정(기사 배정)·입금도 시공별로 들어갑니다.</span>
           </div>
         )}
 
