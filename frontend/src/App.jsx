@@ -43,6 +43,7 @@ import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.
 import { CannedButton } from './components/CannedMessages.jsx';
 import { EngineerSettings, TeamSettings, ProductSettings, ApartmentSettings, ScheduleSettings } from './pages/settings/MasterSettings.jsx';
 import BrandMark from './components/BrandMark.jsx';
+import JoinPage from './pages/JoinPage.jsx';
 
 // 메뉴 정의. 새 메뉴는 여기에 추가하고 주소(path)와 필요한 권한(perm)만 지정하면 됩니다.
 const MENUS = [
@@ -149,6 +150,9 @@ export default function App() {
   //   /{업체}/c/?q=고유값 도 같음 (알림톡 버튼 링크 모양)
   const cust = route.base && (route.path === '/c' ? { token: route.query.get('q') || undefined } : match('/c/:token', route.path));
   if (cust) return <CustomerApp companyCode={route.base} token={cust.token} />;
+  // 초대 링크 (기능 easyLogin): /{업체}/join/{값} — 로그인 없이 비밀번호 정하고 시작
+  const join = route.base && match('/join/:token', route.path);
+  if (join) return <JoinPage token={join.token} companyCode={route.base} />;
   // 앱 설치 전용 화면 (/업체?install=1 · /업체/t?install=1 · /업체/m?install=1) — 로그인 없이 그 화면 앱 설치
   if (route.base && route.query.get('install') === '1') {
     return <InstallScreen code={route.base} app={pathKind(route.path) || 'staff'} />;

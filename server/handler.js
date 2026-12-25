@@ -111,6 +111,7 @@ const BLOCKED = new Set(['auth.resetDemoData']);
 // 읽기 전용 호출 (DB 잠금 불필요)
 const READ_ONLY = new Set([
   'auth.me',
+  'auth.inviteInfo',
   'companies.list',
   'users.list',
   'users.staffOptions',
@@ -225,6 +226,8 @@ const LIGHT_TABLES = {
   'photoDrive.cancel': [],
   'auth.me': [],
   'auth.login': [],
+  'auth.inviteInfo': [], // 초대 링크 (기능 easyLogin): 로그인 전이라 계정 표만
+  'auth.acceptInvite': [],
   'auth.logout': [],
   'auth.changePassword': [],
   'companies.publicInfo': [],

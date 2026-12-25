@@ -12,6 +12,7 @@ import { backdrop } from '../../utils/backdrop.js';
 import { goBack, match, navigate, navigateForward } from '../../router.js';
 import { REGIONS, SIDO_LIST } from '../../utils/regions.js';
 import EngineerForm from './EngineerForm.jsx';
+import InviteModal from '../../components/InviteModal.jsx';
 import { resetAptCache } from '../../components/AptSearchInput.jsx';
 import { compressImage } from '../../utils/image.js';
 import { AptTypesModal, aptTypeSummary } from '../../components/AptTypePlans.jsx';
@@ -313,6 +314,19 @@ function MasterPage({ title, notices, api, columns, fields, filters = [], search
 // 설정 > 기사관리
 export function EngineerSettings({ path = '' }) {
   const [crewTeams, setCrewTeams] = useState([]);
+  const { company, handleError } = useAuth();
+  const [invite, setInvite] = useState(null); // 초대 링크 창 (기능 easyLogin)
+  const [tick, setTick] = useState(0); // 초대 뒤 목록 다시 불러오기 ('초대 보냄' 표시)
+  const easy = currentHasFeature('easyLogin');
+  // [🔗 초대]: 기사님께 보낼 링크 만들기 (예전 링크는 못 씀)
+  const openInvite = async (r) => {
+    if (r.hasPassword && !window.confirm(`${r.name} 기사님은 이미 비밀번호가 있습니다. 새 초대 링크로 비밀번호를 다시 정하게 할까요? (비밀번호를 잊었을 때)`)) return;
+    try {
+      setInvite(await engineers.invite(r.id));
+    } catch (e) {
+      handleError(e);
+    }
+  };
   // 저장된 사진 불러오기
   useEffect(() => {
     teams.list().then((t) => setCrewTeams(t.filter((x) => x.kind === '시공팀'))).catch(() => {});
@@ -325,11 +339,15 @@ export function EngineerSettings({ path = '' }) {
   // 팀 번호 → 이름
   const teamName = (id) => crewTeams.find((t) => t.id === id)?.name || '-';
   return (
+    <>
     <MasterPage
+      key={tick}
       title="기사 관리"
       notices={[
         '시공을 진행하는 기사 정보를 등록하는 페이지입니다. 계약 등록/일정관리에서 기사를 배정할 때 사용됩니다.',
-        "아이디와 비밀번호를 등록하면 기사가 같은 로그인 화면에서 '기사모바일'(내 일정 확인, 시공상태 보고, 휴무 설정)을 사용할 수 있습니다.",
+        easy
+          ? "기사님께 [🔗 초대] 링크를 보내면 기사님이 직접 비밀번호를 정하고 '기사모바일'(내 일정·시공 보고·휴무)을 바로 씁니다. 비밀번호를 잊었을 때도 [🔗 다시 초대]."
+          : "아이디와 비밀번호를 등록하면 기사가 같은 로그인 화면에서 '기사모바일'(내 일정 확인, 시공상태 보고, 휴무 설정)을 사용할 수 있습니다.",
         '기사를 누르면 정보 수정과 휴무일 관리(달력)를 할 수 있습니다. 주소는 시공 현장과의 거리 확인에 사용됩니다.',
         '계약에 배정된 적이 있는 기사는 삭제 시 기록 보존을 위해 “미사용” 처리됩니다.',
       ]}
@@ -344,7 +362,20 @@ export function EngineerSettings({ path = '' }) {
         { key: 'category', label: '담당시공' },
         { key: 'teamId', label: '소속팀', render: (r) => (r.teamId ? teamName(r.teamId) : '-') },
         { key: 'loginId', label: '아이디' },
-        { key: 'hasPassword', label: '모바일 로그인', render: (r) => (r.loginId && r.hasPassword ? '가능' : <span className="sub-text">미설정</span>) },
+        {
+          key: 'hasPassword',
+          label: '모바일 로그인',
+          render: (r) => (
+            <>
+              {r.loginId && r.hasPassword ? '가능' : r.invitedAt ? <span className="invite-badge">초대 보냄</span> : <span className="sub-text">미설정</span>}
+              {easy && r.active !== false && (
+                <button type="button" className="btn-link" onClick={(e) => { e.stopPropagation(); openInvite(r); }}>
+                  🔗 {r.hasPassword ? '다시 초대' : '초대'}
+                </button>
+              )}
+            </>
+          ),
+        },
         { key: 'phone', label: '연락처' },
         { key: 'address', label: '주소', className: 'text-left', render: (r) => [r.address, r.addressDetail].filter(Boolean).join(' ') || '-' },
         { key: 'specialty', label: '지역 · 전문 분야', className: 'text-left', render: (r) => [r.serviceArea || r.region, r.specialty].filter(Boolean).join(' / ') || '-' },
@@ -352,6 +383,17 @@ export function EngineerSettings({ path = '' }) {
       ]}
       fields={[]}
     />
+    {invite && (
+      <InviteModal
+        invite={invite}
+        companyName={company?.name}
+        onClose={() => {
+          setInvite(null);
+          setTick((t) => t + 1);
+        }}
+      />
+    )}
+    </>
   );
 }
 

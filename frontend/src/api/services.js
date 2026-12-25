@@ -154,6 +154,58 @@ async function checkPassword(db, rec, password) {
   throw new ApiError(LOGIN_FAIL_MSG);
 }
 
+// 확인된 계정으로 로그인 (주소 하나로 로그인 · 초대 링크) — 정지·이용기간만 다시 보고 세션을 만듦
+async function loginAs(db, { user, engineer }) {
+  if (user) {
+    if (!user.active) throw new ApiError('사용이 중지된 계정입니다. 관리자에게 문의해 주세요.');
+    const err = companyAccessError(db, user);
+    if (err) throw new ApiError(err);
+    user.lastLoginAt = nowIso();
+    saveDb(db);
+    await setSession({ userId: user.id });
+    return auth.me();
+  }
+  if (!engineer.active) throw new ApiError('사용이 중지된 기사 계정입니다. 사무실에 문의해 주세요.');
+  const err = companyAccessError(db, engineerAsUser(engineer));
+  if (err) throw new ApiError(err);
+  engineer.lastLoginAt = nowIso();
+  saveDb(db);
+  await setSession({ engineerId: engineer.id });
+  return auth.me();
+}
+
+// ---------------- 초대 링크 (기능 easyLogin) ----------------
+//   관리자가 직원·기사 계정을 만들고 [🔗 초대 링크] → /업체/join/값 을 카톡·문자로 보냄
+//   받은 사람이 링크를 열어 본인 비밀번호(아이디가 없는 기사는 아이디도)를 정하면 바로 로그인 → 앱 설치 안내
+//   계정의 invite: { token, at, by } — 7일 지나거나 한 번 쓰면 끝. 목록에는 값 대신 invitedAt 만 내려 줌 (core.js publicUser)
+export const INVITE_DAYS = 7;
+const newInviteToken = () => (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`);
+const inviteAlive = (inv) => !!inv?.token && Date.now() - Date.parse(inv.at) < INVITE_DAYS * 86400000;
+// 링크 값 → { kind: 'user'|'engineer', rec, company } (없거나 지났으면 오류)
+function findInvite(db, token) {
+  const t = String(token || '');
+  if (t.length < 16) throw new ApiError('초대 링크가 올바르지 않습니다.', 'NOT_FOUND');
+  const u = db.users.find((x) => x.invite?.token === t);
+  const e = !u && db.engineers.find((x) => x.invite?.token === t);
+  const rec = u || e;
+  if (!rec || !inviteAlive(rec.invite)) throw new ApiError('초대 링크가 만료되었거나 이미 사용되었습니다. 관리자에게 새 링크를 받아 주세요.', 'NOT_FOUND');
+  const company = db.companies.find((c) => c.id === rec.companyId);
+  if (!company || !hasFeature(company, 'easyLogin')) throw new ApiError('초대 링크를 쓸 수 없는 업체입니다.', 'NOT_FOUND');
+  return { kind: u ? 'user' : 'engineer', rec, company };
+}
+// 들어갈 화면: 기사 → 기사모바일 / 자재 요청 처리 권한만 있는 직원 → 자재 담당 화면 / 그 밖 → 일반 화면
+export function appKindOf(company, rec, kind) {
+  if (kind === 'engineer') return 'engineer';
+  const perms = rec.permissions || [];
+  if (rec.role === ROLES.MANAGER && perms.length && perms.every((p) => p === 'material.manage') && hasFeature(company, 'materialApp')) return 'material';
+  return 'staff';
+}
+// 계정에 새 초대 링크 값 (예전 링크는 못 씀)
+function makeInvite(rec, by) {
+  rec.invite = { token: newInviteToken(), at: nowIso(), by: by.name };
+  return { token: rec.invite.token, at: rec.invite.at, days: INVITE_DAYS };
+}
+
 export const auth = {
   // companyCode: 업체 주소(veritybase.vercel.app/thegood)에서 로그인하면 그 업체 계정만 허용
   // kind: 'engineer' = 기사모바일(/업체주소/m) 로그인 → 기사 계정만
@@ -166,6 +218,21 @@ export const auth = {
     const company = code ? db.companies.find((c) => c.code === code) : null;
     if (code && !company) throw new ApiError('존재하지 않는 업체 주소입니다. 주소를 확인해 주세요.');
     const sameCompany = (rec) => !company || rec.companyId === company.id;
+    // 주소 하나로 로그인 (기능 easyLogin): 기사 주소(/m)에 직원 아이디, 직원 주소(/t·/material)에 기사 아이디를 넣어도 들어감
+    //   → 화면(LoginPage)이 계정 종류에 맞는 화면으로 옮김. 같은 아이디가 기사·직원 둘 다면 들어온 주소 쪽 계정 먼저
+    const easy = !!company && hasFeature(company, 'easyLogin');
+    if (easy) {
+      const u = db.users.find((x) => x.loginId === id && sameCompany(x));
+      const e = db.engineers.find((x) => x.loginId === id && x.passwordHash && sameCompany(x));
+      const order = kind === 'engineer' ? [e && 'engineer', u && 'user'] : [u && 'user', e && 'engineer'];
+      for (const k of order.filter(Boolean)) {
+        const rec = k === 'user' ? u : e;
+        if (!(await verifyPassword(password, rec.passwordHash))) continue;
+        return loginAs(db, k === 'user' ? { user: rec } : { engineer: rec });
+      }
+      if (u || e) throw new ApiError(LOGIN_FAIL_MSG);
+      // 그 업체에 그 아이디가 없으면 예전 흐름 (자재 담당 주소의 운영자 로그인 등)
+    }
     const user = kind === 'engineer' ? null : db.users.find((u) => u.loginId === id && sameCompany(u));
     if (!user && kind === 'material' && company) {
       // 자재 담당 주소에 운영자 아이디로 로그인 (기능 materialAppSuper) — 그 업체 자재 요청만 처리
@@ -216,6 +283,38 @@ export const auth = {
     await clearSession();
   },
 
+  // 초대 링크 열기 (로그인 없이): 누구의 어느 업체 초대인지 (기능 easyLogin)
+  async inviteInfo(token) {
+    const db = await loadDb();
+    const { kind, rec, company } = findInvite(db, token);
+    return {
+      companyCode: company.code,
+      companyName: company.name,
+      name: rec.name,
+      loginId: rec.loginId || '',
+      needLoginId: !rec.loginId,
+      app: appKindOf(company, rec, kind),
+      expiresAt: new Date(Date.parse(rec.invite.at) + INVITE_DAYS * 86400000).toISOString(),
+    };
+  },
+
+  // 초대 받기: 비밀번호(아이디 없는 기사는 아이디도) 정하고 바로 로그인 — 링크는 한 번 쓰면 끝
+  async acceptInvite(token, { loginId = '', password = '' } = {}) {
+    const db = await loadDb();
+    const { kind, rec } = findInvite(db, token);
+    if (!rec.loginId) {
+      const id = String(loginId || '').trim();
+      if (!/^[a-zA-Z0-9_.-]{3,20}$/.test(id)) throw new ApiError('아이디는 영문/숫자 3~20자로 정해 주세요.');
+      if (isLoginIdTaken(db, id, { kind: 'engineer', exceptEngineerId: rec.id })) throw new ApiError('이미 사용 중인 아이디입니다. 다른 아이디로 정해 주세요.');
+      rec.loginId = id;
+    }
+    validatePassword(password);
+    rec.passwordHash = await hashPassword(password);
+    delete rec.invite;
+    rec.updatedAt = nowIso();
+    return loginAs(db, kind === 'user' ? { user: rec } : { engineer: rec });
+  },
+
   // 로그인한 계정·업체 정보 (화면 첫 불러오기)
   async me() {
     const { db, user } = await session();
@@ -264,7 +363,7 @@ export const companies = {
   async publicInfo(code) {
     const db = await loadDb();
     const c = db.companies.find((x) => x.code && x.code === String(code || '').toLowerCase());
-    return c ? { code: c.code, name: c.name, periodStart: c.periodStart || '', periodEnd: c.periodEnd || '', linkOnly: hasFeature(c, 'customerLinkOnly') } : null;
+    return c ? { code: c.code, name: c.name, periodStart: c.periodStart || '', periodEnd: c.periodEnd || '', linkOnly: hasFeature(c, 'customerLinkOnly'), easyLogin: hasFeature(c, 'easyLogin') } : null;
   },
 
   // 업체 목록 (운영자만)
@@ -557,8 +656,11 @@ export const users = {
       if (!db.companies.some((c) => c.id === Number(data.companyId))) throw new ApiError('업체를 선택해 주세요.');
       newUser = await buildUser(db, { ...data, companyId: Number(data.companyId), role: ROLES.ADMIN, createdBy: user.id });
     } else if (user.role === ROLES.ADMIN) {
+      // 비밀번호를 비워 두면 (기능 easyLogin) 아무도 모르는 값으로 두고, 초대 링크로 본인이 정함
+      const noPw = !data.password && hasFeature(db.companies.find((c) => c.id === user.companyId), 'easyLogin');
       newUser = await buildUser(db, {
         ...data,
+        ...(noPw ? { password: newInviteToken() } : {}),
         role: ROLES.MANAGER,
         companyId: user.companyId,
         permissions: sanitizePermissions(user, data.permissions),
@@ -598,6 +700,19 @@ export const users = {
     }
     saveDb(db);
     return publicUser(target);
+  },
+
+  // 초대 링크 만들기 (기능 easyLogin): 관리자 → 실장·자재 담당 계정 / 운영자 → 업체 관리자 — 예전 링크는 못 쓰게 됨
+  async invite(id) {
+    const { db, user } = await session();
+    const target = db.users.find((u) => u.id === Number(id));
+    if (!target) throw new ApiError('계정을 찾을 수 없습니다.', 'NOT_FOUND');
+    assertCanManage(user, target);
+    const company = db.companies.find((c) => c.id === target.companyId);
+    if (!company || !hasFeature(company, 'easyLogin')) throw new ApiError('초대 링크 기능이 꺼져 있습니다.', 'FORBIDDEN');
+    const out = makeInvite(target, user);
+    saveDb(db);
+    return { ...out, companyCode: company.code, app: appKindOf(company, target, 'user'), name: target.name, loginId: target.loginId };
   },
 
   // 담당자(작성자) 선택 목록용 — 같은 업체의 관리자/실장 이름
@@ -670,7 +785,8 @@ const required = (v, msg) => {
 
 export const engineers = masterTable('engineers', {
   // 비밀번호 해시는 내려주지 않음
-  present: ({ passwordHash, ...rest }) => ({ ...rest, categories: categoriesOf(rest), hasPassword: !!passwordHash }),
+  // 초대 링크 값(invite.token)도 내려주지 않음 — 보낸 때(invitedAt)만 (기능 easyLogin)
+  present: ({ passwordHash, invite, ...rest }) => ({ ...rest, categories: categoriesOf(rest), hasPassword: !!passwordHash, ...(invite?.token ? { invitedAt: invite.at } : {}) }),
   normalize: async (d, db, user) => {
     const loginId = (d.loginId || '').trim();
     const existing = d.id ? db.engineers.find((e) => e.id === d.id) : null;
@@ -727,6 +843,19 @@ export const engineers = masterTable('engineers', {
     return true;
   },
 });
+
+// 기사 초대 링크 만들기 (기능 easyLogin) — 아이디가 없는 기사는 링크에서 아이디도 정함
+engineers.invite = async (id) => {
+  const { db, user } = await authorize('settings.manage');
+  requireFeature(db, user, 'easyLogin');
+  const target = db.engineers.find((e) => e.id === Number(id) && e.companyId === user.companyId);
+  if (!target) throw new ApiError('기사를 찾을 수 없습니다.', 'NOT_FOUND');
+  if (target.active === false) throw new ApiError('사용 중지된 기사입니다. 먼저 사용으로 바꿔 주세요.');
+  const company = db.companies.find((c) => c.id === user.companyId);
+  const out = makeInvite(target, user);
+  saveDb(db);
+  return { ...out, companyCode: company.code, app: 'engineer', name: target.name, loginId: target.loginId || '' };
+};
 
 const teamTable = masterTable('teams', {
   normalize: (d) => ({

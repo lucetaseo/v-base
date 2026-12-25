@@ -9,6 +9,8 @@ import { digitsOnly } from '../../utils/format.js';
 import { openPostcode } from '../../utils/postcode.js';
 import { goBack, navigate } from '../../router.js';
 import OffModal from '../../components/OffModal.jsx';
+import InviteModal from '../../components/InviteModal.jsx';
+import { currentHasFeature } from '../../constants.js';
 
 // 설정 > 기사관리 > 기사 등록/수정 (/settings/engineers/new, /settings/engineers/:id)
 const LIST_PATH = '/settings/engineers';
@@ -62,12 +64,14 @@ const toForm = (e) => {
 
 // 기사 등록/수정 화면 (engineerId 없으면 새 기사)
 export default function EngineerForm({ engineerId }) {
-  const { handleError, user } = useAuth();
+  const { handleError, user, company } = useAuth();
   const canEditLoginId = user.role === ROLES.ADMIN; // 이미 정한 기사 아이디는 업체 관리자만 바꿀 수 있음
   const isNew = !engineerId;
   const [form, setForm] = useState(isNew ? toForm(null) : null);
   const [crewTeams, setCrewTeams] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [invite, setInvite] = useState(null); // 저장 뒤 초대 링크 창 (기능 easyLogin)
+  const easy = currentHasFeature('easyLogin');
 
   // 시공팀 목록과 (수정이면) 기사 정보 불러오기
   useEffect(() => {
@@ -105,7 +109,7 @@ export default function EngineerForm({ engineerId }) {
     const phone = [form.p1, form.p2, form.p3].map(digitsOnly).join('');
     setSaving(true);
     try {
-      await engineers.save({
+      const saved = await engineers.save({
         id: form.id,
         loginId: form.loginId,
         password: form.password,
@@ -124,6 +128,11 @@ export default function EngineerForm({ engineerId }) {
         strengths: form.strengths,
         active: form.active,
       });
+      // 쉬운 로그인 (기능 easyLogin): 비밀번호 없이 저장하면 바로 초대 링크 창 — 기사님이 링크에서 직접 정함
+      if (easy && !saved.hasPassword && saved.active !== false) {
+        setInvite(await engineers.invite(saved.id));
+        return;
+      }
       goBack(LIST_PATH);
     } catch (err) {
       handleError(err);
@@ -162,8 +171,9 @@ export default function EngineerForm({ engineerId }) {
                   value={form.password}
                   onChange={(e) => set('password', e.target.value)}
                   autoComplete="new-password"
-                  placeholder={form.hasPassword ? '변경할 때만 입력' : '4자 이상'}
+                  placeholder={form.hasPassword ? '변경할 때만 입력' : easy ? '비워 두면 초대 링크로' : '4자 이상'}
                 />
+                {easy && !form.hasPassword && <span className="sub-text"> 비워 두고 [저장]하면 기사님께 보낼 초대 링크가 나옵니다 (아이디도 비워 두면 기사님이 정함)</span>}
               </td>
             </tr>
             <tr>
@@ -276,6 +286,7 @@ export default function EngineerForm({ engineerId }) {
           <button type="button" className="btn-dark-lg sm cancel" onClick={() => goBack(LIST_PATH)}>취소</button>
         </div>
       </form>
+      {invite && <InviteModal invite={invite} companyName={company?.name} onClose={() => goBack(LIST_PATH)} />}
     </div>
   );
 }
