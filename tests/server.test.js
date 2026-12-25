@@ -4738,3 +4738,27 @@ test('도면 PPT식 직접 조작 (drawingDirect): 아이콘 크기 배율 저�
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('고객 도면 보기: 사무실 도면과 같은 아이콘 각도·크기 (customerApp.drawings 에 rot·scale)', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { drawings: true, drawingEasy: true } });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '고객도면각도', customerPhone: '010-6262-1313', lineItems: [{ name: '실링팬', qty: 1, unitPrice: 100000 }] });
+    const img = 'data:image/png;base64,' + Buffer.from('cust-plan').toString('base64');
+    const dr = await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, w: 1000, h: 500, icons: [{ id: 'a', type: 'ceilingfan', x: 50, y: 50, rot: 30, scale: 1.5, note: '사무실 메모' }] });
+    await admin.ok('contracts', 'confirmDrawing', c.id, dr.drawing?.id ?? dr.id, true);
+    const link = await admin.ok('contracts', 'customerLink', c.id);
+    const cust = client();
+    const me = await cust.ok('customerApp', 'linkLogin', link.token);
+    const cid = (me.contracts || []).find((x) => x.customerName === '고객도면각도')?.id ?? c.id;
+    const v = await cust.ok('customerApp', 'drawings', cid);
+    const ic = v.drawings[0].icons[0];
+    assert.deepEqual([ic.rot, ic.scale, ic.note], [30, 1.5, undefined], '각도·크기는 보이고 사무실 메모는 숨김');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

@@ -17,6 +17,7 @@ export default function SignPage({ token, onDone }) {
   const canvasRef = useRef(null);
   const drawing = useRef(false);
   const hasInk = useRef(false);
+  const [inked, setInked] = useState(false); // 서명했는지 (빈 칸 안내 글 숨기기)
   usePageTitle(`전자계약서 서명${data?.company?.name ? ` · ${data.company.name}` : ''}`, '전자계약서');
 
   // 링크(token)로 서명할 계약서를 불러옴 — 만료·이미 서명이면 안내
@@ -67,6 +68,7 @@ export default function SignPage({ token, onDone }) {
     const ctx = canvasRef.current.getContext('2d');
     ctx.lineTo(...point(e));
     ctx.stroke();
+    if (!hasInk.current) setInked(true);
     hasInk.current = true;
   };
   // 손을 뗌 → 선 끝
@@ -79,6 +81,7 @@ export default function SignPage({ token, onDone }) {
     const c = canvasRef.current;
     c.getContext('2d').clearRect(0, 0, c.width, c.height);
     hasInk.current = false;
+    setInked(false);
   };
 
   // [서명 완료]: 서명을 그림으로 만들어 서버에 보냄
@@ -144,11 +147,13 @@ export default function SignPage({ token, onDone }) {
                 onPointerUp={onUp}
                 onPointerLeave={onUp}
               />
+              {!inked && <span className="sign-pad-hint">✍ 여기에 서명해 주세요</span>}
               <button type="button" className="btn-link" onClick={clear}>지우기</button>
             </div>
             <button type="button" className="btn-confirm big" disabled={!agreed || submitting} onClick={submit}>
               {submitting ? '제출 중...' : '서명 완료'}
             </button>
+            {!agreed && <p className="sign-hint">위 ‘동의합니다’에 체크하면 [서명 완료]를 누를 수 있습니다.</p>}
           </div>
         )}
       </div>
