@@ -48,4 +48,5 @@ export const {
   settlements,
   canned,
   drawingInfo,
+  todayBoard,
 } = impl;

@@ -28,6 +28,7 @@ import StockPage from './pages/StockPage.jsx';
 import SettlePage from './pages/SettlePage.jsx';
 import CallLogPage from './pages/CallLogPage.jsx';
 import MaterialPage from './pages/MaterialPage.jsx';
+import TodayPage from './pages/TodayPage.jsx';
 import MaterialApp from './pages/MaterialApp.jsx';
 import AccountManagement from './pages/AccountManagement.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
@@ -60,6 +61,7 @@ const MENUS = [
       { key: 'trash', label: '휴지통', path: '/contracts/trash', perm: 'contract.delete' },
     ],
   },
+  { key: 'today', label: '오늘 할 일', icon: '✅', perm: 'contract.view', path: '/today', feature: 'todayBoard' },
   { key: 'customer', label: '계약자관리', icon: '👤', perm: 'customer.view', path: '/customers' },
   { key: 'schedule', label: '일정관리', icon: '📅', perm: 'schedule.view', path: '/schedule' },
   { key: 'calls', label: '상담내역', icon: '📞', perm: 'calllog.manage', path: '/calls', feature: 'callLog' },
@@ -111,7 +113,7 @@ const MENUS = [
 // 상담실장 화면 (/업체주소/t 로 로그인): 상담홈 + 계약·계약자·일정 + 내 정보만 (통계·진행상황·설정은 숨김)
 const CONSULT_MENU = { key: 'consult', label: '상담홈', icon: '🏠', path: '/consult' };
 // 상담실장 화면에서 보일 메뉴
-const CONSULT_KEYS = ['consult', 'contract', 'customer', 'schedule', 'calls', 'setting'];
+const CONSULT_KEYS = ['consult', 'today', 'contract', 'customer', 'schedule', 'calls', 'setting'];
 
 // 설정 하위 화면
 const SETTING_PAGES = {
@@ -468,6 +470,7 @@ function MainLayout({ route }) {
 
       <main className="content" key={homeKey}>
         {current?.key === 'consult' && <ConsultHome />}
+        {current?.key === 'today' && <TodayPage />}
         {current?.key === 'contract' && <ContractPage route={route} />}
         {current?.key === 'customer' && <CustomerManagement route={route} />}
         {current?.key === 'schedule' && <ScheduleManagement />}

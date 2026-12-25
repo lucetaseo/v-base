@@ -108,6 +108,7 @@ const SERVICES = {
   settlements: services.settlements,
   canned: services.canned,
   drawingInfo: services.drawingInfo,
+  todayBoard: services.todayBoard,
 };
 const BLOCKED = new Set(['auth.resetDemoData']);
 
@@ -145,6 +146,7 @@ const READ_ONLY = new Set([
   'materials.count',
   'materials.drawingItems',
   'materials.stockItems',
+  'materials.stockBoard', // 남은 자재 창 (기능 materialStockView)
   'engineerApp.drawingMaterialItems',
   'specialMaterials.calendar',
   'settlements.list',
@@ -219,6 +221,8 @@ const READ_ONLY = new Set([
   'scheduleSettings.get',
   'fairs.list',
   'engineerApp.myFairs',
+  'todayBoard.board', // 오늘 할 일 (기능 todayBoard)
+  'todayBoard.notices', // 시공 전날 안내 (기능 dayBefore)
 ]);
 
 // 트래픽 절약: 자주 불리는 가벼운 요청은 필요한 업체 표만 읽음 (나머지는 계약 등 전체)
@@ -293,6 +297,7 @@ const LIGHT_TABLES = {
   'notifications.saveAlimtalkSettings': [],
   'companies.termsSettings': [], // 계약조건: 업체 표만
   'auditLogs.list': [], // 수정 로그: 로그 표만 (scope.auditLogs)
+  'todayBoard.saveText': [], // 시공 전날 안내 글: 업체 표만
   'companies.saveQuickLinks': [], // 업체 표만 바꿈
   'companies.toolUpload': [], // 사내 도구 HTML (기능 toolEmbed)
   'companies.toolHtml': [],
@@ -314,7 +319,7 @@ const CANNED_IMAGE_CALLS = new Set(['canned.images', 'canned.addImage', 'canned.
 const DRAWING_INFO_PHOTO_CALLS = new Set(['drawingInfo.photo', 'drawingInfo.setPhoto']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
-const SLIM_CALLS = new Set(['schedules.overlaps', 'contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary']);
+const SLIM_CALLS = new Set(['schedules.overlaps', 'contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary', 'todayBoard.notices', 'materials.stockBoard']);
 
 // 계약 하나(또는 고른 몇 건)를 보거나 고치는 요청: 그 계약만 전체로 읽고 나머지 계약은 긴 글·변경이력 없이 (트래픽·속도)
 //   다른 계약까지 고치게 되면 자동으로 전체를 다시 읽어 처음부터 처리 (touchedSlim) — 결과는 예전과 같음
@@ -356,6 +361,7 @@ const FOCUS_CALLS = new Set([
   'contracts.removeStepPhoto',
   'contracts.updateStepPhoto',
   'contracts.setReview',
+  'todayBoard.markSent',
   'contracts.drawings',
   'contracts.saveDrawing',
   'contracts.removeDrawing',

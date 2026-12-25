@@ -53,8 +53,10 @@ export { photoArchive } from './photoArchive.js';
 export { photoDrive } from './photoDrive.js';
 export { backup } from './backup.js';
 export { materials, specialMaterials } from './materials.js';
+import { stockNeeds } from './materials.js';
 export { settlements } from './settlements.js';
 export { canned } from './canned.js';
+export { todayBoard } from './todayBoard.js';
 export { drawingInfo } from './drawingInfo.js';
 export { schedules, engineerOffs, engineerApp, scheduleSettings, fairs } from './schedule.js';
 
@@ -1222,23 +1224,7 @@ export const stocks = {
     const { db, user } = await authorize('stock.manage');
     requireFeature(db, user, 'stocks');
     requireFeature(db, user, 'stockShortage');
-    const t = today();
-    const upcoming = db.contracts
-      .filter((c) => c.companyId === user.companyId && !c.deletedAt && c.status !== '시공완료' && c.status !== '취소')
-      .map((c) => ({ c, date: (c.schedules || []).map((s) => s.date).filter((d) => d && d >= t).sort()[0] || '' }))
-      .filter((x) => x.date);
-    return db.stocks
-      .filter((r) => r.companyId === user.companyId && r.active !== false && (r.productIds || []).length)
-      .map((r) => {
-        const ids = new Set(r.productIds);
-        const contracts = upcoming
-          .map(({ c, date }) => ({ id: c.id, customerName: c.customerName, date, qty: (c.lineItems || []).filter((l) => ids.has(Number(l.productId))).reduce((n, l) => n + (Number(l.qty) || 1), 0) }))
-          .filter((x) => x.qty > 0)
-          .sort((a, b) => a.date.localeCompare(b.date));
-        const need = contracts.reduce((n, x) => n + x.qty, 0);
-        const have = Math.round(stockQty(r) * 100) / 100;
-        return { id: r.id, need, short: Math.max(0, Math.round((need - have) * 100) / 100), contracts };
-      });
+    return stockNeeds(db, user);
   },
 
   // 입출고 기록이 있는 품목은 기록 보존을 위해 삭제 대신 '사용 안 함'

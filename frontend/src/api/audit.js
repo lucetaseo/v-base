@@ -41,6 +41,7 @@ const ACTIONS = {
   'contracts.requestSign': '서명 요청',
   'contracts.addNote': '상담내역 등록',
   'contracts.updateSchedule': '시공일정·기사 배정',
+  'todayBoard.saveText': '시공 전날 안내 글 수정',
   'esign.sign': '고객 전자서명',
   'engineerOffs.set': '휴무 등록',
   'engineerOffs.remove': '휴무 삭제',
@@ -182,7 +183,7 @@ const FIELDS = {
 };
 
 // 기록하지 않는 항목 (자동으로 바뀌는 값)
-const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'customerTokenAt', 'version', 'customerId', 'lineDone', 'settles', 'settlePrices', 'customerVisits', 'invite']);
+const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'customerTokenAt', 'version', 'customerId', 'lineDone', 'settles', 'settlePrices', 'customerVisits', 'dayBefore', 'invite']);
 // 값은 숨기고 '변경'만 — 비밀번호·서명 등, 그리고 고객 개인정보(연락처·주소)·자유 메모는 기록에 다시 남기지 않음
 const HIDE_VALUE = new Set([
   'passwordHash',

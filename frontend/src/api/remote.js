@@ -98,6 +98,7 @@ export const SERVICE_NAMES = [
   'settlements',
   'canned',
   'drawingInfo',
+  'todayBoard',
   'callLogs',
   'purchases',
   'stocks',
