@@ -134,6 +134,8 @@ export function HelpCard({ on, onClose }) {
     on.direct && ['Ctrl + ] / [  (Shift 함께: 맨 앞·뒤)', '앞으로 / 뒤로'],
     on.direct && ['+ / −  ·  R (Shift+R)', '크게·작게 · 오른쪽(왼쪽)으로 90°'],
     on.direct && ['선 끝점 끌 때 Shift', '0°·45°·90° 로 맞춤'],
+    on.direct && ['Shift + 끌기', '가로·세로로만 옮기기'],
+    on.direct && ['글자 두 번 누르기', '도면 위에서 바로 글자 고치기 (Enter 넣기 · Esc 취소)'],
     ['Delete', '고른 것 지우기'],
     ['Esc', '고르기 풀기 · 크게 보기 닫기'],
     on.touch && ['Ctrl + 휠 · 두 손가락 벌리기', '확대·축소'],
