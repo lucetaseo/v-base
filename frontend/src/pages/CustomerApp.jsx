@@ -274,7 +274,7 @@ function MyContracts({ data, onChanged }) {
                   <div className={c.amounts.balance > 0 ? 'text-red bold-text' : 'text-done'}>
                     {c.amounts.balance > 0 ? `남은 잔금 ${won(c.amounts.balance)}원` : '완납'}
                   </div>
-                  {c.bank && <div className="cust-bank">입금 계좌 {c.bank}</div>}
+                  {c.bank && <BankLine text={c.bank} />}
                 </td>
               </tr>
             </tbody>
@@ -555,6 +555,31 @@ function ProductCard({ icon, line }) {
         {line?.spec && <div className="pre-wrap cust-product-spec">{line.spec}</div>}
         {!line && <div className="sub-text">제품 설명이 아직 등록되지 않았습니다.</div>}
       </div>
+    </div>
+  );
+}
+
+// 입금 계좌 한 줄 + [복사] (계좌번호만 복사 — 은행 앱에 바로 붙여 넣게)
+function BankLine({ text }) {
+  const [copied, setCopied] = useState(false);
+  const num = (text.match(/[\d][\d-]{5,}[\d]/) || [''])[0];
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(num.replace(/-/g, ''));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      window.prompt('계좌번호를 복사해 주세요.', num);
+    }
+  };
+  return (
+    <div className="cust-bank">
+      입금 계좌 {text}
+      {num && (
+        <button type="button" className="cust-bank-copy" onClick={copy}>
+          {copied ? '복사됨 ✔' : '계좌번호 복사'}
+        </button>
+      )}
     </div>
   );
 }

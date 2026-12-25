@@ -2013,7 +2013,7 @@ export const customerApp = {
       return { name: l.name, qty: l.qty, detail: l.detail || '', spec: p?.spec || '', photo: p?.hasPhoto ? photoOf(p.id) : '', ...looks[i] };
     });
     const shown = new Set(customerDrawingList(db, c).map((d) => d.id));
-    const drawings = listDrawings(db, c).filter((d) => shown.has(d.id)).map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ id: iid, type, x, y, line }) => ({ id: iid, type, x, y, line })) }));
+    const drawings = listDrawings(db, c).filter((d) => shown.has(d.id)).map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ id: iid, type, x, y, line, rot, scale }) => ({ id: iid, type, x, y, line, ...(rot ? { rot } : {}), ...(scale ? { scale } : {}) })) })); // 각도·크기도 (기능 drawingRotate·drawingDirect — 고객 도면이 사무실 도면과 똑같이 보이게)
     return { drawings, lines };
   },
 
