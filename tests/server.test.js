@@ -5236,3 +5236,156 @@ test('자재요청에서 남은 자재 보기 (materialStockView): 관리자·�
   assert.equal((await lit('materials', 'stockBoard')).status, 403);
   assert.ok(sup);
 });
+
+test('오늘 할 일에 AS (todayAs): 안 끝난 회차마다 한 줄, 끝나면 빠짐, 담당 기사·방문일, 스위치', async () => {
+  const { lit, add, set } = await lightSetup('ta');
+  const c = await add('조명', { status: '시공완료' });
+  await lit.ok('contracts', 'setAs', [c.id], true, { request: '거실등 깜빡임\n둘째 줄', date: '2026-12-20' });
+  await lit.ok('contracts', 'setAs', [c.id], true, { request: '방등 소리', date: '2026-12-22' });
+  const r = (await lit.ok('todayBoard', 'board')).as;
+  assert.deepEqual(r.rows.map((x) => [x.id, x.date, x.note, x.engineer, x.visit]), [[c.id, '2026-12-20', '거실등 깜빡임', '', ''], [c.id, '2026-12-22', '방등 소리', '', '']]);
+  await set({ asEngineer: false });
+  assert.ok(!('engineer' in (await lit.ok('todayBoard', 'board')).as.rows[0]));
+  await lit.ok('contracts', 'setAs', [c.id], false);
+  assert.equal((await lit.ok('todayBoard', 'board')).as.count, 0);
+  await set({ todayAs: false });
+  assert.equal((await lit.ok('todayBoard', 'board')).as, null);
+  await set({ as: false });
+  assert.equal((await lit.ok('todayBoard', 'board')).as, null);
+});
+
+test('기사님께 바뀐 일정 표시 (scheduleNotice): 새·바뀜·빠짐, 확인은 본인 것만, 그사이 또 바뀌면 확인 안 됨, 사무실에 표시, 스위치', async () => {
+  const { today, addDays } = await import('../frontend/src/utils/date.js');
+  const { engSeenState } = await import('../frontend/src/utils/engSeen.js');
+  const { admin, gong, eng, set } = await fiveSetup();
+  const { lit } = await lightSetup('sn');
+  try {
+    const d = addDays(today(), 40);
+    const at = (date, time) => ({ date, time, engineerId: eng.id });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '알림일정', customerPhone: '010-7373-0001', schedules: [at(d, '09:00')] });
+    const mine = async () => (await gong.ok('engineerApp', 'scheduleNotices')).filter((n) => n.contractId === c.id);
+    const ack = (list) => gong.ok('engineerApp', 'ackSchedules', [c.id], list);
+    const step = async (patch) => admin.ok('contracts', 'updateSchedule', c.id, 0, patch);
+    const state = async () => engSeenState(await admin.ok('contracts', 'get', c.id), 0);
+    let n = await mine();
+    assert.deepEqual(n.map((x) => [x.kind, x.date]), [['new', d]]);
+    assert.equal(await state(), 'wait');
+    await step({ time: '11:00' }); // 화면을 연 뒤 또 바뀜 → 예전 것으로는 확인 안 됨
+    await ack(n);
+    assert.equal((await mine()).length, 1);
+    await ack(await mine());
+    assert.deepEqual(await mine(), []);
+    assert.equal(await state(), 'ok');
+    await step({ date: addDays(d, 1) });
+    n = await mine();
+    assert.equal(n[0].kind, 'changed');
+    assert.equal(n[0].before.date, d);
+    assert.equal(await state(), 'wait');
+    await ack(n);
+    await step({ engineerId: null });
+    n = await mine();
+    assert.deepEqual(n.map((x) => [x.kind, x.date, x.address]), [['gone', addDays(d, 1), '']]);
+    await ack(n);
+    assert.deepEqual(await mine(), []);
+    // 지난 일정·끝난 회차는 안 나옴
+    await step({ engineerId: eng.id, date: addDays(today(), -2) });
+    assert.deepEqual(await mine(), []);
+    // 목록·고객 화면에는 확인 기록을 보내지 않음, 다른 업체 계약은 못 바꿈
+    assert.ok(!JSON.stringify(await admin.ok('contracts', 'list', {})).includes('engSeen'));
+    assert.equal((await admin('engineerApp', 'scheduleNotices')).status, 403);
+    assert.equal((await lit('engineerApp', 'ackSchedules', [c.id], [])).status, 403);
+    await set({ scheduleNotice: false });
+    assert.deepEqual(await gong.ok('engineerApp', 'scheduleNotices'), []);
+    assert.equal((await gong('engineerApp', 'ackSchedules', [c.id], [])).status, 403);
+  } finally {
+    await set({});
+  }
+});
+
+test('부족한 자재 주문서 (stockOrder): 주문함 표시·더하기·지우기, 입고·매입하면 줄어듦, 권한·다른 업체·스위치', async () => {
+  const { orderNeed } = await import('../frontend/src/utils/stockOrder.js');
+  const { today } = await import('../frontend/src/utils/date.js');
+  const { lit, set } = await lightSetup('so');
+  const s = await lit.ok('stocks', 'saveItem', { name: '컨버터', unit: '개', startQty: 3, minQty: 5 });
+  const get = async () => (await lit.ok('stocks', 'list')).find((x) => x.id === s.id);
+  assert.equal(orderNeed(await get()), 2);
+  assert.equal(orderNeed(await get(), 10), 12, '계약 예정 + 부족 알림 − 재고');
+  assert.equal(orderNeed({ qty: 5, minQty: 5 }), 1, '딱 부족 수량이면 1개라도');
+  assert.equal(orderNeed({ qty: 6, minQty: 5 }, 6), 5, '계약에 쓰고 나면 부족 → 부족 알림 수량까지 채움');
+  assert.equal(orderNeed({ qty: 20, minQty: 5 }, 6), 0);
+  await lit.ok('stocks', 'setOrdered', [{ id: s.id, qty: 10 }], true);
+  await lit.ok('stocks', 'setOrdered', [{ id: s.id, qty: 2 }], true);
+  assert.equal((await get()).ordered.qty, 12);
+  assert.equal((await get()).ordered.by, '조명관리');
+  assert.equal(orderNeed(await get(), 10), 0, '이미 주문한 만큼 뺌');
+  await lit.ok('stocks', 'addMove', s.id, { date: today(), type: '사용', qty: 1 });
+  assert.equal((await get()).ordered.qty, 12, '사용은 상관없음');
+  await lit.ok('stocks', 'addMove', s.id, { date: today(), type: '입고', qty: 4 });
+  assert.equal((await get()).ordered.qty, 8);
+  await lit.ok('stocks', 'saveItem', { ...(await get()), memo: '메모' });
+  assert.equal((await get()).ordered.qty, 8, '품목을 고쳐도 그대로');
+  const buy = await lit.ok('purchases', 'save', { date: today(), category: '공통', item: '컨버터', amount: 1000, stockItemId: s.id, stockQty: 5 });
+  assert.equal((await get()).ordered.qty, 3);
+  await lit.ok('purchases', 'save', { ...buy, amount: 2000, stockItemId: s.id, stockQty: 5 });
+  assert.equal((await get()).ordered.qty, 3, '매입을 고쳐도 두 번 빼지 않음');
+  await lit.ok('stocks', 'addMove', s.id, { date: today(), type: '입고', qty: 9 });
+  assert.equal((await get()).ordered, undefined, '다 들어오면 표시 지움');
+  await lit.ok('stocks', 'setOrdered', [{ id: s.id, qty: 3 }]);
+  await lit.ok('stocks', 'setOrdered', [{ id: s.id, qty: 0 }]);
+  assert.equal((await get()).ordered, undefined);
+  assert.equal((await lit('stocks', 'setOrdered', [])).status, 400);
+  assert.equal((await lit('stocks', 'setOrdered', [{ id: s.id, qty: -1 }])).status, 400);
+  const { admin, gong } = await fiveSetup();
+  assert.equal((await admin('stocks', 'setOrdered', [{ id: s.id, qty: 1 }])).status, 404, '다른 업체 품목');
+  assert.equal((await gong('stocks', 'setOrdered', [{ id: s.id, qty: 1 }])).status, 403);
+  await set({ stockOrder: false });
+  assert.equal((await lit('stocks', 'setOrdered', [{ id: s.id, qty: 1 }])).status, 403);
+});
+
+test('시공 확인 서명 (workConfirm): 끝난 시공만, 기사 휴대폰·고객 페이지, 한 번만, 사무실 보기·지우기, 남의 계약·스위치', async () => {
+  const { today, addDays } = await import('../frontend/src/utils/date.js');
+  const { admin, gong, eng, set } = await fiveSetup();
+  const { lit } = await lightSetup('wc');
+  const sign = { name: '확인고객', signature: `data:image/png;base64,${Buffer.from('sign').toString('base64')}`, note: '깔끔합니다' };
+  try {
+    await set({ customer: true, customerLinkOnly: false });
+    const mk = (more) => admin.ok('contracts', 'create', { ...base, customerName: '확인고객', customerPhone: '010-7474-0001', ...more });
+    const c = await mk({ schedules: [{ date: addDays(today(), 1), time: '09:00', engineerId: eng.id }, { date: addDays(today(), 2), time: '09:00', engineerId: eng.id }] });
+    const report = (i) => gong.ok('engineerApp', 'report', { contractId: c.id, stepIndex: i, mobileStatus: '시공완료' });
+    await report(0);
+    assert.equal((await gong('engineerApp', 'confirmWork', c.id, sign)).status, 400, '남은 회차가 있으면 아직');
+    await report(1);
+    const view = async () => (await gong.ok('engineerApp', 'contract', c.id)).contracts.find((x) => x.id === c.id).confirm;
+    assert.deepEqual(await view(), { ready: true, at: '', name: '' });
+    for (const bad of [{ name: ' ' }, { signature: '' }, { signature: 'data:image/svg+xml;base64,AAAA' }, { signature: `data:image/png;base64,${'A'.repeat(500001)}` }])
+      assert.equal((await gong('engineerApp', 'confirmWork', c.id, { ...sign, ...bad })).status, 400);
+    await gong.ok('engineerApp', 'confirmWork', c.id, sign);
+    assert.equal((await gong('engineerApp', 'confirmWork', c.id, sign)).status, 400, '두 번은 안 됨');
+    const got = await admin.ok('contracts', 'get', c.id);
+    assert.deepEqual([got.workConfirm.name, got.workConfirm.via, got.workConfirm.note], ['확인고객', 'engineer', '깔끔합니다']);
+    assert.ok(!JSON.stringify(got).includes(sign.signature), '서명 그림은 따로');
+    assert.equal((await admin.ok('contracts', 'workConfirmSign', c.id)).image, sign.signature);
+    assert.equal((await lit('contracts', 'workConfirmSign', c.id)).status, 404, '다른 업체');
+    assert.equal((await lit('contracts', 'clearWorkConfirm', c.id)).status, 404);
+    // 지우고 고객 페이지에서 다시
+    await admin.ok('contracts', 'clearWorkConfirm', c.id);
+    assert.equal((await admin('contracts', 'workConfirmSign', c.id)).status, 404);
+    const other = await mk({ customerName: '남의집', customerPhone: '010-7474-0002', status: '시공완료' });
+    const cust = client();
+    const me = await cust.ok('customerApp', 'login', 'thegood', '확인고객', '010-7474-0001');
+    assert.equal(me.contracts[0].confirm.ready, true);
+    assert.equal((await cust('customerApp', 'confirmWork', other.id, sign)).status, 404);
+    const nc = await cust.ok('customerApp', 'confirmWork', c.id, sign);
+    assert.equal(nc.confirm.name, '확인고객');
+    assert.ok(!JSON.stringify(nc).includes('깔끔'), '고객 화면 모양에는 이름·때만');
+    assert.equal((await admin.ok('contracts', 'get', c.id)).workConfirm.via, 'customer');
+    assert.equal((await gong('engineerApp', 'confirmWork', other.id, sign)).status, 403, '배정 안 된 계약');
+    assert.ok((await admin.ok('contracts', 'workConfirmSign', c.id)).image);
+    await set({ workConfirm: false, customer: true, customerLinkOnly: false });
+    assert.equal((await cust('customerApp', 'confirmWork', c.id, sign)).status, 403);
+    assert.equal((await admin('contracts', 'workConfirmSign', c.id)).status, 403);
+    assert.equal(await view(), null);
+  } finally {
+    await set({});
+  }
+});

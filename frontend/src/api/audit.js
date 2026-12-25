@@ -42,6 +42,10 @@ const ACTIONS = {
   'contracts.addNote': '상담내역 등록',
   'contracts.updateSchedule': '시공일정·기사 배정',
   'todayBoard.saveText': '시공 전날 안내 글 수정',
+  'stocks.setOrdered': '자재 주문함 표시',
+  'engineerApp.confirmWork': '시공 확인 서명 (기사 휴대폰)',
+  'customerApp.confirmWork': '시공 확인 서명 (고객 페이지)',
+  'contracts.clearWorkConfirm': '시공 확인 서명 지움',
   'esign.sign': '고객 전자서명',
   'engineerOffs.set': '휴무 등록',
   'engineerOffs.remove': '휴무 삭제',
@@ -118,7 +122,7 @@ const TABLES = {
   stocks: (r) => `재고 ${r.name || ''}${r.spec ? ` (${r.spec})` : ''}`,
   purchases: (r) => `${r.kind === '매출' ? '매출' : '매입'} ${r.date || ''} ${r.item || ''}`.trim(),
   notifications: (r) => `알림톡 ${r.template || ''} → ${r.receiverName || ''}`,
-  paymentReceipts: (r) => (r.kind === 'aptPlan' ? '아파트 타입 기본 도면' : r.kind === 'contractPaper' ? '실물 계약서 사진' : r.kind === 'asPhoto' ? 'AS 사진' : r.kind === 'signSnapshot' ? '서명 당시 계약서' : '입금 영수증 사진'),
+  paymentReceipts: (r) => (r.kind === 'aptPlan' ? '아파트 타입 기본 도면' : r.kind === 'contractPaper' ? '실물 계약서 사진' : r.kind === 'asPhoto' ? 'AS 사진' : r.kind === 'workConfirm' ? '시공 확인 서명' : r.kind === 'signSnapshot' ? '서명 당시 계약서' : '입금 영수증 사진'),
 };
 
 // 항목 이름 (없는 항목은 영문 이름 그대로)
@@ -183,7 +187,7 @@ const FIELDS = {
 };
 
 // 기록하지 않는 항목 (자동으로 바뀌는 값)
-const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'customerTokenAt', 'version', 'customerId', 'lineDone', 'settles', 'settlePrices', 'customerVisits', 'dayBefore', 'invite']);
+const SKIP = new Set(['updatedAt', 'createdAt', 'lastLoginAt', 'loginFailCount', 'lockedUntil', 'history', 'contractSeq', 'customerToken', 'customerTokenAt', 'version', 'customerId', 'lineDone', 'settles', 'settlePrices', 'customerVisits', 'dayBefore', 'engSeen', 'invite']);
 // 값은 숨기고 '변경'만 — 비밀번호·서명 등, 그리고 고객 개인정보(연락처·주소)·자유 메모는 기록에 다시 남기지 않음
 const HIDE_VALUE = new Set([
   'passwordHash',

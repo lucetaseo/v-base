@@ -28,6 +28,8 @@ import {
   requireFeature,
 } from './core.js';
 import { addHistory, assigneeOf, contractView } from './views.js';
+import { saveWorkConfirm, workConfirmView } from './workConfirm.js';
+import { seenSig, seenText } from '../utils/engSeen.js';
 import { ROLES, can } from '../auth/permissions.js';
 import { numberOf } from './numbering.js';
 import { MOBILE_STATUS, OFF_LABEL, hasFeature, scheduleSettingsOf } from '../constants.js';
@@ -500,6 +502,7 @@ function engineerContractView(db, me, c) {
     paperPhotoCount: c.paperPhotoCount || 0, // 실물 계약서 사진 수 (사진은 paperPhotos 로 따로)
     drawingCount: (c.drawings || []).length, // 도면 수 (기능 drawingField — 도면은 engineerApp.drawings 로 따로)
     install: contractInstallCount(c), // 설치 체크 { done, total }
+    confirm: workConfirmView(companyOf(db, me), c), // 시공 확인 서명 (기능 workConfirm)
     amounts: { actual: a.actual - a.canceled, paid: a.paid - a.refund, balance: a.balance }, // 현장 잔금 수령용 요약
     schedules: c.schedules.map((s, i) => ({
       stepIndex: i,
@@ -516,6 +519,34 @@ function engineerContractView(db, me, c) {
       ...(isMine(me, s) ? { scope: scopeOf(c), workRecord: s.workRecord || null } : {}),
     })),
   };
+}
+
+// ---------------- 바뀐 일정 표시 (기능 scheduleNotice) ----------------
+//   계약의 engSeen: { [기사번호]: { [회차]: '날짜|시간' } } — 기사가 [확인했어요]를 누른 때의 일정
+//   지금 일정과 다르면 '바뀜', 확인한 적 없으면 '새 일정', 확인했는데 내 일정이 아니게 되면(옮김·취소·삭제) '빠짐'
+//   오늘 이후 일정만 (끝난 회차 제외)
+function scheduleNoticesOf(db, me) {
+  const day = today();
+  const out = [];
+  db.contracts.forEach((c) => {
+    if (c.companyId !== me.companyId) return;
+    const live = !c.deletedAt && c.status !== '취소';
+    const seen = c.engSeen?.[me.engineerId] || {};
+    const steps = c.schedules || [];
+    const base = { contractId: c.id, category: c.category || '', customerName: c.customerName || '' };
+    steps.forEach((s, i) => {
+      if (!live || !isMine(me, s) || !s.date || s.date < day || s.mobileStatus === '시공완료' || c.status === '시공완료') return;
+      const sig = seenSig(s);
+      if (seen[i] === sig) return;
+      out.push({ ...base, stepIndex: i, kind: seen[i] ? 'changed' : 'new', sig, date: s.date, time: timeLabel(s) || '', before: seen[i] ? seenText(seen[i]) : null, address: formatAddress(c) });
+    });
+    Object.entries(seen).forEach(([i, sig]) => {
+      const s = steps[i];
+      if (seenText(sig).date < day || (live && s?.date && isMine(me, s))) return;
+      out.push({ ...base, stepIndex: Number(i), kind: 'gone', sig: '', date: seenText(sig).date, time: seenText(sig).time, before: null, address: '' });
+    });
+  });
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.contractId - b.contractId);
 }
 
 // 내 일정인지 (팀 배정이면 내 팀)
@@ -565,6 +596,44 @@ export const engineerApp = {
       );
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+  },
+
+  // 아직 확인 안 한 새 일정·바뀐 일정·빠진 일정 (기능 scheduleNotice)
+  async scheduleNotices() {
+    const { db, user } = await authorizeEngineer();
+    if (!hasFeature(companyOf(db, user), 'scheduleNotice')) return [];
+    return scheduleNoticesOf(db, user);
+  },
+
+  // [확인했어요]: items [{ contractId, stepIndex, sig }] — 화면을 연 뒤 또 바뀐 일정은 확인으로 치지 않음 → 남은 목록
+  //   contractIds: 그 계약들만 읽으려고 앞에 따로 받음 (handler 의 FOCUS_CALLS)
+  async ackSchedules(contractIds, items = []) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, 'scheduleNotice');
+    const now = new Map(scheduleNoticesOf(db, user).map((n) => [`${n.contractId}:${n.stepIndex}`, n]));
+    let n = 0;
+    (Array.isArray(items) ? items : []).slice(0, 300).forEach((x) => {
+      const hit = now.get(`${Number(x?.contractId)}:${Number(x?.stepIndex)}`);
+      if (!hit || hit.sig !== String(x.sig || '')) return;
+      const c = db.contracts.find((k) => k.id === hit.contractId);
+      const mine = { ...(c.engSeen?.[user.engineerId] || {}) };
+      if (hit.kind === 'gone') delete mine[hit.stepIndex];
+      else mine[hit.stepIndex] = hit.sig;
+      c.engSeen = { ...c.engSeen, [user.engineerId]: mine };
+      n += 1;
+    });
+    if (n) saveDb(db);
+    return scheduleNoticesOf(db, user);
+  },
+
+  // 시공 확인 서명 (기능 workConfirm): 내 계약의 시공이 끝났으면 고객이 기사 휴대폰에 서명
+  async confirmWork(contractId, input) {
+    const { db, user } = await authorizeEngineer();
+    const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
+    if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
+    saveWorkConfirm(db, c, input, { via: 'engineer', by: user.name });
+    saveDb(db);
+    return workConfirmView(companyOf(db, user), c);
   },
 
   // 계약 상세 (기사 본인에게 배정된 계약만) — 실장 계약 상세처럼 같은 계약자·현장 시공 묶음으로

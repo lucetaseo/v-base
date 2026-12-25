@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import { currentHasFeature, currentPurchaseCategories, exampleText } from '../constants.js';
 import { today } from '../utils/date.js';
 import { downloadExcel } from '../utils/excel.js';
+import StockOrderModal from '../components/StockOrderModal.jsx';
+import { orderNeed } from '../utils/stockOrder.js';
 
 // 통계정보 > 재고체크: 페인트·자재 품목별 현재고, 입고 / 사용 / 실사(실제로 세어 본 수량) 기록
 const MOVE_TYPES = [
@@ -38,7 +40,9 @@ function withBalance(moves = []) {
 
 // 재고체크 화면: 품목 목록 · 물품 사용/입고/실사 · 품목 등록
 export default function StockPage() {
-  const { can, handleError } = useAuth();
+  const { can, company, handleError } = useAuth();
+  const orderOn = currentHasFeature('stockOrder'); // 부족한 자재 주문서
+  const [orderOpen, setOrderOpen] = useState(false);
   const [rows, setRows] = useState([]);
   const [item, setItem] = useState(emptyItem);
   const [pickedId, setPickedId] = useState(null);
@@ -126,6 +130,9 @@ export default function StockPage() {
     setTimeout(() => qtyRef.current?.focus(), 300);
   };
   const lowCount = rows.filter((r) => r.active !== false && low(r)).length;
+  const orderCount = rows.filter((r) => r.active !== false && orderNeed(r, shortage[r.id]?.need) > 0).length; // 주문할 품목 수
+  // [주문함 지우기]: 취소했거나 잘못 표시했을 때
+  const clearOrdered = (r) => window.confirm(`[${r.name}] 주문 중 ${num(r.ordered.qty)}${r.unit} 표시를 지울까요?`) && run(() => stocks.setOrdered([{ id: r.id, qty: 0 }]));
   const shortCount = Object.values(shortage).filter((x) => x.short > 0).length;
 
   // 품목 저장 (새로 / 수정)
@@ -317,11 +324,16 @@ export default function StockPage() {
         <label className="eng-done-only">
           <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> 사용 안 함 포함
         </label>
+        {orderOn && (
+          <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={() => setOrderOpen(true)}>
+            🧾 부족한 자재 주문서{orderCount > 0 && ` (${orderCount})`}
+          </button>
+        )}
         {can('excel.export') && (
           <button
             type="button"
             className="btn-dark-lg sm"
-            style={{ marginLeft: 'auto' }}
+            style={orderOn ? undefined : { marginLeft: 'auto' }}
             onClick={() =>
               downloadExcel(
                 shown.map((r) => ({ 품목: r.name, 구분: r.category, 색상규격: r.spec, 현재고: r.qty, 단위: r.unit, 부족알림: r.minQty, 상태: low(r) ? '부족' : '', 메모: r.memo })),
@@ -387,6 +399,11 @@ export default function StockPage() {
                   <td className={`text-right nowrap bold-text ${low(r) ? 'text-red' : ''}`}>
                     {num(r.qty)} {r.unit}
                     {low(r) && ' · 부족'}
+                    {orderOn && r.ordered && (
+                      <button type="button" className="stock-ordered" title={`${r.ordered.by} · ${r.ordered.at.slice(0, 10)} — 누르면 표시를 지웁니다`} onClick={(e) => { e.stopPropagation(); clearOrdered(r); }}>
+                        주문 중 {num(r.ordered.qty)}
+                      </button>
+                    )}
                   </td>
                   <td className="text-right nowrap">{r.minQty ? `${num(r.minQty)} ${r.unit}` : '-'}</td>
                   {shortOn && (
@@ -437,6 +454,21 @@ export default function StockPage() {
           </tbody>
         </table>
       </div>
+
+      {orderOpen && (
+        <StockOrderModal
+          rows={rows}
+          shortage={shortage}
+          company={company}
+          canExcel={can('excel.export')}
+          onError={handleError}
+          onClose={() => setOrderOpen(false)}
+          onDone={() => {
+            setOrderOpen(false);
+            load();
+          }}
+        />
+      )}
 
       {picked && (
         <div className="stock-panel">

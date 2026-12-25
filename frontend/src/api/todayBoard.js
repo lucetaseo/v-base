@@ -1,6 +1,6 @@
 // ============================================================
 // 오늘 할 일 (기능 todayBoard) + 시공 전날 안내 (기능 dayBefore)
-//   흩어진 할 일을 한 화면에: 오늘·내일 시공, 기사 미배정, 서명 대기, 확정 안 된 도면, 처리할 자재 요청, 시공 끝난 잔금
+//   흩어진 할 일을 한 화면에: 오늘·내일 시공, 기사 미배정, 안 끝난 AS(기능 todayAs), 서명 대기, 확정 안 된 도면, 처리할 자재 요청, 시공 끝난 잔금
 //   '본인 계약만' 실장은 본인 계약만 (자재 요청도), 잔금은 금액 권한이 있을 때만
 //   시공 전날 안내: 그날 시공할 고객마다 보낼 글을 만들어 줌 — 복사하거나 휴대폰 문자로 보내고 [보냄] 표시 (자동 발송 아님)
 //     계약의 dayBefore: { [시공일]: { at, by } } — 시공일이 바뀌면 다시 안내해야 하므로 날짜마다 따로
@@ -55,6 +55,20 @@ function stepsBetween(db, list, from, to) {
   );
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.sort.localeCompare(b.sort) || a.id - b.id).map(({ sort, ...r }) => r); // eslint-disable-line no-unused-vars
 }
+
+// 아직 안 끝난 AS (한 계약에 여러 회차면 회차마다 한 줄) — date: 접수일, 담당 기사·방문일은 기능 asEngineer 일 때만
+const openAs = (list, withEngineer) =>
+  list.flatMap((c) =>
+    (c.asAt ? c.asLogs || [] : [])
+      .filter((l) => !l.doneAt)
+      .map((l) =>
+        rowOf(c, {
+          date: l.date || '',
+          note: String(l.request || '').split('\n')[0].slice(0, 80),
+          ...(withEngineer ? { engineer: l.engineerName || '', visit: l.visitDate || '', report: l.mobileStatus || '' } : {}),
+        }),
+      ),
+  );
 
 // 그날 안내할 고객들 — 같은 고객·현장의 여러 시공(조명·목공 등)은 한 줄로
 function noticesOf(db, user, company, date) {
@@ -122,6 +136,7 @@ export const todayBoard = {
       todayWork: box(soon.filter((r) => r.date === day)),
       tomorrowWork: box(soon.filter((r) => r.date === tomorrow)),
       unassigned: box(soon.filter((r) => !r.assigned && !r.done)),
+      as: on('as') && on('todayAs') ? box(openAs(list, on('asEngineer')).sort(byDate)) : null,
       sign: box(
         list
           .filter((c) => c.esign?.status === ESIGN_STATUS.WAITING)

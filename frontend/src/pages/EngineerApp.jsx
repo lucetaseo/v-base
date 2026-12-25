@@ -14,6 +14,8 @@ import { loginEntry } from './LoginPage.jsx';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
 import StepPhotos from '../components/StepPhotos.jsx';
+import ScheduleNotices, { NOTICE_LABEL } from '../components/ScheduleNotices.jsx';
+import WorkConfirm from '../components/WorkConfirm.jsx';
 import FieldDrawings from '../components/FieldDrawings.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
 import LineItems from '../components/LineItems.jsx';
@@ -243,6 +245,24 @@ function MySchedules() {
   useRefreshOnReturn(loadAs);
   const asPending = asItems.filter((a) => !a.visitDate).length;
   const [view, setView] = useState(memo.view); // calendar | upcoming | past
+  // 새 일정·바뀐 일정 (기능 scheduleNotice)
+  const noticeOn = currentHasFeature('scheduleNotice');
+  const [notices, setNotices] = useState([]);
+  const loadNotices = useCallback(() => {
+    if (noticeOn) engineerApp.scheduleNotices().then(setNotices).catch(() => {});
+  }, [noticeOn]);
+  useEffect(() => {
+    // 처음 열 때 확인할 일정 불러오기
+    loadNotices();
+  }, [loadNotices]);
+  useRefreshOnReturn(loadNotices);
+  // [확인했어요] → 남은 목록으로 바꿈
+  const ackNotices = (items) =>
+    engineerApp
+      .ackSchedules([...new Set(items.map((n) => n.contractId))], items.map(({ contractId, stepIndex, sig }) => ({ contractId, stepIndex, sig })))
+      .then(setNotices)
+      .catch(handleError);
+  const noticeOf = (s) => notices.find((n) => !s.isAs && n.kind !== 'gone' && n.contractId === s.contractId && n.stepIndex === s.stepIndex)?.kind;
   const [ym, setYm] = useState(memo.ym || [new Date().getFullYear(), new Date().getMonth() + 1]);
   const [picked, setPicked] = useState(memo.date || today());
   const [list, setList] = useState([]);
@@ -318,6 +338,7 @@ function MySchedules() {
 
   return (
     <div className="engineer-body">
+      {view !== 'as' && <ScheduleNotices items={notices} onAck={ackNotices} />}
       <div className="radio-btn-group engineer-view-tags">
         {tag('calendar', '달력')}
         {tag('upcoming', '앞으로 30일')}
@@ -391,7 +412,7 @@ function MySchedules() {
             <div className="engineer-card empty">{date === today() ? '오늘' : '이 날'} 배정된 일정이 없습니다.</div>
           )}
           {rows.map((s) => (
-            <ScheduleCard key={s.isAs ? `as-${s.contractId}-${s.asIndex}` : `${s.contractId}-${s.stepIndex}`} s={s} onReported={load} />
+            <ScheduleCard key={s.isAs ? `as-${s.contractId}-${s.asIndex}` : `${s.contractId}-${s.stepIndex}`} s={s} notice={noticeOf(s)} onReported={load} />
           ))}
         </section>
       ))}
@@ -456,7 +477,7 @@ function AsReportForm({ s, onReported }) {
 }
 
 // 시공 일정 카드: 위쪽을 누르면 계약 상세, 아래는 현장 보고(ReportForm)
-function ScheduleCard({ s, onReported }) {
+function ScheduleCard({ s, notice, onReported }) {
   if (s.isAs) return <AsScheduleCard s={s} onReported={onReported} />;
   const open = () => navigateForward(`/m/contract/${s.contractId}?step=${s.stepIndex}`);
   return (
@@ -465,6 +486,7 @@ function ScheduleCard({ s, onReported }) {
         <div className="engineer-card-top">
           <strong>{timeLabel(s) || '시간미정'}</strong>
           <span className="status-chip st-blue">{s.category} {s.workType !== '시공' ? `· ${s.workType}` : ''}</span>
+          {notice && <span className={`notice-chip ${notice}`}>{NOTICE_LABEL[notice]}</span>}
           <span className="sub-text">{s.stepIndex + 1}차{s.viaTeam ? ` · ${s.teamName}` : ''}</span>
           <span className="engineer-card-more">상세 ›</span>
         </div>
@@ -708,6 +730,8 @@ function ContractView({ id, step }) {
     <div className="engineer-body engineer-detail">
       {back}
       {tidy && reportBlock}
+      {/* 시공이 모두 끝나면 고객 확인 서명 (기능 workConfirm) */}
+      <WorkConfirm key={`wc${c.id}`} side="engineer" confirm={c.confirm} customerName={c.customerName} save={(v) => engineerApp.confirmWork(c.id, v).then(load)} />
 
       <h3 className="form-section-title">&gt; 계약정보</h3>
       <table className="info-grid">

@@ -1146,6 +1146,14 @@ function findStock(db, user, id) {
   return item;
 }
 
+// 주문한 자재가 들어옴 (기능 stockOrder): 주문함 수량에서 뺌, 다 들어오면 표시 지움
+function arrived(item, qty) {
+  if (!item.ordered) return;
+  const left = Math.round((item.ordered.qty - qty) * 100) / 100;
+  if (left > 0) item.ordered = { ...item.ordered, qty: left };
+  else delete item.ordered;
+}
+
 // 매입을 재고에서 빼기 (입고 기록 지우기)
 function unlinkPurchaseStock(db, user, purchase) {
   const item = db.stocks.find((r) => r.id === purchase.stockItemId && r.companyId === user.companyId);
@@ -1161,9 +1169,11 @@ function linkPurchaseStock(db, user, purchase, d) {
     delete purchase.stockQty;
     return;
   }
+  const first = !purchase.stockItemId; // 매입을 고칠 때는 주문 수량을 두 번 빼지 않음
   const item = findStock(db, user, itemId);
   const qty = qtyOf(d.stockQty, '입고 수량을 입력해 주세요.');
   if (!qty) throw new ApiError('입고 수량을 입력해 주세요.');
+  if (first) arrived(item, qty);
   item.moves.push({ id: nextId(db, 'stockMoves'), date: purchase.date, type: '입고', qty, memo: `매입: ${purchase.item}`, purchaseId: purchase.id, by: user.id, at: nowIso() });
   item.updatedAt = nowIso();
   Object.assign(purchase, { stockItemId: item.id, stockQty: qty });
@@ -1227,6 +1237,24 @@ export const stocks = {
     return stockNeeds(db, user);
   },
 
+  // 주문함 표시 (기능 stockOrder): list [{ id, qty }] — 품목의 ordered: { qty, at, by }, 0 이면 표시 지움. 이미 주문한 게 있으면 더함(add)
+  async setOrdered(list = [], add = false) {
+    const { db, user } = await authorize('stock.manage');
+    requireFeature(db, user, 'stocks');
+    requireFeature(db, user, 'stockOrder');
+    const rows = (Array.isArray(list) ? list : []).slice(0, 300);
+    if (!rows.length) throw new ApiError('주문한 품목을 골라 주세요.');
+    rows.forEach((x) => {
+      const item = findStock(db, user, x?.id);
+      const qty = Math.round((qtyOf(x.qty || 0, '주문 수량을 확인해 주세요.') + (add ? item.ordered?.qty || 0 : 0)) * 100) / 100;
+      if (qty) item.ordered = { qty, at: nowIso(), by: user.name };
+      else delete item.ordered;
+      item.updatedAt = nowIso();
+    });
+    saveDb(db);
+    return { ok: true };
+  },
+
   // 입출고 기록이 있는 품목은 기록 보존을 위해 삭제 대신 '사용 안 함'
   async removeItem(id) {
     const { db, user } = await authorize('stock.manage');
@@ -1248,6 +1276,7 @@ export const stocks = {
     const qty = qtyOf(d.qty, '수량을 0 이상으로 입력해 주세요.');
     if (!qty && d.type !== '실사') throw new ApiError('수량을 입력해 주세요.');
     item.moves.push({ id: nextId(db, 'stockMoves'), date, type: d.type, qty, memo: String(d.memo || '').trim(), by: user.id, at: nowIso() });
+    if (d.type === '입고') arrived(item, qty);
     item.updatedAt = nowIso();
     saveDb(db);
     return clone(presentStock(item));

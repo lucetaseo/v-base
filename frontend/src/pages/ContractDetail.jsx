@@ -17,6 +17,9 @@ import DiscountModal from '../components/DiscountModal.jsx';
 import { backdrop } from '../utils/backdrop.js';
 import ContractViewModal from '../components/ContractViewModal.jsx';
 import StatementModal from '../components/StatementModal.jsx';
+import EstimateModal from '../components/EstimateModal.jsx';
+import { WorkConfirmOffice } from '../components/WorkConfirm.jsx';
+import { engSeenState } from '../utils/engSeen.js';
 import CustomerDocsPanel from '../components/CustomerDocsPanel.jsx';
 import { PLAN_ACCEPT } from '../utils/planFile.js';
 import { PAPER_MAX } from '../components/PaperPhotos.jsx';
@@ -37,6 +40,12 @@ const usedRounds = (schedules = []) => {
   const used = [0, 1, 2, 3].filter((i) => schedules[i]?.date || schedules[i]?.assigneeName);
   return used.length ? used : [0];
 };
+// 기사님이 이 일정을 확인했는지 (기능 scheduleNotice) — 오늘 이후 배정된 회차만
+function EngSeen({ c, i }) {
+  const state = currentHasFeature('scheduleNotice') ? engSeenState(c, i) : '';
+  if (!state) return null;
+  return <span className={`eng-seen ${state}`}>{state === 'ok' ? '✓ 기사 확인' : '확인 전'}</span>;
+}
 // 상세 화면의 탭 이름
 const TABS = ['계약정보', '계약자', '시공관리', '상담내역'];
 
@@ -94,6 +103,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     setTimeout(() => document.querySelector('.dwg')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); // 도면 칸으로 내려감
     setPendingDrawing(null);
   }, [pendingDrawing, tab]);
+  const [estimateOf, setEstimateOf] = useState(null); // 견적서를 볼 계약 (기능 estimate)
   const [asPhotos, setAsPhotos] = useState(null); // AS 사진 크게 보기 { images, title }
   // AS 회차 사진 불러와 크게 보기
   const openAsPhotos = async (id, index) => {
@@ -408,6 +418,11 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
     <ContractMaterials key={selected.id} api={materialApi} schedules={selected.schedules || []} side="office" canStatus={can('material.manage')} onError={handleError} />
   );
 
+  // 시공 확인 서명 (기능 workConfirm)
+  const confirmSection = selected && currentHasFeature('workConfirm') && !selected.deletedAt && selected.status !== '취소' && (
+    <WorkConfirmOffice key={`wc${selected.id}`} contract={selected} canEdit={canDo('contract.edit', selected)} onChanged={load} onError={handleError} />
+  );
+
   const stepPhotoSection = selected && currentHasFeature('stepPhotos') && (
     <>
       <h3 className="form-section-title">&gt; 시공 사진 — {selected.category}</h3>
@@ -463,7 +478,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
             <td colSpan={2}>
               {usedRounds(selected.schedules).map((i) => (
                 <div key={i}>
-                  {CIRCLED[i]} : {selected.schedules[i]?.assigneeName || '미배정'}
+                  {CIRCLED[i]} : {selected.schedules[i]?.assigneeName || '미배정'} <EngSeen c={selected} i={i} />
                   {selected.schedules[i]?.mobileStatus && <span className="mobile-chip">{selected.schedules[i].mobileStatus}</span>}
                 </div>
               ))}
@@ -589,7 +604,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                 <td className="text-left nowrap">
                   {usedRounds(c.schedules).map((i) => (
                     <div key={i}>
-                      {CIRCLED[i]} : {c.schedules[i]?.assigneeName || '미배정'}
+                      {CIRCLED[i]} : {c.schedules[i]?.assigneeName || '미배정'} <EngSeen c={c} i={i} />
                     </div>
                   ))}
                 </td>
@@ -625,6 +640,9 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                       <button type="button" className="btn-dark-action" onClick={() => removeWork(c)}>삭제</button>
                     )}
                     <button type="button" className="btn-outline-action" onClick={() => setViewId(c.id)}>계약서</button>
+                    {currentHasFeature('estimate') && can('contract.amount') && !c.readOnly && (
+                      <button type="button" className="btn-outline-action" onClick={() => setEstimateOf(c)}>견적서</button>
+                    )}
                     {currentHasFeature('statement') && can('contract.amount') && !c.readOnly && (
                       <button type="button" className="btn-outline-action" onClick={() => setStatementOf(c)}>거래명세서</button>
                     )}
@@ -917,6 +935,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
           {workList}
           {workInfo}
           {stepPhotoSection}
+          {confirmSection}
           {settleSection}
           {materialSection}
           {progressSection}
@@ -1113,6 +1132,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
         />
       )}
       {asPhotos && <PhotoViewer images={asPhotos.images} title={asPhotos.title} onClose={() => setAsPhotos(null)} />}
+      {estimateOf && <EstimateModal contracts={[estimateOf]} company={company} onClose={() => setEstimateOf(null)} />}
       {statementOf && <StatementModal contract={statementOf} company={company} onClose={() => setStatementOf(null)} />}
       {viewId && <ContractViewModal contractId={viewId} onClose={() => setViewId(null)} onChanged={load} />}
     </div>

@@ -209,6 +209,8 @@ const READ_ONLY = new Set([
   'schedules.overlaps', // 시간 겹침 확인 (기능 overlapWarn)
   'contracts.signSnapshots', // 서명 당시 계약서 (기능 signSnapshot)
   'engineerApp.drawingLines', // 기사 도면 제품 설명 (기능 fieldProduct)
+  'engineerApp.scheduleNotices', // 새 일정·바뀐 일정 (기능 scheduleNotice)
+  'contracts.workConfirmSign', // 시공 확인 서명 그림 (기능 workConfirm)
   'photoArchive.photos',
   'engineerApp.colleagues',
   'engineerApp.asPhotos',
@@ -267,6 +269,7 @@ const LIGHT_TABLES = {
   'stocks.saveItem': ['stocks', 'products'], // 연결 상품 확인 (기능 stockShortage)
   'stocks.removeItem': ['stocks'],
   'stocks.addMove': ['stocks'],
+  'stocks.setOrdered': ['stocks'], // 주문함 표시 (기능 stockOrder)
   'stocks.removeMove': ['stocks'],
   'callLogs.save': ['callLogs'],
   'callLogs.remove': ['callLogs'],
@@ -308,7 +311,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.drawings', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'contracts.signSnapshots', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.drawings', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'contracts.signSnapshots', 'contracts.workConfirmSign', 'contracts.clearWorkConfirm', 'engineerApp.confirmWork', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'apartments.renamePlan', 'apartments.removePlan', 'apartments.planImages', 'apartments.remove']);
@@ -319,7 +322,7 @@ const CANNED_IMAGE_CALLS = new Set(['canned.images', 'canned.addImage', 'canned.
 const DRAWING_INFO_PHOTO_CALLS = new Set(['drawingInfo.photo', 'drawingInfo.setPhoto']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
-const SLIM_CALLS = new Set(['schedules.overlaps', 'contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary', 'todayBoard.notices', 'materials.stockBoard']);
+const SLIM_CALLS = new Set(['schedules.overlaps', 'engineerApp.scheduleNotices', 'contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary', 'todayBoard.notices', 'materials.stockBoard']);
 
 // 계약 하나(또는 고른 몇 건)를 보거나 고치는 요청: 그 계약만 전체로 읽고 나머지 계약은 긴 글·변경이력 없이 (트래픽·속도)
 //   다른 계약까지 고치게 되면 자동으로 전체를 다시 읽어 처음부터 처리 (touchedSlim) — 결과는 예전과 같음
@@ -327,6 +330,10 @@ const SLIM_CALLS = new Set(['schedules.overlaps', 'contracts.list', 'contracts.l
 const FOCUS_CALLS = new Set([
   'contracts.get',
   'contracts.signSnapshots',
+  'contracts.workConfirmSign',
+  'contracts.clearWorkConfirm',
+  'engineerApp.confirmWork',
+  'engineerApp.ackSchedules',
   'contracts.confirmDrawing',
   'contracts.customerDocs',
   'contracts.setCustomerDocs',
@@ -542,6 +549,7 @@ async function handleRpcOnce(req, attempt) {
     } else if (service === 'customerApp') {
       scope = { companyId: await companyIdForCustomer(client, name, args, ctx.session) }; // 고객모바일
       if (name === 'customerApp.drawings') Object.assign(scope, { receiptsFor: args[0], productPhotos: true }); // 도면 그림 + 제품 사진
+      if (name === 'customerApp.confirmWork') scope.receiptsFor = args[0]; // 시공 확인 서명 (기능 workConfirm)
       if (name === 'customerApp.documents') scope.receiptsFor = args[0]; // 내려받을 도면 그림
       if (name === 'customerApp.requestTax') scope.receiptsFor = args[0]; // 사업자등록증 사진 (한 장 — 새로 올리면 바꿈)
       if (name === 'customerApp.drawingInfoPhoto') scope.receiptsFor = [DRAWING_INFO_SLOT]; // 도면 아이콘 예시 사진 (기능 drawingInfo)

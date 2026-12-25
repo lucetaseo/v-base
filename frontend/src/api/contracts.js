@@ -3,6 +3,7 @@
 //   GET/POST/PATCH/DELETE /api/contracts ...
 // ============================================================
 
+import { WORK_CONFIRM_KIND, saveWorkConfirm, workConfirmView } from './workConfirm.js';
 import { loadDb, saveDb, nextId, publicBaseUrl, clientInfo, getSession, setSession, alimtalkGateway, hashPassword, ocrGateway } from './runtime.js';
 import { ApiError, authorize, authorizeAny, clone, companyOf, findContract, findReadableContract, ownsContract, readableContracts, requireFeature, isLoginIdTaken, nowIso, validatePassword, visibleContracts } from './core.js';
 import { addHistory, assigneeOf, contractListView, contractView, hideAmounts } from './views.js';
@@ -1503,6 +1504,29 @@ export const contracts = {
     return { contracts: views, token, url: token ? signUrlOf(token) : '' };
   },
 
+  // 시공 확인 서명 그림 (기능 workConfirm) → { image } — 누가·언제는 계약의 workConfirm 에
+  async workConfirmSign(id) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'workConfirm');
+    const c = findReadableContract(db, user, id);
+    const r = (db.paymentReceipts || []).find((x) => x.contractId === c.id && x.kind === WORK_CONFIRM_KIND);
+    if (!r) throw new ApiError('시공 확인 서명이 없습니다.', 'NOT_FOUND');
+    return { image: r.image };
+  },
+
+  // 시공 확인 서명 지우기 (잘못 받았을 때) — 지우면 다시 받을 수 있음
+  async clearWorkConfirm(id) {
+    const { db, user } = await authorize('contract.edit');
+    requireFeature(db, user, 'workConfirm');
+    const c = findContract(db, user, id);
+    if (!c.workConfirm) throw new ApiError('시공 확인 서명이 없습니다.', 'NOT_FOUND');
+    addHistory(c, user, '시공 확인 서명 지움', [{ label: '서명자', from: c.workConfirm.name, to: '' }]);
+    delete c.workConfirm;
+    db.paymentReceipts = (db.paymentReceipts || []).filter((x) => !(x.contractId === c.id && x.kind === WORK_CONFIRM_KIND));
+    saveDb(db);
+    return contractView(c, user, db);
+  },
+
   // 서명 당시 계약서들 (기능 signSnapshot, 최근 것부터) — 금액 권한이 없으면 금액을 가림
   async signSnapshots(id) {
     const { db, user } = await authorize('contract.view');
@@ -1671,7 +1695,7 @@ export const esign = {
 //   다시 서명받으면 한 줄 더 쌓임 (예전 것도 남음). 도면 그림은 넣지 않음
 const SNAPSHOT_KIND = 'signSnapshot';
 // 계약서에 필요 없는 사무실 자료 (고객 서명 화면·보관본에서 모두 뺌)
-const INNER_FIELDS = ['customerToken', 'customerTokenAt', 'customerVisits', 'lineDone', 'settles', 'settlePrices', 'scheduleMemo', 'taxRequest', 'asLogs', 'review', 'links', 'dayBefore'];
+const INNER_FIELDS = ['engSeen', 'workConfirm', 'customerToken', 'customerTokenAt', 'customerVisits', 'lineDone', 'settles', 'settlePrices', 'scheduleMemo', 'taxRequest', 'asLogs', 'review', 'links', 'dayBefore'];
 const SNAPSHOT_DROP = [...INNER_FIELDS, 'history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'drawings', 'contractFiles', 'customerDocs'];
 
 function saveSignSnapshot(db, company, list, signature) {
@@ -1922,6 +1946,7 @@ function customerContractView(db, c) {
     drawingCount: customerSeesDrawings(db, c) ? customerDrawingList(db, c).length : 0, // 고객 도면 보기 (기능 drawings + customerDrawings, 확정된 것만)
     docCount: customerDocCount(db, c), // 고객이 내려받을 수 있는 문서 수 (기능 customerDocs)
     bank: a.balance > 0 ? bankText(company) : '', // 잔금 입금 계좌 (기능 bankAccount)
+    confirm: workConfirmView(company, c), // 시공 확인 서명 (기능 workConfirm)
     install: customerInstall(company, c), // 설치 진행 { done, total } (기능 customerInstall — 기사가 도면에서 설치 체크한 수)
   };
 }
@@ -2049,6 +2074,17 @@ export const customerApp = {
       });
     if (n) saveDb(db);
     return { recorded: n };
+  },
+
+  // 시공 확인 서명 (기능 workConfirm): 시공이 끝난 내 계약에 고객이 직접 서명 → 바뀐 계약
+  async confirmWork(id, input) {
+    const db = await loadDb();
+    const cust = await customerSession(db);
+    const c = db.contracts.find((x) => x.id === Number(id) && ownedBy(x, cust));
+    if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
+    saveWorkConfirm(db, c, input, { via: 'customer', by: '' });
+    saveDb(db);
+    return customerContractView(db, c);
   },
 
   // 시공 도면 (읽기 전용) + 상품 줄별 제품 설명(이름·수량·내용·사양·사진) — 아이콘을 누르면 그 제품 카드

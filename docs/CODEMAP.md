@@ -89,6 +89,11 @@
 | `unpaidFilter` | 잔금 남은 계약만 보기 (화면만) | — | pages/ContractPage.jsx `unpaid`·`rememberUnpaidOnly` |
 | `todayBoard`·`dayBefore` | 오늘 할 일 화면 · 시공 전날 안내 (계약 `dayBefore`, 업체 `dayBeforeText`) | api/todayBoard.js | pages/TodayPage.jsx, components/DayBeforeNotice.jsx |
 | `materialStockView` | 자재요청에서 남은 자재 창 | api/materials.js `stockBoard`·`canSeeStock`·`stockNeeds` | components/StockLeftModal.jsx, pages/MaterialPage.jsx |
+| `todayAs` | 오늘 할 일에 안 끝난 AS | api/todayBoard.js `openAs` | pages/TodayPage.jsx |
+| `scheduleNotice` | 기사님께 새·바뀐·빠진 일정 표시, [확인했어요] (계약 `engSeen`) | api/schedule.js `scheduleNoticesOf`·`engineerApp.scheduleNotices`·`ackSchedules` | components/ScheduleNotices.jsx, utils/engSeen.js, ContractDetail `EngSeen` |
+| `estimate` | 견적서 (화면만, 등록 화면은 저장 전 내용으로) | — | components/EstimateModal.jsx |
+| `stockOrder` | 부족한 자재 주문서 · 주문함 표시 (재고 품목 `ordered`, 입고하면 줄어듦) | services.js `stocks.setOrdered`·`arrived` | components/StockOrderModal.jsx, utils/stockOrder.js |
+| `workConfirm` | 시공 확인 서명 (계약 `workConfirm`, 그림은 사진 표 kind `workConfirm`) | api/workConfirm.js, `engineerApp.confirmWork`·`customerApp.confirmWork`·`contracts.workConfirmSign`·`clearWorkConfirm` | components/WorkConfirm.jsx, SignPad.jsx |
 
 스위치 목록 원본: `constants.js` 의 `FEATURES` (세부 기능은 `parent: '큰 기능'` — `hasFeature` 가 큰 기능이 꺼지면 false, 세부 기본은 켜짐) / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
 

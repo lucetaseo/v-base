@@ -8777,3 +8777,228 @@ button.today-who {
 .stock-left-row.low .stock-left-qty {
   color: #b91c1c;
 }
+/* 기사 확인할 일정 (기능 scheduleNotice) */
+.eng-notices {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 10px;
+}
+.eng-notices-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.eng-notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid #fde68a;
+}
+.eng-notices-top + .eng-notice {
+  margin-top: 8px;
+}
+.eng-notice-main {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1e293b;
+  text-align: left;
+  word-break: keep-all;
+  background: none;
+  border: 0;
+}
+.eng-notice-main small {
+  display: block;
+  font-size: 13px;
+  color: #64748b;
+}
+.eng-notice-main .gone {
+  text-decoration: line-through;
+}
+.eng-notice .btn-confirm {
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.notice-chip {
+  margin-right: 5px;
+  display: inline-block;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  background: #2563eb;
+  border-radius: 10px;
+}
+.notice-chip.changed {
+  background: #c2410c;
+}
+.notice-chip.gone {
+  background: #64748b;
+}
+.eng-seen {
+  font-size: 12px;
+  color: #b45309;
+}
+.eng-seen.ok {
+  color: #15803d;
+}
+/* 시공 확인 서명 (기능 workConfirm) */
+.work-confirm {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+}
+.work-confirm.done {
+  display: block;
+}
+.work-confirm p {
+  margin: 0;
+  word-break: keep-all;
+}
+.work-confirm label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.work-confirm .input-text {
+  box-sizing: border-box;
+  width: 100%;
+}
+.work-confirm-btns {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+}
+.work-confirm-btns button {
+  min-height: 46px;
+}
+.work-confirm-office {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.work-confirm-office p {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* 견적서 (기능 estimate) */
+.est-opts {
+  align-items: flex-end;
+}
+.est-note {
+  flex: 1 1 260px;
+}
+.est-note textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+}
+.est-note-print {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+/* 부족한 자재 주문서 (기능 stockOrder) */
+.stock-order-body {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+}
+.stock-order-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 2px;
+  border-bottom: 1px solid #eef2f7;
+}
+.stock-order-row.off {
+  opacity: 0.55;
+}
+.stock-order-row label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+}
+.stock-order-row small {
+  display: block;
+  font-size: 13px;
+  color: #64748b;
+}
+.stock-order-row .input-text {
+  width: 72px;
+}
+.stock-order-add {
+  margin: 8px 0;
+  max-width: 100%;
+}
+.stock-order-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.stock-order-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.stock-order-fields .input-text {
+  box-sizing: border-box;
+  width: 100%;
+}
+.stock-order-text {
+  margin: 10px 0 0;
+  padding: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  white-space: pre-wrap;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+.stock-ordered {
+  display: block;
+  margin-left: auto;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: #1d4ed8;
+  cursor: pointer;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+}
+/* 창(견적서·거래명세서·계약서 보기)을 인쇄할 때: 뒤 화면을 아예 빼서 같은 장이 반복되거나 긴 문서가 잘리지 않게 */
+@media print {
+  body:has(.modal-overlay .printable) *:not(:has(.printable)):not(.modal-overlay .printable):not(.modal-overlay .printable *) {
+    display: none !important;
+  }
+  .modal-overlay:has(.printable) {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .modal-overlay .printable {
+    overflow: visible !important;
+  }
+  /* 여러 쪽일 때 합계 줄은 마지막에 한 번만 */
+  .stmt-items tfoot {
+    display: table-row-group;
+  }
+  .stmt-items tr {
+    break-inside: avoid;
+  }
+}
