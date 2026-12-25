@@ -22,7 +22,7 @@
 | `fair` | 박람회 일정 | api/schedule.js `fairs` | components/ScheduleManagement.jsx, App.jsx |
 | `as` · `asEngineer` · `asReport` | AS 관리·담당 기사·기사 보고 | api/contracts.js `setAs`, api/schedule.js | pages/ContractPage.jsx, ContractDetail.jsx, components/AsModal.jsx, pages/EngineerApp.jsx |
 | `workRecord` | 기사 시공 기록 | api/schedule.js | pages/EngineerApp.jsx |
-| `alimtalk` | 알림톡 | api/contracts.js `notifications`, server/bizgo.js | pages/settings/AlimtalkSettings.jsx, ContractDetail.jsx |
+| `alimtalk` | 알림톡 | api/contracts.js `notifications`, server/bizgo.js, utils/alimtalk.js(업체별 문구·버튼 주소 `alimtalkTemplates` — 더좋은집은 승인받은 그대로) | pages/settings/AlimtalkSettings.jsx, ContractDetail.jsx |
 | `manager` · `customer` | 상담실장 /t · 고객 /c | api/services.js `auth`, api/sessionSlots.js | pages/ConsultHome.jsx, CustomerApp.jsx |
 | `auditUndo` | 수정로그 되돌리기 | api/services.js `auditLogs`, api/audit.js | pages/settings/AuditLogPage.jsx |
 | `fastLoad` · `parallelSave` · `photoStorage` | 서버 성능·사진 저장소 | server/handler.js, server/pg.js, server/photoStore.js | — |

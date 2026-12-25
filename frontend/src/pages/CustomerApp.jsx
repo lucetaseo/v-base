@@ -66,7 +66,7 @@ export default function CustomerApp({ companyCode, token }) {
     (async () => {
       if (token) {
         try {
-          const d = await customerApp.linkLogin(token);
+          const d = await customerApp.linkLogin(token, companyCode);
           navigate('/c', { replace: true }); // 주소창에 고유값이 남지 않게
           return done(d, 'link');
         } catch (e) {

@@ -1942,13 +1942,14 @@ export const customerApp = {
   },
 
   // 알림톡 링크 (/{업체}/c/{고유값}) — 계약의 고객으로 바로 로그인
-  async linkLogin(token) {
+  //   companyCode: 연 주소의 업체 (틀린 링크일 때 그 업체에 맞는 안내를 하려고)
+  async linkLogin(token, companyCode = '') {
     const db = await loadDb();
     // 고객확인페이지 값, 또는 서명 링크 값(지금·예전)으로도 들어올 수 있게 (알림톡 #{ecode} 가 어느 값이든 열림)
     const t = String(token || '');
     const byCustomer = t ? db.contracts.find((x) => !x.deletedAt && x.customerToken === t) : null;
     const c = byCustomer || (t ? db.contracts.find((x) => !x.deletedAt && (x.esign?.token === t || (x.esign?.pastTokens || []).includes(t))) : null);
-    const company0 = c && db.companies.find((x) => x.id === c.companyId);
+    const company0 = db.companies.find((x) => (c ? x.id === c.companyId : !!companyCode && x.code === String(companyCode)));
     if (!c) throw new ApiError(hasFeature(company0, 'customerLinkOnly') ? '유효하지 않은 링크입니다. 업체에 새 링크를 요청해 주세요.' : '유효하지 않은 링크입니다. 이름과 휴대폰번호로 로그인해 주세요.', 'NOT_FOUND');
     // 기능 customerLinkExpiry: 30일 지난 링크는 열리지 않음
     if (byCustomer ? customerTokenExpired(db, c) : esignLinkExpired(db, c)) throw new ApiError(LINK_EXPIRED_MSG, 'LINK_EXPIRED');

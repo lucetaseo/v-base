@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { notifications } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { formatPhone } from '../../utils/format.js';
-import { ALIMTALK_TEMPLATES } from '../../utils/alimtalk.js';
+import { alimtalkTemplates } from '../../utils/alimtalk.js';
 
 // 운영자(super) > 알림톡연결: 비즈고 연결 확인 + 업체·브랜드별 템플릿 코드 + 승인된 템플릿으로 시험 발송
 //   API Key 는 Vercel 환경변수(BIZGO_API_KEY)에만 — 이 화면에서는 보이지도 입력받지도 않음
@@ -202,11 +202,28 @@ export default function AlimtalkSettings() {
                       {cfg.senderKey && !/^[0-9A-Za-z]{30,}$/.test(cfg.senderKey) && <p className="text-red">발신프로필 키 형식이 아닙니다 (보통 40자리 영문·숫자).</p>}
                     </td>
                   </tr>
-                  {Object.entries(ALIMTALK_TEMPLATES).map(([k, t]) => (
+                  {Object.entries(alimtalkTemplates(status?.companies?.find((c) => String(c.id) === String(companyId)), window.location.origin)).map(([k, t]) => (
                     <tr key={k}>
                       <td className="label-col">{t.label}</td>
                       <td className="input-col">
                         <input className="input-text" value={cfg.codes[k] || ''} onChange={(e) => setCfg(b, { codes: { ...cfg.codes, [k]: e.target.value.trim() } })} placeholder="템플릿 코드" />
+                        {/* 비즈고에 새로 등록할 때 그대로 옮겨 적을 문구·버튼 주소 (업체마다 다름) */}
+                        <details className="gw-tpl">
+                          <summary>비즈고에 등록할 문구 · 버튼 주소</summary>
+                          {t.title && (
+                            <p>
+                              강조 제목: <b>{t.title}</b>
+                              <br />
+                              부제목: <b>{t.subtitle}</b>
+                            </p>
+                          )}
+                          <pre>{t.body}</pre>
+                          {t.buttons.map((x) => (
+                            <p key={x.name}>
+                              버튼 [{x.name}] <code>{x.url}</code>
+                            </p>
+                          ))}
+                        </details>
                       </td>
                     </tr>
                   ))}

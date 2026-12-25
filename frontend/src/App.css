@@ -8542,3 +8542,9 @@ a.import-no:hover {
 .field-dwg-mode { display: flex; gap: 6px; margin: 8px 0 4px; }
 .field-dwg-mode button { flex: 1; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 600; color: #475569; cursor: pointer; }
 .field-dwg-mode button.on { background: #1a6fe0; border-color: #1a6fe0; color: #fff; }
+/* 알림톡연결: 비즈고에 등록할 문구·버튼 주소 */
+.gw-tpl { margin-top: 6px; font-size: 13px; color: #475569; }
+.gw-tpl summary { cursor: pointer; color: #1d4ed8; }
+.gw-tpl pre { margin: 6px 0; padding: 8px 10px; border-radius: 6px; background: #f1f5f9; white-space: pre-wrap; font: inherit; }
+.gw-tpl p { margin: 6px 0; }
+.gw-tpl code { overflow-wrap: anywhere; }

@@ -42,7 +42,7 @@ export default function KakaoModal({ contract, initialTemplate = '기사배정',
       .then((r) => setCustomerToken(r.token))
       .catch(() => {});
   }, [contract.id, effectiveTarget]);
-  const msg = buildAlimtalk(key, { contract, schedule: engineer, signUrl, customerToken });
+  const msg = buildAlimtalk(key, { contract, schedule: engineer, signUrl, customerToken }, company, window.location.origin);
   const message = msg.text;
   const needSign = template === '서명요청' && !signUrl;
 

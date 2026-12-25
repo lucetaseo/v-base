@@ -4812,3 +4812,33 @@ test('도면 아이콘 정보 (drawingInfo): 설정에서 설명·예시 사진 
     await sup.ok('companies', 'update', good.id, { features: {} });
   }
 });
+
+test('알림톡 문구·버튼 주소: 더좋은집은 승인받은 그대로, 다른 업체는 업체 이름·업체 주소', async () => {
+  const { ALIMTALK_TEMPLATES, alimtalkTemplates, buildAlimtalk } = await import('../frontend/src/utils/alimtalk.js');
+  assert.deepEqual(alimtalkTemplates({ code: 'thegood', name: '더좋은집' }, 'https://x.test'), ALIMTALK_TEMPLATES);
+  const t = alimtalkTemplates({ code: 'arte', name: '아르떼' }, 'https://x.test/');
+  assert.equal(t.기사배정_기사.subtitle, '아르떼');
+  assert.equal(t.기사배정_기사.buttons[0].url, 'https://x.test/arte/m');
+  assert.equal(t.계약완료.buttons[0].url, 'https://x.test/arte/c/?q=#{ecode}');
+  assert.equal(t.서명요청.buttons[0].url, 'https://x.test/e/?q=#{ecode}');
+  assert.ok(!/thegood|veritybase|좋은집/.test(JSON.stringify(t)), '다른 업체 이름·주소가 남지 않음');
+  const m = buildAlimtalk('계약완료', { contract: { customerName: '홍길동' }, customerToken: 'tok1' }, { code: 'arte', name: '아르떼' }, 'https://x.test');
+  assert.equal(m.buttons[0].url, 'https://x.test/arte/c/?q=tok1');
+});
+
+test('틀린 고객 링크 안내: 링크로만 들어오는 업체는 새 링크 요청, 아니면 이름·번호 로그인', async () => {
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  try {
+    const a = await client()('customerApp', 'linkLogin', 'wrong-token', 'thegood');
+    assert.equal(a.status, 404);
+    assert.match(JSON.stringify(a), /이름과 휴대폰번호/);
+    await sup.ok('companies', 'update', good.id, { features: { customerLinkOnly: true } });
+    const b = await client()('customerApp', 'linkLogin', 'wrong-token', 'thegood');
+    assert.equal(b.status, 404);
+    assert.match(JSON.stringify(b), /업체에 새 링크를 요청/);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});

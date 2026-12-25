@@ -5,6 +5,9 @@
 //   비즈고에서 문구를 바꾸면 여기 body/title/buttons 도 똑같이 바꿔야 합니다.
 //   #{이름} 칸은 보낼 때 계약 정보로 채워집니다 (variablesFor).
 //
+//   ※ 아래 문구·주소는 더좋은집(thegood)이 이미 승인받은 것 — 그대로 둠.
+//     다른 업체는 alimtalkTemplates(업체, 사이트 주소)가 업체 이름·업체 주소로 바꿔 줌 → 비즈고에 새로 등록할 때 이 값을 씀
+//
 //   비즈고 템플릿 코드·카카오톡 채널은 업체·브랜드마다 운영자(super) > 알림톡연결에서 입력 (업체 설정에 저장)
 // ============================================================
 
@@ -42,6 +45,23 @@ export const ALIMTALK_TEMPLATES = {
   },
 };
 
+// 업체에 맞는 템플릿: 더좋은집은 승인받은 그대로, 다른 업체는 부제목 = 업체 이름, 버튼 = 지금 사이트의 그 업체 주소
+const APPROVED_CODE = 'thegood';
+export function alimtalkTemplates(company, siteUrl) {
+  if (!company?.code || company.code === APPROVED_CODE) return ALIMTALK_TEMPLATES;
+  const site = String(siteUrl || '').replace(/\/+$/, '');
+  return Object.fromEntries(
+    Object.entries(ALIMTALK_TEMPLATES).map(([k, t]) => [
+      k,
+      {
+        ...t,
+        ...(t.subtitle ? { subtitle: company.name || '' } : {}),
+        buttons: t.buttons.map((b) => ({ ...b, url: b.url.replace(ALIMTALK_BASE_URL, site).replace(`/${APPROVED_CODE}/`, `/${company.code}/`) })),
+      },
+    ]),
+  );
+}
+
 // 화면의 (템플릿, 받는 사람) → 알림톡 템플릿 키
 export const templateKeyOf = (template, target) => (template === '기사배정' ? `기사배정_${target === '기사' ? '기사' : '고객'}` : template);
 
@@ -63,9 +83,9 @@ export function variablesFor({ contract, schedule, signUrl, customerToken }, key
   };
 }
 
-// 실제로 나갈 메시지 (미리보기·발송 공용)
-export function buildAlimtalk(key, ctx) {
-  const t = ALIMTALK_TEMPLATES[key];
+// 실제로 나갈 메시지 (미리보기·발송 공용) — company·siteUrl 로 업체에 맞는 문구·주소
+export function buildAlimtalk(key, ctx, company, siteUrl) {
+  const t = alimtalkTemplates(company, siteUrl)[key];
   const vars = variablesFor(ctx, key);
   return {
     key,
