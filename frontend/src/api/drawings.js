@@ -275,6 +275,16 @@ export function lineLooks(db, c) {
   });
 }
 
+// 계약 품목 줄마다 제품 설명 (이름·수량·내용·사양·사진, 금액 없음) — 고객 도면(customerApp.drawings)·기사 도면(engineerApp.drawingLines) 공통
+export function productLines(db, c) {
+  const photoOf = (pid) => (db.paymentReceipts || []).find((r) => r.kind === 'productPhoto' && r.productId === pid && r.companyId === c.companyId)?.image || '';
+  const looks = lineLooks(db, c);
+  return (c.lineItems || []).map((l, i) => {
+    const p = l.productId ? db.products.find((x) => x.id === l.productId && x.companyId === c.companyId) : null;
+    return { name: l.name, qty: l.qty, detail: l.detail || '', spec: p?.spec || '', photo: p?.hasPhoto ? photoOf(p.id) : '', ...looks[i] };
+  });
+}
+
 // 아파트 이름 비교용 (띄어쓰기·대소문자 무시)
 const aptKey = (s) => String(s || '').replace(/\s+/g, '').toLowerCase();
 

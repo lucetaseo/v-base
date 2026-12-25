@@ -81,12 +81,14 @@ export const FEATURES = [
   { key: 'paintContract', label: '신화탄성 탄성·페인트 계약서 (시공장소·품질보증·구역, 곰팡이방지·AS보장·후기 페이백, 업체 정보 칸)', on: true },
   { key: 'photoStorage', label: '사진 전용 저장소 (새 사진을 DB 대신 사진 저장소에)', on: true },
   { key: 'stepPhotos', label: '시공 사진 (시공 1~4차 회차마다 사진 올리기 · 기사모바일·계약 상세)', on: true },
+  { key: 'photoThumb', parent: 'stepPhotos', label: '시공 사진 작은 미리보기 (새로 올리는 사진부터 작은 그림을 함께 저장 — 목록이 빨리 열림)', on: true },
   { key: 'drawings', label: '시공 도면 (공간별 도면에 조명 아이콘 · 도형 · 글자, 제품 연결, 범례)', on: true },
   { key: 'statement', label: '거래명세서 (계약 상세 → 인쇄 / PDF 저장, 공급자는 업체 정보)', on: false },
   { key: 'bankAccount', label: '입금 계좌 (업체 정보에 은행·계좌번호·예금주 → 거래명세서 아래와 고객 화면 \'남은 잔금\' 옆에 표시)', on: false },
   { key: 'contractScan', label: '계약서 스캔 (종이 계약서 사진 → AI 가 계약 등록 칸 채우기, 사람이 확인 후 저장 · 서버 키 필요)', on: false },
   { key: 'contractScanPages', parent: 'contractScan', label: '계약서 스캔 여러 장 (여러 쪽 계약서를 최대 3장 한 번에 골라 함께 읽음)', on: true },
   { key: 'dataExport', label: '전체 자료 내려받기 (설정 > 업체 관리자가 계약·고객 등 전체 자료를 엑셀 + 자료 파일로 백업)', on: true },
+  { key: 'dataExportPhotos', parent: 'dataExport', label: '전체 자료에 설명용 사진도 넣기 (상품 사진 · 도면 아이콘 예시 사진 · 상담 문구 그림 · 아파트 타입 기본 도면)', on: true },
   { key: 'recentList', label: '계약 목록은 최근 1년만 받기 (진행 중·검색·기간 지정은 전체 — 계약이 쌓여도 목록이 무거워지지 않게)', on: true },
   { key: 'drawingConfirm', label: '도면 확정 후 고객 공개 (확정한 도면만 고객 화면·계약서에 — 고치면 다시 확정)', on: true },
   { key: 'customerDocs', label: '고객 문서 내려받기 (계약마다 계약서·확정 도면·거래명세서·파일 중 고른 것만 고객이 받음)', on: true },
@@ -139,6 +141,7 @@ export const FEATURES = [
   { key: 'drawingEasy', label: '도면 3단계 (기사모바일 도면 보기·설치 체크 · 돌리기·뒤집기 · 맞춤·격자 배치)', on: false },
   { key: 'drawingField', parent: 'drawingEasy', label: '기사모바일 도면 보기 + 설치 체크 (아이콘을 눌러 설치 완료 표시 → 사무실 계약 상세에 설치 N/M)', on: true },
   { key: 'customerInstall', parent: 'drawingField', label: '고객 페이지 설치 진행 (고객확인 화면에 \'설치 N/M 완료\' 막대 — 기사가 도면에서 설치 체크한 수)', on: true },
+  { key: 'fieldProduct', parent: 'drawingField', label: '기사 도면에서 제품 사진·사양 보기 (상품관리에 넣은 사진·사양 — [정보 보기]에서 아이콘을 누르면)', on: true },
   { key: 'drawingRotate', parent: 'drawingEasy', label: '돌리기·뒤집기 (아이콘 45° 돌리기 · 고른 것 묶음 90° 돌리기 · 좌우/상하 뒤집기)', on: true },
   { key: 'drawingAlign', parent: 'drawingEasy', label: '맞춤 더하기 (왼쪽·오른쪽·위·아래 맞춤 · 도면 가운데로 · 격자로 고르게 배치 — 여러 개 선택 기능 drawingMulti 와 함께)', on: true },
   { key: 'drawingInfo', parent: 'drawings', label: '도면 아이콘 정보 (설정 › 도면 아이콘 정보에서 아이콘 종류마다 설명·예시 사진 → 사무실·기사·고객 도면에서 아이콘을 누르면 보임)', on: true },
@@ -173,6 +176,8 @@ export const FEATURES = [
   { key: 'helpGuide', label: "사용법 안내 버튼 (도면·자재 요청·기사 정산·품목 완료 사진 제목 옆 [사용법 ?] — 누르면 순서 3~4줄)", on: true },
   { key: 'uiTidy', label: '화면 보기 편하게 (휴대폰: 계약 검색 조건 접기·상단 줄이기·메뉴 옆으로 밀기 표시, 계약 상세 탭 한 줄, 일정 달력 기사 칸 한 줄)', on: true },
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
+  { key: 'overlapWarn', label: '기사 시간 겹침 알림 (같은 기사·팀이 같은 날 1시간 안에 다른 현장이 있으면 저장 전에 물어봄 — 막지는 않음)', on: true },
+  { key: 'signSnapshot', label: '서명 당시 계약서 보관 (고객이 서명한 순간의 품목·금액을 그대로 남김 — 계약서 보기에서 [서명 당시 계약서])', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)
 export function hasFeature(company, key) {

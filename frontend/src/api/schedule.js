@@ -37,7 +37,7 @@ import { formatAddress } from '../utils/format.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
 import { engineerMaterials } from './materials.js';
 import { engineerSettle, syncInstallDone } from './settlements.js';
-import { contractInstallCount, fieldDrawings, setInstalled } from './drawings.js';
+import { contractInstallCount, fieldDrawings, productLines, setInstalled } from './drawings.js';
 
 // 업체의 일정 설정 (없는 칸은 기본값)
 export const settingsOf = (company) => ({ ...DEFAULT_SCHEDULE_SETTINGS, ...(company?.scheduleSettings || {}) });
@@ -80,6 +80,45 @@ function wholeTeamOff(db, companyId, teamId, date, slot, extraOff) {
     const off = db.engineerOffs.find((o) => o.companyId === companyId && o.engineerId === m.id && o.date === date);
     return off && offBlocks(off.period, slot);
   });
+}
+
+// ---------------- 시간 겹침 알림 (기능 overlapWarn) — 막지 않고 알려만 줌 ----------------
+export const OVERLAP_MINUTES = 60; // 시작 시간이 이보다 가까우면 겹침으로 봄
+const minutesOf = (t) => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? Number(t.split(':')[0]) * 60 + Number(t.split(':')[1]) : null);
+// 같은 집(고객 연락처·현장이 같음)의 다른 시공인지 — 줄눈·청소를 한 번에 하는 경우라 겹침이 아님
+const homeKey = (c) => [String(c.customerPhone || '').replace(/\D/g, ''), c.aptName, c.dong, c.ho].map((v) => String(v || '').trim()).join('|');
+const stepKey = (s) => [s?.date, s?.time, s?.assignType === 'team' ? `t${s?.teamId}` : `e${s?.engineerId}`].join('|');
+
+// 이 회차들과 같은 기사·팀이 비슷한 시간에 잡힌 다른 현장들 (바뀐 회차만, 시간을 정한 일정끼리만)
+//   기사 개인 배정과 그 기사가 속한 팀 배정도 서로 겹침으로 봄
+export function findOverlaps(db, user, { contractId, schedules = [], ...home }) {
+  const mine = contractId ? db.contracts.find((c) => c.id === Number(contractId) && c.companyId === user.companyId) : null;
+  const homeOf = homeKey({ ...(mine || {}), ...home });
+  const visible = new Set(readableContracts(db, user).map((c) => c.id));
+  const teamOf = (id) => db.engineers.find((e) => e.id === id && e.companyId === user.companyId)?.teamId || null;
+  const others = activeContracts(db, user.companyId).filter((c) => c !== mine && homeKey(c) !== homeOf);
+  const out = [];
+  (Array.isArray(schedules) ? schedules : []).slice(0, 40).forEach((s, stepIndex) => {
+    const at = minutesOf(s?.time);
+    const team = s?.assignType === 'team' ? Number(s.teamId) || null : null;
+    const engineer = s?.assignType === 'team' ? null : Number(s?.engineerId) || null;
+    if (!s?.date || at === null || (!team && !engineer)) return;
+    if (mine && stepKey(mine.schedules[stepIndex]) === stepKey({ ...s, teamId: team, engineerId: engineer })) return;
+    others.forEach((c) =>
+      c.schedules.forEach((o) => {
+        const t = minutesOf(o.time);
+        if (o.date !== s.date || t === null || Math.abs(t - at) >= OVERLAP_MINUTES) return;
+        const same =
+          o.assignType === 'team'
+            ? !!o.teamId && (o.teamId === team || (engineer && teamOf(engineer) === o.teamId))
+            : !!o.engineerId && (o.engineerId === engineer || (team && teamOf(o.engineerId) === team));
+        if (!same) return;
+        const who = o.assignType === 'team' ? db.teams.find((x) => x.id === o.teamId)?.name : db.engineers.find((x) => x.id === o.engineerId)?.name;
+        out.push({ stepIndex, date: o.date, time: o.time, who: who || '', place: visible.has(c.id) ? `${c.customerName} · ${formatAddress(c)}` : '다른 현장', category: c.category });
+      }),
+    );
+  });
+  return out;
 }
 
 // 기사/팀 배정 가능 여부 검사 (계약 저장·일정 수정 시 서버에서 호출)
@@ -241,6 +280,13 @@ export const engineerOffs = {
 // ============================================================
 
 export const schedules = {
+  // 저장 전 시간 겹침 확인 (기능 overlapWarn) — input: { contractId?, customerPhone, aptName, dong, ho, schedules } → 겹치는 현장들
+  async overlaps(input = {}) {
+    const { db, user } = await authorizeAny(['schedule.edit', 'contract.create', 'contract.edit']);
+    requireFeature(db, user, 'overlapWarn');
+    return findOverlaps(db, user, input);
+  },
+
   // 일정 목록 (기간·구분·기사·상태로 거르기)
   async list({ from, to, category, engineerId, status } = {}) {
     const { db, user } = await authorize('schedule.view');
@@ -665,6 +711,16 @@ export const engineerApp = {
     const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
     if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
     return fieldDrawings(db, c);
+  },
+
+  // 도면 아이콘에 이어진 제품의 사진·사양 (기능 fieldProduct) — 금액은 보내지 않음
+  async drawingLines(contractId) {
+    const { db, user } = await authorizeEngineer();
+    requireFeature(db, user, 'drawings');
+    requireFeature(db, user, 'fieldProduct');
+    const c = db.contracts.find((x) => x.id === Number(contractId) && x.companyId === user.companyId && !x.deletedAt);
+    if (!c || !c.schedules.some((s) => isMine(user, s))) throw new ApiError('본인에게 배정된 계약이 아닙니다.', 'FORBIDDEN');
+    return productLines(db, c);
   },
 
   // 설치 체크: iconIds 를 설치함(on) / 취소 → { done, total }

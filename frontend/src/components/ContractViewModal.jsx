@@ -4,6 +4,8 @@ import { contracts as contractApi } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { ESIGN_STATUS, currentHasFeature } from '../constants.js';
 import ContractDocument from './ContractDocument.jsx';
+import { calcAmounts } from '../utils/contract.js';
+import { won } from '../utils/format.js';
 import ContractDrawings from './ContractDrawings.jsx';
 
 // 계약서에 넣는 도면: 확정 기능(drawingConfirm)을 켠 업체는 확정된 것만 (고객이 받는 계약서와 같게)
@@ -57,6 +59,15 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
     }
   };
 
+  // 서명 당시 계약서 (기능 signSnapshot): 서명한 순간 그대로 남긴 것 — 지금 계약과 견줘 봄
+  const [snaps, setSnaps] = useState([]);
+  const [snapId, setSnapId] = useState(null); // null: 지금 계약서
+  const signedAt = list?.find((c) => c.id === Number(contractId))?.esign?.signedAt;
+  useEffect(() => {
+    if (!signedAt || !currentHasFeature('signSnapshot')) return;
+    contractApi.signSnapshots(Number(contractId)).then(setSnaps).catch(() => {});
+  }, [contractId, signedAt]);
+
   if (!list) return null;
   // 이 기기에서 서명받는 동안에는 계약서 보기 창을 숨기고 서명 화면만 (끝나면 다시 계약서 보기)
   if (signHere) {
@@ -76,6 +87,12 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
   const status = contract.esign?.status;
   const together = list.length > 1 ? list.map((c) => c.category).join('·') : '';
 
+  const snap = snaps.find((x) => x.id === snapId) || null;
+  // 서명 뒤에 바뀐 것: 묶음의 실계약금 합계 비교 (금액을 볼 수 있을 때만)
+  const sumOf = (cs) => (cs.some((c) => c.amountHidden) ? null : cs.reduce((n, c) => n + calcAmounts(c).actual, 0));
+  const signedSum = snap ? sumOf(snap.contracts) : null;
+  const nowSum = snap ? sumOf(list.filter((c) => snap.contracts.some((x) => x.id === c.id))) : null;
+
   return (
     <>
     <div className="modal-overlay" {...backdrop(onClose)}>
@@ -88,8 +105,24 @@ export default function ContractViewModal({ contractId, onClose, onChanged }) {
         </div>
 
         <ErrorBoundary title="계약서를 보여 주는 중 오류가 났습니다." onClose={onClose}>
-          <ContractDocument contract={contract} contracts={list} company={company} />
-          {currentHasFeature('drawings') && currentHasFeature('drawingsInContract') && list.some((c) => shownDrawings(c.drawings).length) && (
+          {snaps.length > 0 && (
+            <div className="snap-tabs no-print">
+              <button type="button" className={snap ? '' : 'on'} onClick={() => setSnapId(null)}>지금 계약서</button>
+              {snaps.map((x) => (
+                <button key={x.id} type="button" className={snapId === x.id ? 'on' : ''} onClick={() => setSnapId(x.id)}>
+                  🔒 서명 당시 계약서 ({new Date(x.signedAt).toLocaleDateString('ko-KR')} {x.signerName})
+                </button>
+              ))}
+            </div>
+          )}
+          {snap && (
+            <p className={`snap-note${signedSum !== nowSum ? ' changed' : ''}`}>
+              {new Date(snap.signedAt).toLocaleString('ko-KR')} 서명한 순간의 내용입니다. 이후 계약을 고쳐도 바뀌지 않습니다.
+              {signedSum !== null && nowSum !== null && signedSum !== nowSum && <b> 서명 당시 {won(signedSum)}원 → 지금 {won(nowSum)}원으로 달라졌습니다.</b>}
+            </p>
+          )}
+          <ContractDocument contract={snap ? snap.contracts[0] : contract} contracts={snap ? snap.contracts : list} company={snap ? snap.company : company} />
+          {!snap && currentHasFeature('drawings') && currentHasFeature('drawingsInContract') && list.some((c) => shownDrawings(c.drawings).length) && (
             <ContractDrawings
               load={() =>
                 Promise.all(

@@ -48,6 +48,11 @@
 | `statement` | 거래명세서 | api/contracts.js | components/StatementModal.jsx |
 | `contractScan` | 계약서 스캔(AI) | contracts.js `scanPaper`, server/ocr.js | components/ContractScan.jsx |
 | `dataExport` | 전체 자료 내려받기 | api/backup.js | pages/settings/BackupPage.jsx |
+| `dataExportPhotos` (부모 `dataExport`) | 전체 자료 ZIP 에 설명용 사진(상품·도면 아이콘 예시·상담 문구 그림·아파트 타입 기본 도면) — 고객 사진은 아님 | api/backup.js `photoList`·`photos`, server/pg.js `scope.receiptKinds` | pages/settings/BackupPage.jsx |
+| `overlapWarn` | 기사 시간 겹침 알림(같은 기사·팀, 1시간 안, 다른 집 — 막지 않고 물어봄) | api/schedule.js `findOverlaps`·`schedules.overlaps` | utils/overlap.js `confirmOverlap` → ScheduleManagement.jsx · ContractEditor.jsx |
+| `signSnapshot` | 서명 당시 계약서 보관 — 사진 표 kind `signSnapshot`(계약마다 한 줄, 다시 서명하면 쌓임) | contracts.js `saveSignSnapshot`·`contracts.signSnapshots` | components/ContractViewModal.jsx |
+| `fieldProduct` (부모 `drawingField`) | 기사 도면 [정보 보기]에서 제품 사진·사양 (금액 없음) | drawings.js `productLines`, `engineerApp.drawingLines` | components/FieldDrawings.jsx · ProductCard.jsx(고객 도면과 공통) |
+| `photoThumb` (부모 `stepPhotos`) | 시공 사진 작은 미리보기 — 사진 줄의 `thumb`(저장소면 `-s.jpg`), 예전 사진은 원본으로 보임 | api/stepPhotos.js `thumbOk`·`storePathsOf`, server/pg.js | utils/image.js `thumbOf`, StepPhotos.jsx · EngineerSettle.jsx |
 | `recentList` | 목록 최근 1년 | contracts.js `list` | ConsultHome.jsx |
 | `customerDocs` | 고객 공개 문서 | api/customerDocs.js | components/CustomerDocsPanel.jsx |
 | `contractReview` | 계약 검수 | contracts.js | ContractDetail.jsx `basicInfo` |

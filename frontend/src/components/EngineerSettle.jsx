@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { engineerApp } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { navigateForward } from '../router.js';
-import { compressImage, sitePhotoOptions } from '../utils/image.js';
+import { compressImage, sitePhotoOptions, thumbOf } from '../utils/image.js';
 import { won } from '../utils/format.js';
 import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import { halfOf, lineText, shiftHalf } from '../utils/settle.js';
@@ -46,7 +46,9 @@ export function LineWork({ contractId }) {
       const images = [];
       for (let i = 0; i < files.length; i++) {
         setBusy(`${l.key}|사진 줄이는 중 ${i + 1}/${files.length}`);
-        images.push({ image: await compressImage(files[i], opts), takenAt: files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined });
+        const image = await compressImage(files[i], opts);
+        const thumb = currentHasFeature('photoThumb') ? await thumbOf(image) : ''; // 작은 미리보기도 함께
+        images.push({ image, takenAt: files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined, ...(thumb ? { thumb } : {}) });
       }
       for (let i = 0; i < images.length; i += perSend) {
         setBusy(`${l.key}|올리는 중 ${Math.min(i + perSend, images.length)}/${images.length}`);
@@ -160,7 +162,7 @@ function LinePhotoModal({ view, canDelete, onRemove, onClose }) {
         <div className="line-photo-grid">
           {view.list.map((p, i) => (
             <div key={p.id} className="line-photo-cell">
-              <img src={p.image} alt="" onClick={() => setBig(i)} />
+              <img src={p.thumb || p.image} alt="" loading="lazy" onClick={() => setBig(i)} />
               <div className="sub-text">{(p.takenAt || p.createdAt || '').slice(5, 16).replace('T', ' ')}</div>
               {canDelete(p) && (
                 <button type="button" className="btn-sm" onClick={() => onRemove(p)}>

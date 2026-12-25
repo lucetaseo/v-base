@@ -1872,6 +1872,18 @@ test('사진 전용 저장소: 새 사진은 저장소에 올리고 DB 에는 �
     // 되돌리기 (사진 추가 취소)
     await admin.ok('auditLogs', 'undo', logs.find((r) => r.action === '실물 계약서 사진').id);
     assert.equal((await admin.ok('contracts', 'paperPhotos', c.id)).length, 0);
+    // 시공 사진: 작은 미리보기도 저장소에 (기능 photoThumb)
+    const st = await admin.ok('contracts', 'create', { ...base, customerName: '저장소미리', customerPhone: '010-5252-6464', schedules: [{ date: '2025-01-05', time: '09:00' }] });
+    const n1 = objects.size;
+    await admin.ok('contracts', 'addStepPhotos', st.id, 0, [{ image: img, thumb: 'data:image/jpeg;base64,' + Buffer.from('small').toString('base64') }]);
+    assert.equal(objects.size, n1 + 2, '원본 + 미리보기');
+    const [sp] = await admin.ok('contracts', 'stepPhotos', st.id);
+    assert.match(sp.thumb, /-s\.jpg\?token=t1$/, '미리보기도 서명 주소로');
+    assert.notEqual(sp.thumb, sp.image);
+    // 정리할 때 지울 파일 목록에 둘 다 들어감 (시험의 지우기는 가짜라 목록으로 확인)
+    const { storePathsOf } = await import('../frontend/src/api/stepPhotos.js');
+    const raw = (await getPool().query('SELECT data FROM payment_receipts WHERE id = $1', [sp.id])).rows[0].data;
+    assert.ok(storePathsOf(raw).length === 2 && storePathsOf(raw).every((k) => objects.has(k)), '원본·미리보기 경로');
     // 올리기 실패 → DB 에 저장 (사진이 사라지지 않음)
     failUpload = true;
     await admin.ok('contracts', 'setPaperPhotos', c.id, { add: [img] });
@@ -4840,5 +4852,168 @@ test('틀린 고객 링크 안내: 링크로만 들어오는 업체는 새 링�
     assert.match(JSON.stringify(b), /업체에 새 링크를 요청/);
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+// ---------------- 5가지: 시간 겹침 · 서명 당시 계약서 · 기사 제품 사양 · 설명용 사진 백업 · 작은 미리보기 ----------------
+async function fiveSetup() {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const gong = client();
+  await gong.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const eng = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+  return { admin, sup, good, gong, eng, set: (features) => sup.ok('companies', 'update', good.id, { features }) };
+}
+
+test('시간 겹침 알림 (overlapWarn): 같은 기사 1시간 안이면 알려 줌, 1시간 뒤·같은 집·안 바뀐 일정은 아님, 팀과 팀원도 겹침, 스위치', async () => {
+  const { admin, eng, set } = await fiveSetup();
+  try {
+    const at = (time, more = {}) => ({ date: '2028-05-10', time, engineerId: eng.id, ...more });
+    const a = await admin.ok('contracts', 'create', { ...base, customerName: '겹침가', customerPhone: '010-7171-0001', dong: '101', ho: '1', schedules: [at('09:00')] });
+    const ask = (schedules, more = {}) => admin.ok('schedules', 'overlaps', { customerPhone: '010-7171-0002', schedules, ...more });
+    const hit = await ask([at('09:30')]);
+    assert.equal(hit.length, 1);
+    assert.match(hit[0].place, /겹침가/);
+    assert.equal(hit[0].time, '09:00');
+    assert.equal((await ask([at('10:00')])).length, 0, '1시간 뒤는 괜찮음');
+    assert.equal((await ask([at('')])).length, 0, '시간을 안 정하면 묻지 않음');
+    assert.equal((await ask([at('09:30', { date: '2028-05-11' })])).length, 0, '다른 날');
+    assert.equal((await ask([at('09:00')], { customerPhone: '010-7171-0001', aptName: base.aptName, dong: '101', ho: '1' })).length, 0, '같은 집의 다른 시공');
+    const b = await admin.ok('contracts', 'create', { ...base, customerName: '겹침나', customerPhone: '010-7171-0003', schedules: [at('09:30')] });
+    assert.equal((await ask([at('09:30')], { contractId: b.id })).length, 0, '안 바뀐 일정은 다시 묻지 않음');
+    assert.equal((await ask([null, at('09:10')], { contractId: b.id }))[0].stepIndex, 1, '바꾸는 회차만 (앞은 비움)');
+    if (eng.teamId) assert.ok((await ask([{ date: '2028-05-10', time: '09:00', assignType: 'team', teamId: eng.teamId }])).length >= 1, '기사가 속한 팀 배정도 겹침');
+    assert.ok(a.id);
+    await set({ overlapWarn: false });
+    assert.equal((await admin('schedules', 'overlaps', { schedules: [] })).status, 403);
+  } finally {
+    await set({});
+  }
+});
+
+test('서명 당시 계약서 (signSnapshot): 서명 뒤 계약을 고쳐도 그대로, 다시 서명하면 쌓임, 고객에게 내부 자료 안 감, 스위치', async () => {
+  const { admin, set } = await fiveSetup();
+  try {
+    const item = (unitPrice) => [{ name: '스냅품목', qty: 1, unitPrice }];
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '보관고객', customerPhone: '010-7272-0001', memo: '내부메모', lineItems: item(1000000) });
+    const img = `data:image/png;base64,${'B'.repeat(3000)}`;
+    const sign = async () => {
+      const { token } = await admin.ok('contracts', 'requestSign', c.id);
+      const anon = client();
+      const v = await anon.ok('esign', 'getByToken', token);
+      for (const k of ['settlePrices', 'settles', 'customerToken', 'customerVisits', 'lineDone']) assert.equal(v.contract[k], undefined, `${k}: 고객에게 안 보냄`);
+      await anon.ok('esign', 'sign', token, { signerName: '보관고객', signature: img, agreed: true });
+    };
+    await sign();
+    let list = await admin.ok('contracts', 'signSnapshots', c.id);
+    assert.equal(list.length, 1);
+    const [s] = list;
+    assert.equal(s.signerName, '보관고객');
+    assert.equal(s.contracts[0].lineItems[0].name, '스냅품목');
+    assert.equal(s.contracts[0].esign.signature, img);
+    assert.equal(s.contracts[0].memo, undefined, '사무실 메모는 안 남김');
+    assert.equal(s.contracts[0].esign.token, undefined, '링크 값은 안 남김');
+    assert.equal(s.contracts[0].totalAmount, 1000000);
+    // 고치기 → 보관본은 그대로
+    const now = await admin.ok('contracts', 'get', c.id);
+    await admin.ok('contracts', 'update', c.id, { ...now, lineItems: item(2000000) });
+    list = await admin.ok('contracts', 'signSnapshots', c.id);
+    assert.equal((await admin.ok('contracts', 'get', c.id)).totalAmount, 2000000, '계약은 바뀜');
+    assert.equal(list[0].contracts[0].totalAmount, 1000000, '계약을 고쳐도 서명 당시 금액');
+    assert.equal(list[0].contracts[0].lineItems[0].unitPrice, 1000000);
+    // 목록·상세에는 싣지 않음
+    assert.ok(!JSON.stringify(await admin.ok('contracts', 'get', c.id)).includes('signSnapshot'));
+    // 다른 계약에는 없음
+    const other = await admin.ok('contracts', 'create', { ...base, customerName: '남', customerPhone: '010-7272-0009' });
+    assert.equal((await admin.ok('contracts', 'signSnapshots', other.id)).length, 0);
+    // 꺼 두면 남기지도 보지도 않음
+    await set({ signSnapshot: false });
+    assert.equal((await admin('contracts', 'signSnapshots', c.id)).status, 403);
+    const d = await admin.ok('contracts', 'create', { ...base, customerName: '보관안함', customerPhone: '010-7272-0002' });
+    const { token } = await admin.ok('contracts', 'requestSign', d.id);
+    await client().ok('esign', 'sign', token, { signerName: '보관안함', signature: img, agreed: true });
+    await set({});
+    assert.equal((await admin.ok('contracts', 'signSnapshots', d.id)).length, 0);
+  } finally {
+    await set({});
+  }
+});
+
+test('기사 도면 제품 사진·사양 (fieldProduct): 내 계약만, 금액은 안 감, 스위치', async () => {
+  const { admin, gong, eng, set } = await fiveSetup();
+  const photo = 'data:image/png;base64,' + Buffer.from('field-product').toString('base64');
+  try {
+    await set({ drawings: true, drawingEasy: true });
+    const prod = await admin.ok('products', 'save', { name: '현장다운라이트', category: '줄눈', price: 12345, spec: '타공 75mm' });
+    await admin.ok('products', 'setPhoto', prod.id, photo);
+    const mine = await admin.ok('contracts', 'create', { ...base, customerName: '제품기사', customerPhone: '010-7373-0001', lineItems: [{ productId: prod.id, name: '현장다운라이트', qty: 3, unitPrice: 12345 }], schedules: [{ date: '2028-06-01', time: '09:00', engineerId: eng.id }] });
+    const other = await admin.ok('contracts', 'create', { ...base, customerName: '남의것', customerPhone: '010-7373-0002' });
+    const [l] = await gong.ok('engineerApp', 'drawingLines', mine.id);
+    assert.equal(l.spec, '타공 75mm');
+    assert.equal(l.photo, photo);
+    assert.equal(l.qty, 3);
+    assert.ok(!JSON.stringify(l).includes('12345'), '금액 없음');
+    assert.equal((await gong('engineerApp', 'drawingLines', other.id)).status, 403);
+    await set({ drawings: true, drawingEasy: true, fieldProduct: false });
+    assert.equal((await gong('engineerApp', 'drawingLines', mine.id)).status, 403);
+  } finally {
+    await set({});
+  }
+});
+
+test('전체 자료의 설명용 사진 (dataExportPhotos): 상품·문구·아이콘 사진만, 고객 사진·다른 업체는 안 나옴, 관리자만, 스위치', async () => {
+  const { admin, set, gong } = await fiveSetup();
+  const png = (t) => 'data:image/png;base64,' + Buffer.from(t).toString('base64');
+  try {
+    await set({ drawings: true });
+    const prod = await admin.ok('products', 'save', { name: '백업상품', category: '줄눈', price: 1 });
+    await admin.ok('products', 'setPhoto', prod.id, png('bk-prod'));
+    await admin.ok('drawingInfo', 'setPhoto', 'downlight', png('bk-icon'));
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '백업고객', customerPhone: '010-7474-0001' });
+    await admin.ok('contracts', 'setPaperPhotos', c.id, { add: [png('bk-secret')] }).catch(() => {});
+    const list = await admin.ok('backup', 'photoList');
+    assert.ok(!JSON.stringify(list).includes('data:image'), '목록에는 그림 없음');
+    const p = list.find((x) => x.name.startsWith('백업상품'));
+    assert.equal(p.folder, '상품 사진');
+    assert.ok(list.some((x) => x.folder === '도면 아이콘 예시'));
+    assert.ok(list.every((x) => ['상품 사진', '도면 아이콘 예시', '상담 문구 그림', '아파트 타입 기본 도면'].includes(x.folder)));
+    const got = await admin.ok('backup', 'photos', [p.id, 99999999]);
+    assert.deepEqual(got, [{ id: p.id, image: png('bk-prod') }]);
+    const kept = await admin.ok('products', 'photo', prod.id).catch(() => null);
+    if (kept) assert.equal(kept.image, png('bk-prod'), '읽기만 — 사진은 그대로');
+    assert.notEqual((await gong('backup', 'photoList')).status, 200, '기사는 못 봄');
+    await set({ dataExportPhotos: false });
+    assert.equal((await admin.ok('backup', 'info')).photos, false);
+    assert.equal((await admin('backup', 'photoList')).status, 403);
+    assert.equal((await admin('backup', 'photos', [p.id])).status, 403);
+  } finally {
+    await set({});
+  }
+});
+
+test('시공 사진 작은 미리보기 (photoThumb): 함께 저장·목록에 옴, 이상한 값은 버림, 끄면 저장 안 함', async () => {
+  const { admin, set } = await fiveSetup();
+  const jpg = (t) => 'data:image/jpeg;base64,' + Buffer.from(t).toString('base64');
+  try {
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '미리보기', customerPhone: '010-7575-0001', schedules: [{ date: '2028-07-01', time: '09:00' }] });
+    await admin.ok('contracts', 'addStepPhotos', c.id, 0, [
+      { image: jpg('big1'), thumb: jpg('small1') },
+      { image: jpg('big2'), thumb: 'javascript:alert(1)' },
+      { image: jpg('big3'), thumb: jpg('x'.repeat(200000)) },
+    ]);
+    const list = await admin.ok('contracts', 'stepPhotos', c.id);
+    const by = (t) => list.find((p) => p.image === jpg(t));
+    assert.equal(by('big1').thumb, jpg('small1'));
+    assert.equal(by('big2').thumb, undefined, '그림이 아니면 버림');
+    assert.equal(by('big3').thumb, undefined, '너무 크면 버림');
+    await set({ photoThumb: false });
+    await admin.ok('contracts', 'addStepPhotos', c.id, 0, [{ image: jpg('big4'), thumb: jpg('small4') }]);
+    const after = await admin.ok('contracts', 'stepPhotos', c.id);
+    assert.equal(after.find((p) => p.image === jpg('big4')).thumb, undefined);
+  } finally {
+    await set({});
   }
 });

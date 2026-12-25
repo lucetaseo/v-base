@@ -754,6 +754,7 @@ function ContractView({ id, step }) {
           key={`fd${c.id}`}
           api={{
             list: () => engineerApp.drawings(c.id),
+            lines: () => engineerApp.drawingLines(c.id),
             check: async (drawingId, ids, on) => {
               const r = await engineerApp.checkInstall(c.id, drawingId, ids, on);
               if (r?.lineDone) setLwTick((t) => t + 1); // 정산 품목이 바뀌면 아래 품목 완료 목록 새로

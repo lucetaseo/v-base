@@ -11,6 +11,7 @@ import {
 } from '../api/index.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { ASSIGN_TYPES, currentCategories, currentHasFeature, DEFAULT_SCHEDULE_SETTINGS, OFF_LABEL, TEAM_COLORS, teamColor, WORK_STATUS } from '../constants.js';
+import { confirmOverlap } from '../utils/overlap.js';
 import { calcAmounts, offBlocks, slotOf, teamOffStatus, timeFieldsOf, timeLabel, timeOptions, timeValueOf } from '../utils/contract.js';
 import { WEEKDAYS, formatKoreanDate, toDateKey, today } from '../utils/date.js';
 import { formatAddress, won } from '../utils/format.js';
@@ -255,15 +256,19 @@ export default function ScheduleManagement() {
   const assignValueOf = (row) =>
     row.assignType === ASSIGN_TYPES.TEAM && row.teamId ? `t:${row.teamId}` : row.engineerId ? `e:${row.engineerId}` : '';
   const [assigning, setAssigning] = useState('');
+  // 같은 기사·팀이 비슷한 시간에 다른 현장이 있으면 물어봄 (기능 overlapWarn)
+  const overlapOk = (row, patch) => {
+    const steps = [];
+    steps[row.stepIndex] = { date: row.date, time: row.time, ...patch }; // 바꾸는 회차만 (앞 회차 자리는 비움)
+    return confirmOverlap({ contractId: row.contract.id, schedules: Array.from(steps, (s) => s || null) });
+  };
   const quickAssign = async (row, value) => {
     const [kind, id] = value.split(':');
+    const patch = { assignType: kind === 't' ? ASSIGN_TYPES.TEAM : ASSIGN_TYPES.ENGINEER, engineerId: kind === 'e' ? id : '', teamId: kind === 't' ? id : '' };
     setAssigning(rowKey(row));
     try {
-      await contractApi.updateSchedule(row.contract.id, row.stepIndex, {
-        assignType: kind === 't' ? ASSIGN_TYPES.TEAM : ASSIGN_TYPES.ENGINEER,
-        engineerId: kind === 'e' ? id : '',
-        teamId: kind === 't' ? id : '',
-      });
+      if (!(await overlapOk(row, patch))) return;
+      await contractApi.updateSchedule(row.contract.id, row.stepIndex, patch);
       await load();
     } catch (err) {
       handleError(err);
@@ -288,6 +293,7 @@ export default function ScheduleManagement() {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     try {
+      if (!(await overlapOk(editItem, { date: editItem.date, time: editItem.time, assignType: editItem.assignType, engineerId: editItem.engineerId, teamId: editItem.teamId }))) return;
       await contractApi.updateSchedule(editItem.contract.id, editItem.stepIndex, {
         date: editItem.date,
         time: editItem.time,

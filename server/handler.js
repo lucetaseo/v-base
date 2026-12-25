@@ -20,6 +20,7 @@ import { hashPassword, verifyPassword } from './password.js';
 import { bootstrap } from './bootstrap.js';
 import { hasFeature } from '../frontend/src/constants.js';
 import { CANNED_SLOT } from '../frontend/src/api/canned.js';
+import { BACKUP_PHOTO_KINDS } from '../frontend/src/api/backup.js';
 import { DRAWING_INFO_SLOT } from '../frontend/src/api/drawingInfo.js';
 import { ocrConfigured, readContract } from './ocr.js';
 import { driveGateway, handleCallback as handleDriveCallback, runDue as runDriveDue } from './drive.js';
@@ -201,6 +202,11 @@ const READ_ONLY = new Set([
   'photoDrive.cleanSummary', // 서버에서 정리할 대상 (계약은 가볍게 — SLIM_CALLS)
   'backup.info',
   'backup.part',
+  'backup.photoList', // 설명용 사진 (기능 dataExportPhotos)
+  'backup.photos',
+  'schedules.overlaps', // 시간 겹침 확인 (기능 overlapWarn)
+  'contracts.signSnapshots', // 서명 당시 계약서 (기능 signSnapshot)
+  'engineerApp.drawingLines', // 기사 도면 제품 설명 (기능 fieldProduct)
   'photoArchive.photos',
   'engineerApp.colleagues',
   'engineerApp.asPhotos',
@@ -222,6 +228,9 @@ const SUPER_COMPANY_CALLS = new Set(['contracts.sampleAdd', 'contracts.sampleCle
 // 수정 로그를 남기지 않는 요청 (시연용 샘플)
 
 const LIGHT_TABLES = {
+  'schedules.overlaps': ['contracts', 'teams'],
+  'backup.photoList': ['products', 'apartments'],
+  'backup.photos': [],
   'photoDrive.status': [],
   'photoDrive.connect': [],
   'photoDrive.disconnect': [],
@@ -294,7 +303,7 @@ const LIGHT_TABLES = {
 };
 
 // 입금 영수증 사진을 읽거나 바꾸는 요청 (첫 인자 = 계약 번호)
-const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.drawings', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
+const RECEIPT_CALLS = new Set(['contracts.receipt', 'contracts.addPayment', 'contracts.updatePayment', 'contracts.removePayment', 'contracts.update', 'contracts.paymentPhotos', 'contracts.paperPhotos', 'contracts.setPaperPhotos', 'contracts.asPhotos', 'contracts.setAs', 'contracts.addAsPhotos', 'contracts.stepPhotos', 'contracts.addStepPhotos', 'contracts.removeStepPhoto', 'contracts.updateStepPhoto', 'contracts.drawings', 'contracts.saveDrawing', 'contracts.removeDrawing', 'engineerApp.paperPhotos', 'engineerApp.asPhotos', 'engineerApp.stepPhotos', 'engineerApp.drawings', 'engineerApp.addStepPhotos', 'engineerApp.removeStepPhoto', 'engineerApp.updateStepPhoto', 'photoArchive.photos', 'photoArchive.purge', 'photoDrive.clean', 'contracts.taxPhoto', 'contracts.signSnapshots', 'engineerApp.addLinePhotos', 'engineerApp.linePhotos', 'engineerApp.removeLinePhoto', 'settlements.photos']);
 
 // 상품 사진(제품 사진)을 읽거나 바꾸는 요청
 const APT_PLAN_CALLS = new Set(['apartments.saveTypes', 'apartments.addPlan', 'apartments.renamePlan', 'apartments.removePlan', 'apartments.planImages', 'apartments.remove']);
@@ -305,13 +314,14 @@ const CANNED_IMAGE_CALLS = new Set(['canned.images', 'canned.addImage', 'canned.
 const DRAWING_INFO_PHOTO_CALLS = new Set(['drawingInfo.photo', 'drawingInfo.setPhoto']);
 
 // 계약 목록·통계: 저장하지 않는 요청이라 계약의 긴 글·변경이력 없이 읽어도 됨
-const SLIM_CALLS = new Set(['contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary']);
+const SLIM_CALLS = new Set(['schedules.overlaps', 'contracts.list', 'contracts.listWithHidden', 'contracts.listCached', 'reports.contracts', 'reports.engineers', 'engineerApp.myAs', 'photoArchive.summary', 'photoDrive.cleanSummary']);
 
 // 계약 하나(또는 고른 몇 건)를 보거나 고치는 요청: 그 계약만 전체로 읽고 나머지 계약은 긴 글·변경이력 없이 (트래픽·속도)
 //   다른 계약까지 고치게 되면 자동으로 전체를 다시 읽어 처음부터 처리 (touchedSlim) — 결과는 예전과 같음
 //   첫 인자 = 계약 번호(또는 번호 목록). contracts.create 는 모두 가볍게 (새 계약만 전체)
 const FOCUS_CALLS = new Set([
   'contracts.get',
+  'contracts.signSnapshots',
   'contracts.confirmDrawing',
   'contracts.customerDocs',
   'contracts.setCustomerDocs',
@@ -521,6 +531,7 @@ async function handleRpcOnce(req, attempt) {
       const { companyId, contractId } = await contractByEsignToken(client, args[0]);
       scope = { companyId };
       if (name === 'esign.getByToken' && contractId) scope.signatureFor = contractId; // 서명 후 다시 열면 본인 서명 표시
+      if (name === 'esign.sign') scope.receiptsFor = await contractIdsByEsignToken(client, args[0]); // 서명 당시 계약서를 남기려고 (기능 signSnapshot)
       if (name === 'esign.drawings') scope.receiptsFor = await contractIdsByEsignToken(client, args[0]); // 계약서에 넣을 도면 그림
     } else if (service === 'customerApp') {
       scope = { companyId: await companyIdForCustomer(client, name, args, ctx.session) }; // 고객모바일
@@ -539,6 +550,9 @@ async function handleRpcOnce(req, attempt) {
       if (APT_PLAN_CALLS.has(name)) scope.receiptsFor = [-Math.abs(Number(args[0]) || 0)]; // 아파트 타입 기본 도면 그림 (contractId = -아파트번호)
       if (name === 'contracts.copyTypePlans') scope.receiptsFor = [args[0], -Math.abs(Number(args[1]) || 0)]; // 이 계약 + 그 아파트 기본 도면
       if (name === 'contracts.saveAsTypePlan') scope.receiptsFor = args[0];
+      if (name === 'engineerApp.drawingLines') scope.productPhotos = true;
+      if (name === 'backup.photoList') scope.receiptKinds = { kinds: Object.keys(BACKUP_PHOTO_KINDS) };
+      if (name === 'backup.photos') scope.receiptKinds = { kinds: Object.keys(BACKUP_PHOTO_KINDS), ids: [].concat(args[0] || []).map(Number).filter(Number.isSafeInteger).slice(0, 20) };
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
       if (CANNED_IMAGE_CALLS.has(name)) Object.assign(scope, { receiptsFor: [CANNED_SLOT], tables: [] }); // 상담 문구 그림만
       if (DRAWING_INFO_PHOTO_CALLS.has(name)) Object.assign(scope, { receiptsFor: [DRAWING_INFO_SLOT], tables: [] }); // 도면 아이콘 예시 사진만

@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import PhotoPickButton from './CameraButton.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
-import { compressImage, sitePhotoOptions } from '../utils/image.js';
+import { compressImage, sitePhotoOptions, thumbOf } from '../utils/image.js';
 import { currentHasFeature } from '../constants.js';
 
 // 시공 사진 (회차 하나) — 계약 상세(사무실)·기사모바일 공통
@@ -52,7 +52,9 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
       for (let i = 0; i < files.length; i++) {
         setBusy(`사진 줄이는 중 ${i + 1}/${files.length}`);
         const takenAt = files[i].lastModified ? new Date(files[i].lastModified).toISOString() : undefined; // 촬영(파일) 시각
-        images.push({ image: await compressImage(files[i], opts), takenAt });
+        const image = await compressImage(files[i], opts);
+        const thumb = currentHasFeature('photoThumb') ? await thumbOf(image) : ''; // 작은 미리보기도 함께
+        images.push({ image, takenAt, ...(thumb ? { thumb } : {}) });
       }
       for (let i = 0; i < images.length; i += perSend) {
         setBusy(`올리는 중 ${Math.min(i + perSend, images.length)}/${images.length}`);
@@ -119,7 +121,7 @@ export default function StepPhotos({ api, stepIndex, label, count = 0, archived 
           {photos.map((p, i) => (
             <div key={p.id} className="step-photo">
               <button type="button" className="step-photo-thumb" onClick={() => setView(i)} title={`${p.byName || ''} ${p.createdAt ? new Date(p.createdAt).toLocaleString('ko-KR') : ''}`.trim()}>
-                <img src={p.image} alt={`${label} 시공 사진 ${i + 1}`} loading="lazy" />
+                <img src={p.thumb || p.image} alt={`${label} 시공 사진 ${i + 1}`} loading="lazy" />
               </button>
               {canDelete(p) && (
                 <button type="button" className="step-photo-del" onClick={() => remove(p)} title="사진 지우기">

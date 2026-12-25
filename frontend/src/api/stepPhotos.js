@@ -7,10 +7,13 @@
 // ============================================================
 import { ApiError, nowIso } from './core.js';
 import { nextId } from './runtime.js';
+import { hasFeature } from '../constants.js';
 
 export const STEP_KIND = 'stepPhoto';
 export const STEP_PHOTOS_MAX = 30; // 회차 하나 최대 (평균 10장 — 넉넉하게)
 export const STEP_PHOTOS_PER_SEND = 5; // 한 번에 보내는 장수 (요청 용량 한도)
+const THUMB_MAX = 120 * 1024; // 작은 미리보기 최대 (넘으면 저장하지 않음)
+const thumbOk = (v) => typeof v === 'string' && v.length <= THUMB_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v);
 const IMAGE_MAX = 3 * 1024 * 1024; // 1장 최대 약 3MB (화면에서 줄여서 올림)
 
 // 계약(·회차)의 시공 사진들
@@ -32,6 +35,7 @@ export function listStepPhotos(db, c, stepIndex = null) {
     .map((r) => ({
       id: r.id,
       image: r.image,
+      ...(r.thumb ? { thumb: r.thumb } : {}), // 작은 미리보기 (기능 photoThumb — 없으면 화면이 원본을 씀)
       stepIndex: Number(r.stepIndex),
       byName: r.byName || '',
       byEngineerId: r.byEngineerId || null,
@@ -43,6 +47,9 @@ export function listStepPhotos(db, c, stepIndex = null) {
       ...(r.lineKey ? { lineKey: r.lineKey } : {}), // 품목 완료 사진 (기사 정산)
     }));
 }
+
+// 이 사진 줄이 사진 저장소에 둔 파일들 (원본 + 작은 미리보기) — 서버에서 정리할 때 함께 지움
+export const storePathsOf = (r) => [r.image, r.thumb].filter((v) => String(v || '').startsWith('vbstore:')).map((v) => v.slice('vbstore:'.length));
 
 // 사진 추가 → 그 회차의 사진 장수
 //   photos: data URL 들, 또는 { image, takenAt, item, space, memo } 들
@@ -56,6 +63,7 @@ export function addStepPhotos(db, user, c, stepIndex, photos, { lineKey = '' } =
     if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(img))) throw new ApiError('사진 파일(jpg, png)만 올릴 수 있습니다.');
     if (img.length > IMAGE_MAX) throw new ApiError('사진이 너무 큽니다. 다시 찍거나 작은 사진으로 올려 주세요.');
   });
+  const thumbOn = hasFeature(db.companies.find((x) => x.id === c.companyId), 'photoThumb');
   db.paymentReceipts = db.paymentReceipts || [];
   const now = rowsOf(db, c, i).length;
   if (now + list.length > STEP_PHOTOS_MAX) throw new ApiError(`시공 사진은 회차마다 ${STEP_PHOTOS_MAX}장까지 올릴 수 있습니다. (지금 ${now}장)`);
@@ -68,6 +76,7 @@ export function addStepPhotos(db, user, c, stepIndex, photos, { lineKey = '' } =
       kind: STEP_KIND,
       stepIndex: i,
       image: p.image,
+      ...(thumbOn && thumbOk(p.thumb) ? { thumb: p.thumb } : {}),
       ...noteOf(p),
       ...(isIso(p.takenAt) ? { takenAt: p.takenAt } : {}),
       ...(lineKey ? { lineKey } : {}),

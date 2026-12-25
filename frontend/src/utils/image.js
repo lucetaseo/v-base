@@ -49,3 +49,36 @@ export function compressImage(file, { maxSize = 1280, quality = 0.7, maxBytes = 
 export const SITE_PHOTO_HIGH = { maxSize: 2560, quality: 0.85, maxBytes: 700 * 1024 };
 // 시공 사진 줄이기 설정 → { opts: compressImage 설정, perSend: 한 번에 보낼 장수 }
 export const sitePhotoOptions = (high, perSend = 5) => (high ? { opts: SITE_PHOTO_HIGH, perSend: Math.min(3, perSend) } : { opts: undefined, perSend });
+
+// 작은 미리보기 (기능 photoThumb): 줄인 사진(data URL) → 긴 변 360px · 약 20~30KB JPEG (실패하면 '' — 화면은 원본을 씀)
+export function thumbOf(dataUrl, size = 360) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, size / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+}
+
+// 사진(data URL 또는 주소) → 파일 내용(바이트)
+export async function imageBytes(src) {
+  if (src.startsWith('data:')) {
+    const b64 = src.slice(src.indexOf(',') + 1);
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  const r = await fetch(src);
+  if (!r.ok) throw new Error(`사진을 받지 못했습니다 (${r.status})`);
+  return new Uint8Array(await r.arrayBuffer());
+}
+// 사진 종류(png / jpg)
+export const extOf = (src, bytes) => (src.startsWith('data:image/png') || (bytes[0] === 0x89 && bytes[1] === 0x50) ? 'png' : 'jpg');
