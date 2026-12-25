@@ -180,6 +180,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   // PPT식 직접 조작 (기능 drawingDirect): 아이콘 크기·회전 손잡이 · 사각형·원 네 모서리 · Shift 로 선 45° · 오른쪽 클릭 메뉴 · 앞/뒤 순서
   const direct = canEdit && currentHasFeature('drawingDirect');
   const [ctx, setCtx] = useState(null); // 오른쪽 클릭 메뉴 { x, y } (화면 좌표)
+  const [textEdit, setTextEdit] = useState(null); // 도면 위에서 바로 글자 쓰기·고치기 { id(null=새 글자), x, y, value }
   useEffect(() => {
     // 오른쪽 클릭 메뉴: 다른 곳을 누르거나 휠·창 크기 바꾸면 닫음
     if (!ctx) return undefined;
@@ -794,6 +795,12 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const onBoardClick = (e) => {
     if (!canEdit || !tool || drag.current?.moved || drag.current?.box) return;
     if (e.target.closest('.dwg-icon') || e.target.closest('.dwg-shape')) return;
+    if (tool === 'shape:text' && direct) {
+      // 누른 자리에서 바로 글자 쓰기 (기능 drawingDirect) — Enter 로 넣기, Esc 로 취소
+      const p = toGrid(posOf(e));
+      setTextEdit({ id: null, x: p.x, y: p.y, value: '' });
+      return;
+    }
     if (tool === 'shape:text') {
       const text = window.prompt('넣을 글자 (예: 거실, 높이 2.4m)', '');
       if (!text || !text.trim()) return;
@@ -848,8 +855,16 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   // 아이콘 누르기 → 고르기·옮기기 시작
   const onIconDown = (e, ic) => {
     e.stopPropagation();
-    if (canEdit && proMulti && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggleMulti(ic.id);
+    // Shift (기능 drawingDirect): 끌면 가로·세로로만 옮기고, 그냥 누르면(안 끌면) 여러 개 고르기 — PPT 처럼
+    const shiftDrag = direct && e.shiftKey && !(e.ctrlKey || e.metaKey) && !isLocked(ic);
+    if (canEdit && proMulti && (e.shiftKey || e.ctrlKey || e.metaKey) && !shiftDrag) return toggleMulti(ic.id);
     if (canEdit && multi.length > 1 && multi.includes(ic.id)) return startGroup(e);
+    if (shiftDrag) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      remember();
+      drag.current = { id: ic.id, moved: false, remembered: true, start: posOf(e), orig: { x: ic.x, y: ic.y }, toggleOnClick: proMulti };
+      return;
+    }
     setSel(ic.id);
     setMulti([]);
     if (!canEdit) return;
@@ -857,12 +872,19 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     if (isLocked(ic)) return; // 잠금: 고르기만
     e.currentTarget.setPointerCapture?.(e.pointerId);
     remember();
-    drag.current = { id: ic.id, moved: false, remembered: true };
+    drag.current = { id: ic.id, moved: false, remembered: true, start: posOf(e), orig: { x: ic.x, y: ic.y } };
   };
   // 도형 옮기기(handle 없음) · 끝점 옮기기(handle 1: 시작, 2: 끝)
   const onShapeDown = (e, sh, handle = 0) => {
     e.stopPropagation();
-    if (canEdit && proMulti && !handle && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggleMulti(sh.id);
+    const shiftDrag = direct && !handle && e.shiftKey && !(e.ctrlKey || e.metaKey) && !isLocked(sh);
+    if (canEdit && proMulti && !handle && (e.shiftKey || e.ctrlKey || e.metaKey) && !shiftDrag) return toggleMulti(sh.id);
+    if (shiftDrag && !(multi.length > 1 && multi.includes(sh.id))) {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      remember();
+      drag.current = { shape: sh.id, handle: 0, start: posOf(e), orig: sh, moved: false, remembered: true, toggleOnClick: proMulti };
+      return;
+    }
     if (canEdit && !handle && multi.length > 1 && multi.includes(sh.id)) return startGroup(e);
     setSel(sh.id);
     setMulti([]);
@@ -882,6 +904,11 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       return;
     }
     let { x, y } = posOf(e);
+    // Shift + 끌기 (기능 drawingDirect): 가로 또는 세로로만 옮김 — 처음 누른 자리에서 더 많이 간 쪽으로
+    if (direct && e.shiftKey && d.start && !d.resize && !d.rotate && !d.box && !d.draw && !(d.shape && d.handle)) {
+      if (Math.abs(x - d.start.x) >= Math.abs(y - d.start.y)) y = d.start.y;
+      else x = d.start.x;
+    }
     if (!d.moved) clearTimeout(press.current);
     d.moved = true;
     if (d.box) return setBox((b) => (b ? { ...b, x2: x, y2: y } : b));
@@ -927,7 +954,8 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       const dx = e.clientX - d.cx;
       const dy = e.clientY - d.cy;
       if (d.resize) {
-        const sc = Math.min(4, Math.max(0.4, Math.round(((d.s0 * Math.hypot(dx, dy)) / d.d0) * 20) / 20));
+        // 끈 거리만큼 천천히 (50px 끌면 1배씩) — 가운데 기준 비율로 하면 작은 아이콘에서 너무 민감
+        const sc = Math.min(4, Math.max(0.4, Math.round((d.s0 + (Math.hypot(dx, dy) - d.d0) / 50) * 20) / 20));
         return setIcons((prev) => prev.map((ic) => (ic.id === d.resize ? (sc === 1 ? (({ scale, ...r }) => r)(ic) : { ...ic, scale: sc }) : ic))); // eslint-disable-line no-unused-vars
       }
       let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
@@ -986,6 +1014,11 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       hist.current.past.pop(); // 누르기만 하고 안 옮김 → 되돌리기 기록에서 뺌
       setHistTick((t) => t + 1);
     }
+    if (d?.toggleOnClick && !d.moved) toggleMulti(d.id || d.shape); // Shift + 그냥 누름 → 여러 개 고르기 (기능 drawingDirect)
+    else if (d?.toggleOnClick && d.moved && !picked().includes(d.id || d.shape)) {
+      setSel(d.id || d.shape); // Shift 로 끌어 옮긴 것은 고른 상태로
+      setMulti([]);
+    }
     if (d?.draw) {
       // 거의 안 끌었으면 기본 크기로
       setShapes((prev) =>
@@ -1033,6 +1066,24 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     }
     if (!id && !multi.length) setSel(null);
     setCtx({ x: e.clientX, y: e.clientY, id });
+  };
+  // 도면 위 글자 칸 끝내기: 새 글자는 넣고, 있던 글자는 고침 (비우면 그 글자 지움)
+  const commitText = () => {
+    const t = textEdit;
+    if (!t) return;
+    setTextEdit(null);
+    const text = t.value.trim().slice(0, 100);
+    if (!t.id) {
+      if (!text) return;
+      const sh = { id: newId(), kind: 'text', x: t.x, y: t.y, x2: t.x, y2: t.y, text, color: pen.color, size: pen.size, fill: false };
+      changeShapes([...shapes, sh]);
+      setSel(sh.id);
+      return;
+    }
+    const old = shapes.find((x) => x.id === t.id);
+    if (!old || old.text === text) return;
+    changeShapes(text ? shapes.map((x) => (x.id === t.id ? { ...x, text } : x)) : shapes.filter((x) => x.id !== t.id));
+    if (!text) setSel(null);
   };
   // 앞/뒤 순서: how = 'front'(맨 앞) | 'forward'(한 칸 앞) | 'backward'(한 칸 뒤) | 'back'(맨 뒤) — 아이콘끼리·도형끼리
   const orderItems = (how) => {
@@ -1755,14 +1806,35 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
     </button>
   );
   const ctxMenu = ctx && (
-    <div className="dwg-ctx" style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: Math.max(8, Math.min(ctx.y, window.innerHeight - (ctxN ? 520 : 110))) }} onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className="dwg-ctx"
+      // 실제 높이를 재서 화면 아래로 넘치면 위로 올림 (여러 개 고르면 메뉴가 길어짐)
+      ref={(el) => {
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        if (r.bottom > window.innerHeight - 8) el.style.top = `${Math.max(8, window.innerHeight - r.height - 8)}px`;
+      }}
+      style={{ left: Math.min(ctx.x, window.innerWidth - 220), top: ctx.y }}
+      onPointerDown={(e) => e.stopPropagation()} onContextMenu={(e) => e.preventDefault()}>
       {ctxN > 0 ? (
         <>
           <div className="dwg-ctx-title">{ctxN > 1 ? `${ctxN}개 고름` : selShape ? SHAPES[selShape.kind]?.label : ICONS[selected?.type]?.label}</div>
+          {ctxN === 1 && selShape?.kind === 'text' && ctxItem('글자 고치기', '두 번 누르기', () => setTextEdit({ id: selShape.id, x: selShape.x, y: selShape.y, value: selShape.text }), !!selShape.lock)}
           {ctxItem('복사', 'Ctrl+C', copySel)}
           {ctxItem('붙여넣기', 'Ctrl+V', paste, !clip.current)}
           {ctxItem('복제', 'Ctrl+D', () => { copySel(); paste(); })}
           <hr />
+          {ctxN > 1 && (
+            <>
+              {ctxItem('왼쪽 맞춤', '', () => alignItems('left'))}
+              {ctxItem('오른쪽 맞춤', '', () => alignItems('right'))}
+              {ctxItem('위 맞춤', '', () => alignItems('top'))}
+              {ctxItem('아래 맞춤', '', () => alignItems('bottom'))}
+              {ctxItem('가로 같은 간격', '', () => arrange('spaceX'), ctxN < 3)}
+              {ctxItem('세로 같은 간격', '', () => arrange('spaceY'), ctxN < 3)}
+              <hr />
+            </>
+          )}
           {ctxItem('맨 앞으로', 'Ctrl+Shift+]', () => orderItems('front'))}
           {ctxItem('앞으로', 'Ctrl+]', () => orderItems('forward'))}
           {ctxItem('뒤로', 'Ctrl+[', () => orderItems('backward'))}
@@ -1812,7 +1884,26 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         >
           <img src={active.image} alt={active.name} draggable={false} />
           {proSnap && grid && <div className="dwg-grid" style={{ backgroundSize: `${GRID}% ${GRID_Y}%` }} />}
-          <ShapeLayer w={imgW} h={imgH} shapes={shapesInLayers(shapes, layers)} k={scaleK} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} locked={uxSafe} corners={direct} onContext={direct ? openCtx : undefined} />
+          <ShapeLayer w={imgW} h={imgH} shapes={shapesInLayers(shapes, layers).filter((x) => x.id !== textEdit?.id)} k={scaleK} sel={sel} multi={multi} canEdit={canEdit} onDown={onShapeDown} locked={uxSafe} corners={direct} onContext={direct ? openCtx : undefined} onEditText={direct ? (sh) => !isLocked(sh) && setTextEdit({ id: sh.id, x: sh.x, y: sh.y, value: sh.text }) : undefined} />
+          {textEdit && (
+            // 도면 위 글자 칸 (기능 drawingDirect)
+            <input
+              className="dwg-text-edit"
+              autoFocus
+              value={textEdit.value}
+              maxLength={100}
+              placeholder="글자 입력 후 Enter"
+              style={{ left: `${textEdit.x}%`, top: `${textEdit.y}%`, color: (textEdit.id && shapes.find((x) => x.id === textEdit.id)?.color) || pen.color }}
+              onChange={(e) => setTextEdit({ ...textEdit, value: e.target.value })}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitText();
+                if (e.key === 'Escape') setTextEdit(null);
+              }}
+              onBlur={commitText}
+            />
+          )}
           {plusCircuit && layers.circuits && <CircuitLayer paths={cPaths} />}
           {(layers.icons ? icons : []).map((ic) => (
             <DrawingIcon
@@ -2643,7 +2734,8 @@ function PageChooser({ chooser, setChooser, onDone }) {
 // 도형·선·글자 그리기 (도면 그림 위 SVG) — 좌표는 도면 그림 크기(w×h) 기준이라 확대해도 비율 그대로
 //   치수선(dim): 양 끝 짧은 세로 눈금 + 가운데 길이 글자 (k: 축척 — 없으면 shapes 안의 치수선으로 계산)
 //   corners: 사각형·원은 네 모서리 손잡이 (기능 drawingDirect) / onContext(e, id): 오른쪽 클릭 메뉴
-function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false, k, corners = false, onContext }) {
+//   onEditText(shape): 글자를 두 번 누르면 도면 위에서 바로 고치기 (기능 drawingDirect)
+function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = false, k, corners = false, onContext, onEditText }) {
   if (!shapes.length) return null;
   const kk = k === undefined ? mmPerPx(shapes, w, h) : k;
   // % 좌표 → 그림 픽셀
@@ -2663,7 +2755,7 @@ function ShapeLayer({ w, h, shapes, sel, multi = [], canEdit, onDown, locked = f
       {shapes.map((s) => {
         const on = (s.id === sel || multi.includes(s.id)) && canEdit;
         const common = { stroke: s.color, strokeWidth: sw(s), fill: s.fill ? s.color : 'none', fillOpacity: s.fill ? 0.15 : undefined };
-        const ev = canEdit ? { onPointerDown: (e) => onDown(e, s), ...(onContext ? { onContextMenu: (e) => onContext(e, s.id) } : {}) } : {};
+        const ev = canEdit ? { onPointerDown: (e) => onDown(e, s), ...(onContext ? { onContextMenu: (e) => onContext(e, s.id) } : {}), ...(onEditText && s.kind === 'text' ? { onDoubleClick: () => onEditText(s) } : {}) } : {};
         const x1 = Math.min(s.x, s.x2), y1 = Math.min(s.y, s.y2);
         let el;
         if (s.kind === 'rect') el = <rect x={X(x1)} y={Y(y1)} width={X(Math.abs(s.x2 - s.x))} height={Y(Math.abs(s.y2 - s.y))} {...common} />;
