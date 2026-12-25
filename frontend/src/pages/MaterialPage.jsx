@@ -9,6 +9,7 @@ import { MaterialCard } from '../components/MaterialRequests.jsx';
 import SpecialMaterialCalendar from '../components/SpecialMaterialCalendar.jsx';
 import { currentHasFeature } from '../constants.js';
 import { appUrl } from '../utils/install.js';
+import StockLeftModal from '../components/StockLeftModal.jsx';
 import HelpButton from '../components/HelpButton.jsx';
 
 // 상단 [자재요청] (기능 materialRequest): 기사·사무실이 남긴 자재 요청을 자재 담당이 처리
@@ -21,10 +22,13 @@ export default function MaterialPage({ onCount, standalone = false }) {
   const appOn = !standalone && currentHasFeature('materialApp');
   const [state, setState] = useState('open');
   const [rows, setRows] = useState(null);
+  const [stockOn, setStockOn] = useState(false); // 남은 자재를 볼 수 있는 계정인지 (서버가 알려 줌)
+  const [stockOpen, setStockOpen] = useState(false);
   const load = useCallback(async () => {
     try {
       const [list, cnt] = await Promise.all([materials.list({ state }), materials.count()]);
       setRows(list);
+      setStockOn(!!cnt.stock);
       onCount?.(cnt.count);
     } catch (e) {
       handleError(e);
@@ -79,6 +83,7 @@ export default function MaterialPage({ onCount, standalone = false }) {
 
   return (
     <div className={standalone ? 'material-standalone' : 'page-card'}>
+      {stockOpen && <StockLeftModal onClose={() => setStockOpen(false)} onOpenStock={!standalone && can('stats.view') && can('stock.manage') ? () => navigateForward('/stats/stock') : undefined} />}
       <div className="page-header">
         {standalone ? <HelpButton topic="material" /> : <h2>자재요청 <HelpButton topic="material" /></h2>}
         <ul className="notice-list">
@@ -119,8 +124,13 @@ export default function MaterialPage({ onCount, standalone = false }) {
             {label}
           </button>
         ))}
+        {stockOn && (
+          <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={() => setStockOpen(true)}>
+            📦 남은 자재
+          </button>
+        )}
         {can('excel.export') && (
-          <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={excel} disabled={!rows?.length}>
+          <button type="button" className="btn-dark-lg sm" style={stockOn ? undefined : { marginLeft: 'auto' }} onClick={excel} disabled={!rows?.length}>
             엑셀 받기
           </button>
         )}

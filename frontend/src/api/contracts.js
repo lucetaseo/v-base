@@ -31,7 +31,7 @@ import {
   WORK_STATUS,
   WORK_TYPES,
   contractTermsFor,
-  SIGN_TOGETHER,
+  signTogetherOf,
   DEPARTMENTS,
   POSITIONS,
   PRODUCT_KINDS,
@@ -455,7 +455,7 @@ const asPhotosOf = (db, c) => (db.paymentReceipts || []).filter((r) => r.contrac
 const groupKey = (c) => [c.customerId, c.aptName, c.dong, c.ho].join('|');
 
 // 고객에게 한 장으로 보내는 계약서 묶음
-//   - 같은 고객(이름+전화번호) · 같은 회사(브랜드) · 같은 현장 · 같은 계약일의 줄눈·청소(SIGN_TOGETHER) 계약끼리
+//   - 같은 고객(이름+전화번호) · 같은 회사(브랜드) · 같은 현장 · 같은 계약일의 줄눈·청소 계약끼리, 조명·목공·전선 계약끼리 (constants 의 signTogetherOf)
 //   - 나노코팅 등 다른 구분, 다른 브랜드는 따로 한 장
 //   - 서명 전: 그중 아직 서명 안 된 계약 전부 / 서명 후: 그때 함께 서명한 계약들 (같은 서명 링크)
 //   현장(아파트·동·호)이 다르면 같은 날 계약이라도 따로 한 장 (현장마다 계약서를 따로 받음)
@@ -465,13 +465,15 @@ const signKey = (c) =>
 
 // 함께 서명받을 계약 묶음 (같은 계약자·현장, 함께 서명하는 구분들)
 function signBundle(db, user, base, pool = visibleContracts(db, user)) {
-  if (base.deletedAt || !SIGN_TOGETHER.includes(base.category)) return [base];
-  const key = signKey(base);
+  if (base.deletedAt) return [base];
   const signed = base.esign?.status === ESIGN_STATUS.SIGNED;
+  const together = signTogetherOf(companyOf(db, user), base.category);
+  if (!signed && !together.length) return [base];
+  const key = signKey(base);
   // 서명 후: 그때 함께 서명한 계약들 그대로 (예전 규칙으로 여러 현장을 한 장에 서명한 것도 그대로 보이게 — 링크로 찾음)
   const list = signed
     ? pool.filter((c) => !c.deletedAt && (c === base || (base.esign.token && c.esign?.token === base.esign.token)))
-    : pool.filter((c) => !c.deletedAt && SIGN_TOGETHER.includes(c.category) && signKey(c) === key && c.esign?.status !== ESIGN_STATUS.SIGNED);
+    : pool.filter((c) => !c.deletedAt && together.includes(c.category) && signKey(c) === key && c.esign?.status !== ESIGN_STATUS.SIGNED);
   if (!list.includes(base)) list.push(base);
   return list.sort((a, b) => a.id - b.id);
 }
@@ -1669,7 +1671,7 @@ export const esign = {
 //   다시 서명받으면 한 줄 더 쌓임 (예전 것도 남음). 도면 그림은 넣지 않음
 const SNAPSHOT_KIND = 'signSnapshot';
 // 계약서에 필요 없는 사무실 자료 (고객 서명 화면·보관본에서 모두 뺌)
-const INNER_FIELDS = ['customerToken', 'customerTokenAt', 'customerVisits', 'lineDone', 'settles', 'settlePrices', 'scheduleMemo', 'taxRequest', 'asLogs', 'review', 'links'];
+const INNER_FIELDS = ['customerToken', 'customerTokenAt', 'customerVisits', 'lineDone', 'settles', 'settlePrices', 'scheduleMemo', 'taxRequest', 'asLogs', 'review', 'links', 'dayBefore'];
 const SNAPSHOT_DROP = [...INNER_FIELDS, 'history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'drawings', 'contractFiles', 'customerDocs'];
 
 function saveSignSnapshot(db, company, list, signature) {

@@ -25,10 +25,25 @@ const FILTER_KEY = 'uffice.contractFilter';
 // 보던 쪽 번호를 기억해 둘 이름
 const PAGE_KEY = 'uffice.contractPage';
 
+// 잔금 남은 계약만 보기 (기능 unpaidFilter) — 상세에 갔다 와도 그대로 있게 기억
+const UNPAID_KEY = 'uffice.unpaidOnly';
+export function rememberUnpaidOnly(on) {
+  try {
+    if (on) {
+      sessionStorage.removeItem(FILTER_KEY); // 오늘 할 일에서 올 때 예전 검색 조건이 섞이지 않게
+      sessionStorage.setItem(UNPAID_KEY, '1');
+    } else sessionStorage.removeItem(UNPAID_KEY);
+    sessionStorage.removeItem(`${PAGE_KEY}.main`);
+  } catch {
+    /* 저장소를 못 쓰는 브라우저는 무시 */
+  }
+}
+
 // 왼쪽 위 로고 → 메인화면: 기억해 둔 검색조건·쪽 번호를 지워 처음 목록으로
 export function resetContractListView() {
   try {
     sessionStorage.removeItem(FILTER_KEY);
+    sessionStorage.removeItem(UNPAID_KEY);
     Object.keys(sessionStorage)
       .filter((k) => k.startsWith(`${PAGE_KEY}.`))
       .forEach((k) => sessionStorage.removeItem(k));
@@ -135,7 +150,16 @@ function ContractList({ mode = 'main', engineers }) {
   const [savedFilter, setFilter] = useState(loadSavedFilter);
   // 최근 1년만 받기(기능 recentList): [전체 보기]를 누르면 이 화면에서는 전체
   const [allYears, setAllYears] = useState(false);
-  const filter = useMemo(() => (allYears ? { ...savedFilter, allYears: true } : savedFilter), [savedFilter, allYears]);
+  // 잔금 남은 계약만 (기능 unpaidFilter): 오래된 미수도 빠지지 않게 전체 기간에서 찾음
+  const unpaidOn = mode === 'main' && showAmount && currentHasFeature('unpaidFilter');
+  const [unpaid, setUnpaid] = useState(() => unpaidOn && sessionStorage.getItem(UNPAID_KEY) === '1');
+  const toggleUnpaid = (on) => {
+    setUnpaid(on);
+    if (on) sessionStorage.setItem(UNPAID_KEY, '1');
+    else sessionStorage.removeItem(UNPAID_KEY);
+    setPage(1);
+  };
+  const filter = useMemo(() => (allYears || unpaid ? { ...savedFilter, allYears: true } : savedFilter), [savedFilter, allYears, unpaid]);
   const cacheKey = listKey(user.id, filter, mode);
   const [hiddenOld, setHiddenOld] = useState(() => listCache.get(cacheKey)?.hiddenOld || 0);
   const [rows, setRows] = useState(() => listCache.get(cacheKey)?.rows || []);
@@ -205,10 +229,10 @@ function ContractList({ mode = 'main', engineers }) {
 
   // AS관리: 처리중(완료 안 된 회차가 있음) / 완료
   const asOpenOf = (c) => (c.asLogs ? c.asLogs.some((l) => !l.doneAt) : !!c.asInfo);
-  const shown = useMemo(
-    () => (asMode && asFilter !== 'all' ? rows.filter((c) => asOpenOf(c) === (asFilter === 'open')) : rows),
-    [rows, asMode, asFilter],
-  );
+  const shown = useMemo(() => {
+    if (asMode && asFilter !== 'all') return rows.filter((c) => asOpenOf(c) === (asFilter === 'open'));
+    return unpaid ? rows.filter((c) => !c.amountHidden && calcAmounts(c).balance > 0) : rows;
+  }, [rows, asMode, asFilter, unpaid]);
   const summary = useMemo(() => summarize(shown), [shown]);
   const maxPage = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const currentPage = Math.min(page, maxPage); // 기억한 쪽이 범위를 넘으면 마지막 쪽
@@ -331,6 +355,13 @@ function ContractList({ mode = 'main', engineers }) {
                 {label} {k === 'all' ? rows.length : rows.filter((c) => asOpenOf(c) === (k === 'open')).length}
               </button>
             ))}
+          </div>
+        )}
+        {unpaidOn && (
+          <div className="as-filter unpaid">
+            <button type="button" className={unpaid ? 'on' : ''} aria-pressed={unpaid} onClick={() => toggleUnpaid(!unpaid)}>
+              💰 잔금 남은 계약만{unpaid ? ' ✕' : ''}
+            </button>
           </div>
         )}
         {user.role === ROLES.MANAGER && isOwnScopeOnly(user) && <span className="scope-badge">본인 작성 계약만 표시</span>}

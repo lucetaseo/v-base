@@ -193,6 +193,7 @@ export const FEATURES = [
   { key: 'materialStock', parent: 'materialRequest', label: '자재 발송 → 재고 빼기 ([→ 발송 완료] 때 재고 품목·수량을 고르면 재고체크에 \'사용\'으로 기록, 되돌리면 재고도 되돌림 — 재고체크 stocks 도 켜야 함)', on: true },
   { key: 'materialShipping', parent: 'materialRequest', label: '배송 상태 (자재 [→ 발송 완료] 때 택배사·송장번호·도착 예정일 → 기사 화면 \'🚚 배송 중\', 기사가 [📦 도착 확인] → \'✅ 도착\')', on: true },
   { key: 'materialCalendar', parent: 'materialRequest', label: '특이 자재 달력 (상품관리에서 \'특이 자재\' 표시한 상품이 든 계약을 시공일 달력에 · 발송 체크)', on: true },
+  { key: 'materialStockView', parent: 'materialRequest', label: '자재요청에서 남은 자재 보기 ([📦 남은 자재] 창 — 재고 품목별 남은 수량·부족 표시, 관리자·운영자·재고 권한 있는 직원만)', on: true },
   { key: 'stockShortage', parent: 'stocks', label: '계약 대비 재고 부족 (재고 품목에 상품 연결 → 시공일 잡힌 계약 수량보다 모자라면 빨간 표시)', on: true },
   { key: 'photoDrive', label: '사진 드라이브 백업 (구글 드라이브·원드라이브 연결 → 6개월마다 시공 사진을 월별 ZIP 으로 자동 올리기 + [지금 올리기], 관리자만)', on: false },
   { key: 'photoDriveClean', parent: 'photoDrive', label: '드라이브에 올린 사진 서버에서 정리 (시공일이 고른 개월 수 지난 것만 · 정산 안 끝난 품목 사진은 남김 — 되돌릴 수 없음)', on: false },
@@ -204,6 +205,10 @@ export const FEATURES = [
   { key: 'scheduleLock', label: '시공일자·기사배정은 권한 있는 사람만 (권한 없으면 계약 등록에서 시공 칸 숨김)', on: true },
   { key: 'overlapWarn', label: '기사 시간 겹침 알림 (같은 기사·팀이 같은 날 1시간 안에 다른 현장이 있으면 저장 전에 물어봄 — 막지는 않음)', on: true },
   { key: 'signSnapshot', label: '서명 당시 계약서 보관 (고객이 서명한 순간의 품목·금액을 그대로 남김 — 계약서 보기에서 [서명 당시 계약서])', on: true },
+  { key: 'signTogether', label: '조명·목공·전선 계약서 한 번에 서명 (같은 고객·현장·계약일이면 한 장으로 — 끄면 구분마다 따로)', on: true },
+  { key: 'unpaidFilter', label: '잔금 남은 계약만 보기 (계약관리 제목 옆 단추 — 1년 지난 계약까지 찾음, 금액 권한 있는 계정만)', on: true },
+  { key: 'todayBoard', label: '오늘 할 일 화면 (상단 메뉴 — 오늘·내일 시공, 기사 미배정, 서명 대기, 확정 안 된 도면, 자재 요청, 시공 끝난 잔금)', on: true },
+  { key: 'dayBefore', parent: 'todayBoard', label: '시공 전날 안내 (내일 시공할 고객 목록과 보낼 글 — 복사·문자·보냄 표시, 자동 발송 아님)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)
 export function hasFeature(company, key) {
@@ -245,6 +250,10 @@ export const PRODUCT_KINDS = ['패키지', '추가시공품목', '무료시공']
 
 // 고객에게 계약서 한 장으로 묶어 보내는 구분 (같은 계약자·현장일 때). 그 외(나노코팅 등)는 따로
 export const SIGN_TOGETHER = ['줄눈', '청소'];
+export const LIGHTING_SIGN_TOGETHER = ['조명', '목공', '전선']; // 조명 업체 (기능 signTogether)
+// 이 구분과 한 장으로 서명할 구분들 (없으면 빈 목록 = 따로 서명)
+export const signTogetherOf = (company, category) =>
+  SIGN_TOGETHER.includes(category) ? SIGN_TOGETHER : LIGHTING_SIGN_TOGETHER.includes(category) && hasFeature(company, 'signTogether') ? LIGHTING_SIGN_TOGETHER : [];
 
 // 시공종류
 export const WORK_TYPES = ['시공', 'AS', '하자보수'];

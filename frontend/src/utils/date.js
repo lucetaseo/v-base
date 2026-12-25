@@ -7,7 +7,8 @@ const pad = (n) => String(n).padStart(2, '0');
 export const toDateKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 // 오늘 'YYYY-MM-DD'
-export const today = () => toDateKey(new Date());
+//   항상 한국 날짜 — 서버(Vercel) 시계는 세계 표준시라, 그대로 쓰면 아침 9시 전에는 하루 전 날짜가 됨
+export const today = (now = Date.now()) => new Date(now + 9 * 3600000).toISOString().slice(0, 10);
 
 // 며칠 더하기·빼기
 export function addDays(dateKey, days) {
@@ -19,7 +20,7 @@ export function addDays(dateKey, days) {
 export const isDateKey = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 // ISO 타임스탬프 → 로컬 'YYYY-MM-DD'
-export const isoToDateKey = (iso) => (iso ? toDateKey(new Date(iso)) : '');
+export const isoToDateKey = (iso) => (iso ? today(Date.parse(iso)) : '');
 
 // 날짜가 기간 안인지 (비운 쪽은 제한 없음)
 export function inRange(dateKey, from, to) {

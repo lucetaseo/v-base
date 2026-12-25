@@ -3743,7 +3743,8 @@ test('계약 대비 재고 부족 (stockShortage): 재고 품목에 상품 연�
   await sup.ok('auth', 'login', 'super', 'super-test-1234');
   const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
   const fan = await admin.ok('products', 'save', { name: '실링팬 재고시험', kind: '추가', category: '기타', price: 300000 });
-  const future = (d) => { const t = new Date(Date.now() + d * 86400000); return t.toISOString().slice(0, 10); };
+  const future = (d) => { const t = new Date(Date.now() + 9 * 3600000 + d * 86400000); // 한국 날짜
+    return t.toISOString().slice(0, 10); };
   const mk = (name, phone, qty, date, status) => admin.ok('contracts', 'create', { ...base, customerName: name, customerPhone: phone, ...(status ? { status } : {}), lineItems: [{ name: '실링팬 재고시험', productId: fan.id, qty, unitPrice: 300000 }], schedules: [{ date, time: '10:00' }] });
   const a = await mk('재고고객1', '010-8282-1111', 2, future(3));
   await mk('재고고객2', '010-8282-2222', 3, future(10));
@@ -5056,4 +5057,182 @@ test('조명 업체 예시·기본값: 자재 목록·상품 가져오기 구분
   assert.equal(templateUrl('contracts', true), '/templates/contracts-lighting.xlsx');
   assert.equal(templateUrl('users', true), '/templates/users.xlsx');
   assert.equal(templateUrl('contracts'), '/templates/contracts.xlsx');
+});
+
+// ---------------- 4가지: 조명·목공·전선 한 번에 서명 · 잔금 남은 계약 · 오늘 할 일 · 시공 전날 안내 ----------------
+test('한국 날짜: 서버 시계가 세계 표준시여도 아침 9시 전에 하루 늦지 않음', async () => {
+  const { today, isoToDateKey } = await import('../frontend/src/utils/date.js');
+  assert.equal(today(Date.parse('2026-12-25T21:00:00Z')), '2026-12-26');
+  assert.equal(today(Date.parse('2026-12-25T14:59:00Z')), '2026-12-25');
+  assert.equal(isoToDateKey('2026-12-25T21:00:00.000Z'), '2026-12-26');
+  assert.equal(isoToDateKey(''), '');
+});
+
+async function lightSetup(tag) {
+  const { sup } = await fiveSetup();
+  const code = `${tag}${Date.now() % 100000}`;
+  const co = await sup.ok('companies', 'create', {
+    company: { code, name: '조명묶음', categories: ['조명', '목공', '전선', '기타'], periodStart: '2026-01-01', periodEnd: '2030-12-31' },
+    admin: { loginId: `${code}adm`, password: 'light1234', name: '조명관리' },
+  });
+  const lit = client();
+  await lit.ok('auth', 'login', `${code}adm`, 'light1234');
+  const brand = co.brands?.[0] || '조명묶음';
+  const add = (category, more = {}) => lit.ok('contracts', 'create', { ...base, brand, category, customerName: '묶음고객', customerPhone: '010-7676-0001', ...more });
+  return { sup, lit, add, set: (features) => sup.ok('companies', 'update', co.id, { features }) };
+}
+
+test('조명·목공·전선 한 번에 서명 (signTogether): 같은 현장·계약일만 한 장, 기타는 따로, 끄면 따로, 끈 뒤에도 서명한 묶음은 그대로', async () => {
+  const { lit, add, set } = await lightSetup('sg');
+  const a = await add('조명');
+  const b = await add('목공');
+  const c = await add('전선');
+  const etc = await add('기타');
+  const other = await add('목공', { contractDate: '2026-10-01' });
+  await set({ signTogether: false });
+  assert.deepEqual((await lit.ok('contracts', 'signBundle', a.id)).contracts.map((x) => x.id), [a.id], '끄면 따로');
+  await set({});
+  const r = await lit.ok('contracts', 'requestSign', b.id);
+  assert.deepEqual(r.ids, [a.id, b.id, c.id]);
+  assert.ok(!r.ids.includes(etc.id) && !r.ids.includes(other.id));
+  const guest = client();
+  assert.deepEqual((await guest.ok('esign', 'getByToken', r.token)).contracts.map((x) => x.category), ['조명', '목공', '전선']);
+  await guest.ok('esign', 'sign', r.token, { signerName: '묶음고객', signature: 'data:image/png;base64,AAAA', agreed: true });
+  for (const x of [a, b, c]) assert.equal((await lit.ok('contracts', 'get', x.id)).esign.status, '서명완료');
+  assert.notEqual((await lit.ok('contracts', 'get', etc.id)).esign.status, '서명완료');
+  await set({ signTogether: false });
+  assert.equal((await lit.ok('contracts', 'signBundle', a.id)).contracts.length, 3, '이미 함께 서명한 것은 그대로');
+});
+
+test('오늘 할 일 (todayBoard): 칸별 할 일, 휴지통·취소·끝난 것 제외, 금액 권한, 본인 계약만, 기사 차단, 스위치', async () => {
+  const { today, addDays } = await import('../frontend/src/utils/date.js');
+  const { lit, add, set, sup } = await lightSetup('td');
+  const t = today();
+  const at = (n, more = {}) => ({ schedules: [{ date: addDays(t, n), time: '10:00', ...more }] });
+  const now = await add('조명', at(0));
+  const next = await add('목공', at(1));
+  await add('전선', at(8)); // 7일 뒤는 미배정 칸에 안 나옴
+  const gone = await add('조명', at(1));
+  await lit.ok('contracts', 'moveToTrash', [gone.id]);
+  const done = await add('조명', { status: '시공완료', completedDate: addDays(t, -3), lineItems: [{ name: '다운라이트', qty: 2, unitPrice: 250000 }] });
+  await add('조명', { status: '취소', cancelReason: '변심', ...at(1) });
+  await lit.ok('contracts', 'requestSign', next.id);
+  const r = await lit.ok('todayBoard', 'board');
+  assert.equal(r.today, t);
+  assert.deepEqual(r.todayWork.rows.map((x) => x.id), [now.id]);
+  assert.deepEqual(r.tomorrowWork.rows.map((x) => x.id), [next.id]);
+  assert.deepEqual(r.unassigned.rows.map((x) => x.id), [now.id, next.id]);
+  assert.ok(r.sign.rows.some((x) => x.id === next.id && x.date === t));
+  const money = r.balance.rows.find((x) => x.id === done.id);
+  assert.equal(money?.amount, 500000);
+  assert.ok(!JSON.stringify(r).includes('7676'), '연락처는 안 보냄');
+  await set({ materialRequest: true, drawings: true, drawingConfirm: true });
+  await lit.ok('materials', 'create', now.id, { items: '컨버터 2개' });
+  const png = 'data:image/png;base64,' + Buffer.from('td').toString('base64');
+  await lit.ok('contracts', 'saveDrawing', next.id, { name: '거실', image: png });
+  const r2 = await lit.ok('todayBoard', 'board');
+  assert.ok(r2.material.rows.some((x) => x.id === now.id && x.note === '컨버터 2개'));
+  assert.equal(r2.material.count, (await lit.ok('materials', 'count')).count, '메뉴 숫자와 같음');
+  assert.deepEqual(r2.drawing.rows.map((x) => [x.id, x.n]), [[next.id, 1]]);
+  await set({ materialRequest: false, drawings: false });
+  const r3 = await lit.ok('todayBoard', 'board');
+  assert.equal(r3.material, null);
+  assert.equal(r3.drawing, null);
+  // 본인 계약만 보는 실장 · 금액 권한 없음
+  await lit.ok('users', 'create', { loginId: `mg${Date.now() % 1000000}`, password: 'light1234', name: '실장', role: 'MANAGER', permissions: ['contract.view'], dataScope: 'own' }).then(async (u) => {
+    const mg = client();
+    await mg.ok('auth', 'login', u.loginId, 'light1234');
+    const m = await mg.ok('todayBoard', 'board');
+    assert.equal(m.todayWork.count, 0, '남의 계약은 안 나옴');
+    assert.equal(m.balance.count, 0, '남의 계약 금액도 안 나옴');
+    assert.equal((await mg('todayBoard', 'markSent', [now.id], t, true)).status, 403);
+    assert.equal((await mg('todayBoard', 'saveText', 'x')).status, 403);
+  });
+  const { gong } = await fiveSetup();
+  assert.equal((await gong('todayBoard', 'board')).status, 403, '기사는 못 봄');
+  assert.equal((await sup('todayBoard', 'board')).status, 403, '운영자는 못 봄');
+  await set({ todayBoard: false });
+  assert.equal((await lit('todayBoard', 'board')).status, 403);
+  assert.equal((await lit('todayBoard', 'notices')).status, 403);
+});
+
+test('시공 전날 안내 (dayBefore): 같은 집은 한 줄, 글 채움, 보냄 표시는 날짜마다, 글 고치기, 조명 시공일만 알리는 업체, 스위치', async () => {
+  const { today, addDays } = await import('../frontend/src/utils/date.js');
+  const { lit, add, set } = await lightSetup('db');
+  const d = addDays(today(), 1);
+  const at = (time) => ({ schedules: [{ date: d, time }] });
+  const a = await add('조명', at('13:00'));
+  const b = await add('목공', at('09:00'));
+  const w = await add('전선', { ...at('10:00'), customerName: '다른집', customerPhone: '010-7676-0002', ho: '102' });
+  let r = await lit.ok('todayBoard', 'notices');
+  assert.equal(r.date, d);
+  assert.deepEqual(r.rows.map((x) => x.ids), [[a.id, b.id], [w.id]]);
+  assert.match(r.rows[0].text, /묶음고객님, 조명묶음입니다/);
+  assert.match(r.rows[0].text, /조명·목공/);
+  assert.ok(!r.rows[0].text.includes('#{'), '빈칸 모두 채움');
+  // 보냄 표시 → 시공일을 바꾸면 다시 안 보낸 것
+  await lit.ok('todayBoard', 'markSent', r.rows[0].ids, d, true);
+  r = await lit.ok('todayBoard', 'notices', d);
+  assert.equal(r.rows[0].sentBy, '조명관리');
+  assert.equal(r.rows[1].sentAt, '');
+  await lit.ok('contracts', 'updateSchedule', b.id, 0, { date: addDays(d, 1) });
+  assert.equal((await lit.ok('todayBoard', 'notices', addDays(d, 1))).rows[0].sentAt, '');
+  await lit.ok('todayBoard', 'markSent', [a.id], d, false);
+  assert.equal((await lit.ok('todayBoard', 'notices', d)).rows.find((x) => x.ids[0] === a.id).sentAt, '');
+  assert.equal((await lit('todayBoard', 'markSent', [a.id], '2020-01-01', true)).status, 400);
+  // 글 고치기 · 처음 글로
+  await lit.ok('todayBoard', 'saveText', '#{고객명}님 #{시간}');
+  r = await lit.ok('todayBoard', 'notices', d);
+  assert.ok(r.custom && r.rows.some((x) => x.text.startsWith('다른집님')));
+  await lit.ok('todayBoard', 'saveText', '');
+  assert.equal((await lit.ok('todayBoard', 'notices', d)).custom, false);
+  // 고객 화면·목록에는 표시가 안 나감
+  await lit.ok('todayBoard', 'markSent', [a.id], d, true);
+  assert.ok(!JSON.stringify(await lit.ok('contracts', 'list', {})).includes('dayBefore'));
+  const sg = await lit.ok('contracts', 'requestSign', a.id);
+  assert.ok(!JSON.stringify(await client().ok('esign', 'getByToken', sg.token)).includes('dayBefore'));
+  await set({ customerScheduleText: true });
+  assert.deepEqual((await lit.ok('todayBoard', 'notices', d)).rows.map((x) => x.ids), [[a.id]], '조명 시공만');
+  await set({ dayBefore: false });
+  assert.equal((await lit('todayBoard', 'notices')).status, 403);
+  assert.equal((await lit('todayBoard', 'board')).status, 200);
+});
+
+test('자재요청에서 남은 자재 보기 (materialStockView): 관리자·운영자·재고 권한만, 남은 수량·필요·부족, 다른 업체 안 섞임, 스위치', async () => {
+  const { today, addDays } = await import('../frontend/src/utils/date.js');
+  const { lit, add, set, sup } = await lightSetup('sv');
+  const on = { materialRequest: true, materialApp: true, materialAppSuper: true };
+  await set(on);
+  const p = await lit.ok('products', 'save', { name: '다운라이트', kind: '추가시공품목', category: '조명', price: 1000 });
+  const s1 = await lit.ok('stocks', 'saveItem', { name: '다운라이트 3인치', unit: '개', startQty: 4, productIds: [p.id] });
+  await lit.ok('stocks', 'saveItem', { name: '커넥터', unit: '개', startQty: 50, minQty: 10 });
+  await add('조명', { schedules: [{ date: addDays(today(), 2), time: '10:00' }], lineItems: [{ productId: p.id, name: '다운라이트', qty: 6, unitPrice: 1000 }] });
+  const rows = await lit.ok('materials', 'stockBoard');
+  assert.deepEqual(rows.map((r) => [r.name, r.qty, r.need, r.short, r.low]), [['다운라이트 3인치', 4, 6, 2, true], ['커넥터', 50, null, 0, false]]);
+  assert.equal((await lit.ok('materials', 'count')).stock, true);
+  assert.equal((await lit.ok('stocks', 'shortage')).find((x) => x.id === s1.id).short, 2, '재고체크와 같은 계산');
+  // 자재 담당 직원: 재고 권한이 없으면 못 봄, 있으면 봄
+  const mk = async (loginId, permissions) => {
+    await lit.ok('users', 'create', { loginId, password: 'light1234', name: '자재', role: 'MANAGER', permissions, dataScope: 'all' });
+    const c = client();
+    await c.ok('auth', 'login', loginId, 'light1234');
+    return c;
+  };
+  const n = Date.now() % 1000000;
+  const plain = await mk(`mta${n}`, ['material.manage']);
+  assert.equal((await plain.ok('materials', 'count')).stock, false);
+  assert.equal((await plain('materials', 'stockBoard')).status, 403);
+  const keeper = await mk(`mtb${n}`, ['material.manage', 'stock.manage']);
+  assert.equal((await keeper.ok('materials', 'stockBoard')).length, 2);
+  // 운영자 아이디로 자재 담당 주소 로그인
+  const code = (await lit.ok('auth', 'me')).company.code;
+  const op = client({ 'x-vb-co': code, 'x-vb-app': 'material' });
+  await op.ok('auth', 'login', 'super', 'super-test-1234', code, 'material');
+  assert.equal((await op.ok('materials', 'stockBoard')).length, 2, '그 업체 것만');
+  await set({ ...on, materialStockView: false });
+  assert.equal((await lit('materials', 'stockBoard')).status, 403);
+  assert.equal((await lit.ok('materials', 'count')).stock, false);
+  await set({ ...on, stocks: false });
+  assert.equal((await lit('materials', 'stockBoard')).status, 403);
+  assert.ok(sup);
 });

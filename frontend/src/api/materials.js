@@ -11,7 +11,7 @@
 // ============================================================
 import { ApiError, authorizeAny, authorizeEngineer, nowIso, requireFeature } from './core.js';
 import { nextId, saveDb } from './runtime.js';
-import { can } from '../auth/permissions.js';
+import { can, ROLES } from '../auth/permissions.js';
 import { formatAddress } from '../utils/format.js';
 import { isDateKey, today } from '../utils/date.js';
 import { hasFeature } from '../constants.js';
@@ -120,6 +120,31 @@ const stockOn = (db, user) => {
 };
 const stockLeft = (item) =>
   Math.round([...(item.moves || [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id).reduce((q, m) => (m.type === '실사' ? m.qty : m.type === '입고' ? q + m.qty : q - m.qty), 0) * 100) / 100;
+// 계약 대비 재고 (기능 stockShortage): 상품을 연결한 재고 품목마다 앞으로 시공할 계약에 드는 수량
+//   앞으로 시공할 계약 = 시공완료·취소 빼고, 오늘 이후 시공일이 잡힌 것 → [{ id, need, short, contracts: [{ id, customerName, date, qty }] }]
+export function stockNeeds(db, user) {
+  const t = today();
+  const upcoming = live(db, user)
+    .filter((c) => c.status !== '시공완료' && c.status !== '취소')
+    .map((c) => ({ c, date: (c.schedules || []).map((s) => s.date).filter((d) => d && d >= t).sort()[0] || '' }))
+    .filter((x) => x.date);
+  return (db.stocks || [])
+    .filter((r) => r.companyId === user.companyId && r.active !== false && (r.productIds || []).length)
+    .map((r) => {
+      const ids = new Set(r.productIds);
+      const contracts = upcoming
+        .map(({ c, date }) => ({ id: c.id, customerName: c.customerName, date, qty: (c.lineItems || []).filter((l) => ids.has(Number(l.productId))).reduce((n, l) => n + (Number(l.qty) || 0), 0) }))
+        .filter((x) => x.qty > 0)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      const need = contracts.reduce((n, x) => n + x.qty, 0);
+      return { id: r.id, need, short: Math.max(0, Math.round((need - stockLeft(r)) * 100) / 100), contracts };
+    });
+}
+// 남은 자재 창을 볼 수 있는지 (기능 materialStockView + 재고 stocks): 업체 관리자 · 자재 담당 주소로 들어온 운영자 · 재고 권한 직원
+const canSeeStock = (db, user) => {
+  const co = db.companies.find((x) => x.id === user.companyId);
+  return hasFeature(co, 'stocks') && hasFeature(co, 'materialStockView') && (user.role === ROLES.ADMIN || !!user.superId || can(user, 'stock.manage'));
+};
 function takeStock(db, user, c, r, picks) {
   const list = (Array.isArray(picks) ? picks : []).slice(0, 20).map((p) => ({ id: Number(p?.stockId), qty: Math.round(Number(p?.qty) * 100) / 100 })).filter((p) => p.id && p.qty > 0);
   const used = [];
@@ -171,6 +196,23 @@ export const materials = {
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
       .map((x) => ({ id: x.id, name: x.name, spec: x.spec || '', unit: x.unit || '개', qty: stockLeft(x) }));
   },
+  // 남은 자재 창 (기능 materialStockView): 재고 품목마다 남은 수량 · 앞으로 시공에 드는 수량 · 부족 표시 (보기만)
+  //   need: 연결 상품 기준 필요 수량 (기능 stockShortage 가 꺼졌거나 연결 상품이 없으면 null)
+  async stockBoard() {
+    const { db, user } = await office();
+    if (!canSeeStock(db, user)) throw new ApiError('남은 자재를 볼 권한이 없습니다.', 'FORBIDDEN');
+    const co = db.companies.find((x) => x.id === user.companyId);
+    const needs = new Map(hasFeature(co, 'stockShortage') ? stockNeeds(db, user).map((n) => [n.id, n]) : []);
+    return (db.stocks || [])
+      .filter((x) => x.companyId === user.companyId && x.active !== false)
+      .map((x) => {
+        const qty = stockLeft(x);
+        const n = needs.get(x.id);
+        const minQty = Number(x.minQty) || 0;
+        return { id: x.id, name: x.name, spec: x.spec || '', category: x.category || '', unit: x.unit || '개', qty, minQty, need: n ? n.need : null, short: n?.short || 0, low: qty <= 0 || (minQty > 0 && qty <= minQty) || !!n?.short };
+      })
+      .sort((a, b) => Number(b.low) - Number(a.low) || a.name.localeCompare(b.name, 'ko') || a.spec.localeCompare(b.spec, 'ko'));
+  },
   // 도면 수량으로 자재 요청 채우기 (기능 drawingMaterial) → { text, count } — 화면이 요청 칸에 넣고 사람이 고쳐서 보냄
   async drawingItems(contractId) {
     const { db, user } = await office();
@@ -198,7 +240,7 @@ export const materials = {
     const { db, user } = await office();
     let n = 0;
     live(db, user).forEach((c) => (c.materials || []).forEach((r) => (r.status === '요청' || (r.officeNew && OPEN.has(r.status))) && (n += 1)));
-    return { count: n };
+    return { count: n, stock: canSeeStock(db, user) }; // stock: [📦 남은 자재] 단추를 보일지
   },
   // 사무실이 자재 요청 남기기
   async create(contractId, input = {}) {
