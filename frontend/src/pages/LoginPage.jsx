@@ -5,6 +5,7 @@ import { API_MODE, companies } from '../api/index.js';
 import { usePageTitle } from '../utils/title.js';
 import { today } from '../utils/date.js';
 import { setTabApp, tabApp } from '../api/sessionSlots.js';
+import BrandMark from '../components/BrandMark.jsx';
 
 // companyCode: 업체 주소(veritybase.vercel.app/업체주소)로 들어오면 그 업체 로그인 화면
 // kind: 로그인 주소별 화면
@@ -70,7 +71,7 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
     <div className="login-bg">
       <div className="login-card">
         <div className="login-left">
-          <span className="logo-box large">VB</span>
+          <BrandMark className="large" />
           <h1>{company ? `${company.name} VerityBase` : 'VerityBase'}</h1>
           <p className="login-kind">{label}</p>
           <p className="login-sub">{subText}</p>

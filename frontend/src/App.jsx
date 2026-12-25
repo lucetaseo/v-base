@@ -42,6 +42,7 @@ import BackupPage from './pages/settings/BackupPage.jsx';
 import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.jsx';
 import { CannedButton } from './components/CannedMessages.jsx';
 import { EngineerSettings, TeamSettings, ProductSettings, ApartmentSettings, ScheduleSettings } from './pages/settings/MasterSettings.jsx';
+import BrandMark from './components/BrandMark.jsx';
 
 // 메뉴 정의. 새 메뉴는 여기에 추가하고 주소(path)와 필요한 권한(perm)만 지정하면 됩니다.
 const MENUS = [
@@ -376,7 +377,7 @@ function MainLayout({ route }) {
     <div className={`app-container ${consult ? 'consult-mode' : ''} ${tidy ? 'ui-tidy' : ''}`}>
       <header className="app-header">
         <a className="brand-logo" {...linkProps(home, goHome)} title="메인화면">
-          <span className="logo-box">VB</span>
+          <BrandMark />
           <span className="logo-text">{company ? `${company.name} VerityBase` : 'VerityBase 운영자'}</span>
         </a>
         <nav className="main-nav-bar">
