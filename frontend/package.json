@@ -10,11 +10,11 @@
     "templates": "node scripts/make-import-templates.mjs"
   },
   "dependencies": {
-    "fflate": "^0.8.2",
+    "fflate": "^0.8.4",
     "pdfjs-dist": "4.10.38",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",

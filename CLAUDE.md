@@ -32,6 +32,7 @@
 - `photoDrive.js` 사진 드라이브 백업 `photoDrive`(기능 `photoDrive`, 구글·원드라이브 — 실제 연결·ZIP·올리기는 서버 `server/drive.js`, 열쇠는 `drive_links` 표에 암호화, 화면 `pages/settings/PhotoDrivePage.jsx` — 올린 사진 서버에서 정리 기능 `photoDriveClean`: `photoDrive.cleanSummary`·`clean`) / 시공 사진 고화질 기능 `photoHigh`(화면만, `utils/image.js` `sitePhotoOptions`)
 - `files.js` 회사 자료 백업 `companyFiles`(파일은 Supabase Storage, 목록은 업체 정보 `files`)
 - `audit.js` 수정로그 문구·되돌리기 자료 / `numbering.js` 계약번호(계약일 순) / `seed.js` 데모 자료·`migrate()` / `sessionSlots.js` 탭별 로그인 칸
+- 엑셀 부품 `xlsx` 는 npm 판(0.18.5)에 보안 약점이 있어 공식 수정판을 `frontend/vendor/` 에 넣어 씀 — `npm install xlsx` 로 되돌리지 않기
 - `constants.js`(src 바로 아래) 브랜드·시공 구분·`FEATURES` 기능 스위치
 
 서버 `server/`
