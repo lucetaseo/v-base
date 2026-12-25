@@ -1,5 +1,5 @@
 // 로그인 화면 (업체 주소별 · 일반 / 상담실장 / 기사모바일)
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { API_MODE, companies } from '../api/index.js';
 import { usePageTitle } from '../utils/title.js';
@@ -20,6 +20,8 @@ const KINDS = {
   material: { label: '자재 담당', sub: '자재 담당 전용 · 자재 요청 접수와 발송 처리' },
   staff: { label: '일반화면', sub: '전자계약 · 시공일정 관리 (관리자 · 실장)' },
 };
+// 쉬운 로그인이 켜진 업체의 일반 주소: 누구나 여기서 로그인
+const EASY_STAFF = { label: '로그인', sub: '관리자 · 실장 · 기사 · 자재 담당 모두 이 주소에서 로그인하면 내 화면으로 바로 갑니다' };
 // 예전에 기억해 두던 아이디는 지움 (아이디 자동 저장 기능 없앰 — 같은 기기를 여럿이 쓰는 경우)
 try {
   ['lastLoginId', 'lastLoginId.engineer'].forEach((k) => localStorage.removeItem(k));
@@ -34,9 +36,11 @@ export const loginEntry = () => tabApp();
 
 // signedInAs: 다른 업체 계정으로 로그인된 채 이 업체 주소로 들어온 경우 (onStay: 원래 계정 화면으로)
 export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs = '', onStay }) {
-  const { label, sub: subText } = KINDS[kind] || KINDS.staff;
   const { login } = useAuth();
   const [company, setCompany] = useState(undefined); // undefined: 확인 중, null: 없는 주소
+  // 쉬운 로그인 (기능 easyLogin): 일반 주소 하나로 모두 로그인 → 계정에 맞는 화면으로 (AuthContext.login)
+  const easy = !!company?.easyLogin;
+  const { label, sub: subText } = easy && kind === 'staff' ? EASY_STAFF : KINDS[kind] || KINDS.staff;
   // 업체 주소로 들어오면 그 업체의 공개 정보(이름 등)를 불러와 보여 줌
   useEffect(() => {
     if (!companyCode) return;
@@ -49,6 +53,9 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showPw, setShowPw] = useState(false); // 비밀번호 보기/숨기기
+  const pwRef = useRef(null);
+  const badCode = !!companyCode && company === null; // 없는 업체 주소 → 입력 잠금
   // [로그인]: 아이디·비밀번호 확인 → 서버 로그인 → 실패하면 화면에 이유 표시
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -64,12 +71,16 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
+      // 틀린 비밀번호는 비우고 바로 다시 칠 수 있게 그 칸으로
+      setPassword('');
+      setTimeout(() => pwRef.current?.focus(), 0);
     }
   };
 
   return (
     <div className="login-bg">
-      <div className="login-card">
+      {/* 화면별 색: 일반 파랑 · 기사 주황 · 상담 초록 (앱 아이콘과 같은 색) */}
+      <div className={`login-card login-${kind}`}>
         <div className="login-left">
           <BrandMark className="large" />
           <h1>{company ? `${company.name} VerityBase` : 'VerityBase'}</h1>
@@ -80,25 +91,40 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
         </div>
 
         <form className="login-form" onSubmit={handleSubmit}>
-          <input
-            type="text"
-            placeholder="아이디 입력"
-            value={loginId}
-            onChange={(e) => setLoginId(e.target.value)}
-            autoComplete="username"
-            autoFocus
-          />
-          <input
-            type="password"
-            placeholder="비밀번호 입력"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-          />
-          <button type="submit" disabled={submitting}>
-            {submitting ? '로그인 중...' : '로그인'}
-          </button>
+          <fieldset className="login-fields" disabled={badCode}>
+            <input
+              type="text"
+              placeholder="아이디 입력"
+              value={loginId}
+              onChange={(e) => setLoginId(e.target.value)}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+            />
+            <div className="login-pw">
+              <input
+                ref={pwRef}
+                type={showPw ? 'text' : 'password'}
+                placeholder="비밀번호 입력"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+              <button type="button" className="login-pw-toggle" onClick={() => setShowPw(!showPw)} aria-label={showPw ? '비밀번호 숨기기' : '비밀번호 보기'}>
+                {showPw ? '숨기기' : '보기'}
+              </button>
+            </div>
+            <button type="submit" className="login-submit" disabled={submitting || badCode}>
+              {submitting ? '로그인 중...' : '로그인'}
+            </button>
+          </fieldset>
           {error && <p className="login-error">{error}</p>}
+          {easy && kind !== 'staff' && <p className="login-hint">다른 종류의 계정이어도 그대로 로그인하면 내 화면으로 옮겨 드립니다.</p>}
           {signedInAs && (
             <p className="login-other">
               지금 {signedInAs} 계정으로 로그인되어 있습니다. 이 업체 계정으로 로그인하면 바뀝니다.{' '}
@@ -110,7 +136,7 @@ export default function LoginPage({ companyCode = '', kind = 'staff', signedInAs
         </form>
 
         <div className="login-footer">
-          ⓘ 계정 발급 및 이용기간 문의는 운영자에게 연락해 주세요. &nbsp; ⓒ VerityBase. ALL RIGHTS RESERVED
+          ⓘ 계정 발급 및 이용기간 문의: <a className="login-tel" href="tel:010-2479-4510">010-2479-4510</a> &nbsp; ⓒ VerityBase. ALL RIGHTS RESERVED
         </div>
 
         {API_MODE === 'demo' && (

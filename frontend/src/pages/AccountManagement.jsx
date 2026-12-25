@@ -19,6 +19,7 @@ import { addDays, today } from '../utils/date.js';
 import { formatPhone } from '../utils/format.js';
 import { backdrop } from '../utils/backdrop.js';
 import { appUrl } from '../utils/install.js';
+import InviteModal from '../components/InviteModal.jsx';
 
 // 로그인한 사람에 따라 운영자 화면 또는 실장 계정 화면
 export default function AccountManagement() {
@@ -451,7 +452,18 @@ function ManagerAccountsView() {
   const [form, setForm] = useState(null);
   const [teamList, setTeamList] = useState([]);
   const [query, setQuery] = useState('');
+  const [invite, setInvite] = useState(null); // 초대 링크 창 (기능 easyLogin)
+  const easy = hasFeature(company, 'easyLogin');
   const grantable = permissionsOf(user);
+  // [🔗 초대]: 이 사람에게 보낼 링크 만들기 (예전 링크는 못 씀)
+  const openInvite = async (m) => {
+    if (m.lastLoginAt && !window.confirm(`${m.name}님은 이미 로그인한 적이 있습니다. 새 초대 링크로 비밀번호를 다시 정하게 할까요? (비밀번호를 잊었을 때)`)) return;
+    try {
+      setInvite(await userApi.invite(m.id));
+    } catch (err) {
+      handleError(err);
+    }
+  };
 
   const load = useCallback(() => userApi.list().then(setList).catch(handleError), [handleError]);
   // 실장 목록 · 팀 목록 불러오기
@@ -514,7 +526,9 @@ function ManagerAccountsView() {
           password: form.password || undefined,
         });
       } else {
-        await userApi.create(form);
+        const created = await userApi.create(form);
+        // 쉬운 로그인: 비밀번호 없이 만들면 바로 초대 링크 창
+        if (easy && !form.password) setInvite(await userApi.invite(created.id));
       }
       setForm(null);
       load();
@@ -542,6 +556,7 @@ function ManagerAccountsView() {
         <h2>사용자관리</h2>
         <ul className="notice-list">
           <li>유피스 PC 및 박람회 태블릿에서 전자계약 시스템을 사용할 직원 계정을 등록/관리합니다.</li>
+          {easy && <li>계정을 만들 때 비밀번호를 비워 두면 <b>🔗 초대 링크</b>가 나옵니다. 카톡·문자로 보내면 받은 사람이 직접 비밀번호를 정하고, 로그인 주소는 하나(<code>{company?.code ? appUrl(company.code, 'staff') : ''}</code>)로 모두 같습니다.</li>}
           <li>실장 계정을 만들고 메뉴별 권한을 체크해 위임합니다. 체크하지 않은 메뉴는 실장 화면에 보이지 않습니다.</li>
           <li>데이터 범위를 “본인 작성 건만”으로 설정하면 실장은 자기가 등록한 계약만 조회/수정할 수 있습니다.</li>
           {materialOn && (
@@ -609,7 +624,7 @@ function ManagerAccountsView() {
                     </span>
                   ))}
                 </td>
-                <td>{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString('ko-KR') : '-'}</td>
+                <td>{m.lastLoginAt ? new Date(m.lastLoginAt).toLocaleString('ko-KR') : m.invitedAt ? <span className="invite-badge">초대 보냄</span> : '-'}</td>
                 <td>{m.active ? '사용중' : <span className="text-red">중지</span>}</td>
                 <td>
                   <div className="row-actions">
@@ -619,6 +634,11 @@ function ManagerAccountsView() {
                     <button type="button" className="btn-outline-action" onClick={() => toggleActive(m)}>
                       {m.active ? '중지' : '재개'}
                     </button>
+                    {easy && m.active && (
+                      <button type="button" className="btn-outline-action" onClick={() => openInvite(m)} title="카톡·문자로 보낼 링크 — 받은 사람이 비밀번호를 직접 정함">
+                        🔗 초대
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -632,16 +652,17 @@ function ManagerAccountsView() {
           <Row label="아이디 *">
             {form.id ? form.loginId : <input className="input-text" value={form.loginId} onChange={(e) => setForm({ ...form, loginId: e.target.value })} required />}
           </Row>
-          <Row label={form.id ? '비밀번호 재설정' : '비밀번호 *'}>
+          <Row label={form.id ? '비밀번호 재설정' : easy ? '비밀번호' : '비밀번호 *'}>
             <input
               type="password"
               className="input-text"
-              placeholder={form.id ? '변경할 때만 입력' : ''}
+              placeholder={form.id ? '변경할 때만 입력' : easy ? '비워 두면 초대 링크로' : ''}
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required={!form.id}
+              required={!form.id && !easy}
               autoComplete="new-password"
             />
+            {easy && !form.id && <div className="sub-text">비워 두고 저장하면 카톡·문자로 보낼 초대 링크가 나옵니다. 받은 사람이 직접 비밀번호를 정합니다.</div>}
           </Row>
           <Row label="이름 / 연락처 *">
             <input className="input-text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
@@ -697,6 +718,16 @@ function ManagerAccountsView() {
             </div>
           </Row>
         </FormModal>
+      )}
+      {invite && (
+        <InviteModal
+          invite={invite}
+          companyName={company?.name}
+          onClose={() => {
+            setInvite(null);
+            load();
+          }}
+        />
       )}
     </div>
   );

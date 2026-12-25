@@ -467,7 +467,7 @@ test('업체 주소 코드: 로그인 화면 조회, 그 업체 계정만 로그
   const pub = await anon.ok('companies', 'publicInfo', 'thegood');
   assert.equal(pub.name, '더좋은집');
   assert.match(pub.periodEnd, /^\d{4}-\d{2}-\d{2}$/, '로그인 화면에 이용기간(끝나는 날) 표시');
-  assert.deepEqual(Object.keys(pub).sort(), ['code', 'linkOnly', 'name', 'periodEnd', 'periodStart'], '로그인 전에는 이름·이용기간·고객 링크로만 여부만');
+  assert.deepEqual(Object.keys(pub).sort(), ['code', 'easyLogin', 'linkOnly', 'name', 'periodEnd', 'periodStart'], '로그인 전에는 이름·이용기간·고객 링크로만·쉬운 로그인 여부만');
   assert.equal(await anon.ok('companies', 'publicInfo', 'nope'), null);
 
   const sup = client();
@@ -4629,5 +4629,74 @@ test('자재 배송 상태 (materialShipping): 발송 완료 때 택배사·송�
     assert.equal((await viewer('materials', 'update', c.id, r.id, { ship: { carrier: '화물' } })).status, 403);
   } finally {
     await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
+test('쉬운 로그인 (easyLogin): 어느 주소로도 로그인, 직원·기사 초대 링크로 비밀번호 정하기, 링크 값 숨김·한 번만·만료, 권한·스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const { FEATURES } = await import('../frontend/src/constants.js');
+  assert.equal(FEATURES.find((x) => x.key === 'easyLogin')?.on, false, '기본 꺼짐 (업체 전용 — 로그인 화면을 따로 쓰는 업체는 그대로)');
+  try {
+    assert.equal((await client({ 'x-vb-app': 'engineer' })('auth', 'login', 'admin', 'admin1234', 'thegood', 'engineer')).status, 400, '꺼져 있으면 주소별 로그인 그대로');
+    await sup.ok('companies', 'update', good.id, { features: { easyLogin: true } });
+    // 주소 하나로: 기사 아이디를 일반 주소로, 직원 아이디를 기사 주소로 넣어도 로그인
+    const e1 = client();
+    assert.equal((await e1.ok('auth', 'login', 'gong', 'gong1234', 'thegood', 'staff')).user.role, 'ENGINEER');
+    const a2 = client({ 'x-vb-app': 'engineer' });
+    assert.equal((await a2.ok('auth', 'login', 'admin', 'admin1234', 'thegood', 'engineer')).user.role, 'ADMIN');
+    assert.equal((await client()('auth', 'login', 'gong', 'wrong', 'thegood', 'staff')).status, 400, '틀린 비밀번호는 그대로 막힘');
+    assert.equal((await companiesPublic()).easyLogin, true);
+    // 직원: 비밀번호 없이 만들기 → 초대 링크
+    const m = await admin.ok('users', 'create', { loginId: 'invitee1', name: '초대실장', permissions: ['contract.view'] });
+    const inv = await admin.ok('users', 'invite', m.id);
+    assert.ok(inv.token.length >= 16);
+    assert.equal(inv.app, 'staff');
+    const listed = (await admin.ok('users', 'list')).find((u) => u.id === m.id);
+    assert.ok(listed.invitedAt && !listed.invite, '목록에는 링크 값 대신 보낸 때만');
+    const anon = client();
+    const info = await anon.ok('auth', 'inviteInfo', inv.token);
+    assert.deepEqual([info.companyCode, info.name, info.loginId, info.needLoginId, info.app], ['thegood', '초대실장', 'invitee1', false, 'staff']);
+    assert.equal((await anon('auth', 'acceptInvite', inv.token, { password: '12' })).status, 400, '비밀번호 규칙');
+    const me = await anon.ok('auth', 'acceptInvite', inv.token, { password: 'newpw1234' });
+    assert.equal(me.user.name, '초대실장');
+    assert.equal((await client()('auth', 'inviteInfo', inv.token)).status, 404, '한 번 쓰면 끝');
+    await client().ok('auth', 'login', 'invitee1', 'newpw1234', 'thegood');
+    // 기사: 아이디 없이 등록 → 초대에서 아이디도 정함
+    const eng = await admin.ok('engineers', 'save', { name: '초대기사', phone: '010-5151-2323', categories: [] });
+    const ei = await admin.ok('engineers', 'invite', eng.id);
+    assert.equal(ei.app, 'engineer');
+    const engRow = (await admin.ok('engineers', 'list')).find((x) => x.id === eng.id);
+    assert.ok(engRow.invitedAt && !engRow.invite, '기사 목록에도 링크 값 없음');
+    const einfo = await client().ok('auth', 'inviteInfo', ei.token);
+    assert.equal(einfo.needLoginId, true);
+    assert.equal((await client()('auth', 'acceptInvite', ei.token, { loginId: 'gong', password: 'abcd1234' })).status, 400, '이미 쓰는 아이디');
+    const ec = client({ 'x-vb-app': 'engineer' });
+    assert.equal((await ec.ok('auth', 'acceptInvite', ei.token, { loginId: 'newgong', password: 'abcd1234' })).user.role, 'ENGINEER');
+    await client({ 'x-vb-app': 'engineer' }).ok('auth', 'login', 'newgong', 'abcd1234', 'thegood', 'engineer');
+    // 새 링크를 만들면 예전 링크는 못 씀, 7일 지나면 만료
+    const old = await admin.ok('users', 'invite', m.id);
+    const fresh = await admin.ok('users', 'invite', m.id);
+    assert.equal((await client()('auth', 'inviteInfo', old.token)).status, 404);
+    await client().ok('auth', 'inviteInfo', fresh.token);
+    // 권한: 실장·기사는 초대 못 만듦
+    const mgr = client();
+    await mgr.ok('auth', 'login', 'invitee1', 'newpw1234', 'thegood');
+    assert.equal((await mgr('users', 'invite', m.id)).status, 403);
+    assert.equal((await mgr('engineers', 'invite', eng.id)).status, 403);
+    // 스위치 끄면: 초대·링크 막힘, 비밀번호 없이 계정 못 만듦, 주소별 로그인은 예전처럼
+    await sup.ok('companies', 'update', good.id, { features: { easyLogin: false } });
+    assert.equal((await client()('auth', 'inviteInfo', fresh.token)).status, 404);
+    assert.equal((await admin('users', 'invite', m.id)).status, 403);
+    assert.equal((await admin('users', 'create', { loginId: 'nopw2', name: '비번없음' })).status, 400);
+    assert.equal((await client({ 'x-vb-app': 'engineer' })('auth', 'login', 'admin', 'admin1234', 'thegood', 'engineer')).status, 400);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+  async function companiesPublic() {
+    return client().ok('companies', 'publicInfo', 'thegood');
   }
 });

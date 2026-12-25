@@ -23,8 +23,9 @@ export const nowIso = () => new Date().toISOString();
 // 화면에 보낼 계정 정보 (비밀번호 암호값 빼고)
 export function publicUser(u) {
   if (!u) return null;
-  const { passwordHash, ...rest } = u;
-  return clone(rest);
+  // 초대 링크 값(invite.token)은 내려주지 않고 보낸 때(invitedAt)만 (기능 easyLogin)
+  const { passwordHash, invite, ...rest } = u;
+  return clone(invite?.token ? { ...rest, invitedAt: invite.at } : rest);
 }
 
 // 비밀번호 규칙 (4자 이상)

@@ -8454,3 +8454,44 @@ a.import-no:hover {
 .mat-eta { display: inline-flex; align-items: center; gap: 4px; }
 .mat-shipping { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 13px; }
 .mat-shipping.arrived { background: #f0fdf4; border-color: #bbf7d0; }
+/* 쉬운 로그인 (기능 easyLogin): 로그인 안내 · 초대 링크 창 · 초대 받기 화면 */
+.login-hint { margin: 0; font-size: 12px; color: #e0ecff; }
+.invite-steps { margin: 8px 0 10px 18px; padding: 0; font-size: 14px; line-height: 1.6; }
+.invite-msg { white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 13px; line-height: 1.55; margin: 0 0 10px; font-family: inherit; }
+.invite-sms { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.invite-badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; white-space: nowrap; }
+.join-card { background: #fff; border-radius: 14px; padding: 28px 24px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); display: flex; flex-direction: column; gap: 10px; color: #0f172a; }
+.join-card h1 { margin: 6px 0 0; font-size: 22px; }
+.join-hello { margin: 0; font-size: 16px; }
+.join-app { display: inline-block; margin-left: 6px; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e0ecff; color: #1d4ed8; vertical-align: middle; }
+.join-form, .join-done { display: flex; flex-direction: column; gap: 10px; }
+.join-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #475569; }
+.join-form input { font-size: 16px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.join-form input[readonly] { background: #f1f5f9; color: #334155; }
+.join-submit { margin-top: 4px; padding: 12px; font-size: 16px; font-weight: 700; color: #fff; background: #1a6fe0; border: 0; border-radius: 8px; cursor: pointer; }
+.join-submit:disabled { opacity: 0.6; }
+/* 로그인 화면 다듬기: 화면별 색 · 큰 로고 · 비밀번호 보기 · 꽉 찬 로그인 버튼 · 낱말 단위 줄바꿈 */
+.login-card { word-break: keep-all; overflow-wrap: anywhere; }
+.login-card.login-engineer { background: #ea580c; }
+.login-card.login-manager { background: #15803d; }
+.login-card.login-material { background: #0f766e; }
+.login-card.login-engineer .login-kind { color: #ea580c; }
+.login-card.login-manager .login-kind { color: #15803d; }
+.login-card.login-material .login-kind { color: #0f766e; }
+.login-left .logo-box.large { width: 56px; height: 56px; border-radius: 12px; }
+.login-fields { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.login-fields:disabled { opacity: 0.55; }
+.login-pw { position: relative; display: flex; }
+.login-pw input { flex: 1; min-width: 0; padding-right: 76px; }
+.login-pw .login-pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); height: 38px; padding: 0 12px; border: 0; border-radius: 4px; background: #eef2f7; color: #1e293b; font-size: 14px; font-weight: 600; cursor: pointer; }
+.login-form .login-pw .login-pw-toggle:hover { background: #e2e8f0; }
+.login-form .login-submit { background: #fff; color: #0f172a; border: 1px solid #fff; }
+.login-form .login-submit:hover { background: #f1f5f9; }
+.login-form .login-submit:disabled { opacity: 0.7; cursor: default; }
+.login-card.login-staff .login-submit { color: #1a6fe0; }
+.login-card.login-engineer .login-submit { color: #c2410c; }
+.login-card.login-manager .login-submit { color: #15803d; }
+.login-card.login-material .login-submit { color: #0f766e; }
+.login-tel { color: #fff; font-weight: 700; text-decoration: underline; white-space: nowrap; }
+.join-url { margin: 0; padding: 8px 10px; background: #f1f5f9; border-radius: 6px; font-size: 14px; font-weight: 600; word-break: break-all; }
+.join-link { display: block; text-align: center; text-decoration: none; }

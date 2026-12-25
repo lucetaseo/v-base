@@ -111,7 +111,8 @@ export function InstallScreen({ code, app }) {
 }
 
 // 앱 설치 카드: 설치 버튼(되는 브라우저) 또는 기기별 설치 방법
-export default function InstallCard({ code, app }) {
+//   others=false: 다른 화면 설치 안내 숨김 (초대 받고 처음 들어온 사람 — 내 화면만)
+export default function InstallCard({ code, app, others = true }) {
   const { canPrompt, installed, standalone, prompt } = useInstall();
   const [copied, setCopied] = useState(false);
   const device = deviceType();
@@ -148,7 +149,7 @@ export default function InstallCard({ code, app }) {
           )}
         </>
       )}
-      {app !== 'engineer' && app !== 'material' && <OtherApps code={code} app={app} />}
+      {others && app !== 'engineer' && app !== 'material' && <OtherApps code={code} app={app} />}
       <details className="install-web">
         <summary>앱 창 말고 <b>브라우저처럼</b> 열리는 바로가기를 원하시면</summary>
         <ol>

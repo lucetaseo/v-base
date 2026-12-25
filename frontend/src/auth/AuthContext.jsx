@@ -5,8 +5,10 @@ import { API_MODE, auth, imports } from '../api/index.js';
 import { can } from './permissions.js';
 import { setAppManifest } from '../utils/install.js';
 import { endStalePcLogin } from '../utils/pcSession.js';
-import { setCurrentCompany } from '../constants.js';
-import { tabApp } from '../api/sessionSlots.js';
+import { hasFeature, setCurrentCompany } from '../constants.js';
+import { appOf, setTabApp, tabApp } from '../api/sessionSlots.js';
+import { navigate } from '../router.js';
+import { APP_PATH, targetApp } from '../utils/loginTarget.js';
 
 // 로그인 정보를 담는 그릇
 const AuthContext = createContext(null);
@@ -69,8 +71,18 @@ export function AuthProvider({ children }) {
   }, [state.user, state.company]);
 
   // kind 'engineer': 기사모바일(/업체주소/m) 로그인 — 기사 계정만, 'manager': 상담실장(/업체주소/t) — 직원 계정만
+  //   쉬운 로그인 (기능 easyLogin): 어느 주소로 들어와도 계정 종류에 맞는 화면 칸으로 다시 로그인하고 그 주소로 옮김
+  //   (로그인 칸이 화면마다 따로라 — sessionSlots.js — 들어온 칸은 로그아웃하고 맞는 칸에 로그인)
   const login = useCallback(async (loginId, password, companyCode, kind) => {
-    const { user, company } = await auth.login(loginId, password, companyCode, kind);
+    let { user, company } = await auth.login(loginId, password, companyCode, kind);
+    const from = appOf(kind);
+    const to = companyCode && company && hasFeature(company, 'easyLogin') ? targetApp(user, company, from) : from;
+    if (to !== from) {
+      await auth.logout();
+      setTabApp(to);
+      ({ user, company } = await auth.login(loginId, password, companyCode, to));
+      navigate(APP_PATH[to], { replace: true, base: company.code });
+    }
     setState({ user, company, loading: false });
   }, []);
 
