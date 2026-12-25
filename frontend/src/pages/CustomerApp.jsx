@@ -6,11 +6,12 @@ import { timeLabel } from '../utils/contract.js';
 import { formatPhone, won } from '../utils/format.js';
 import { formatKoreanDate } from '../utils/date.js';
 import { navigate } from '../router.js';
-import DrawingEditor, { ICONS } from '../components/DrawingEditor.jsx';
+import DrawingEditor from '../components/DrawingEditor.jsx';
 import StatementModal from '../components/StatementModal.jsx';
 import { downloadDrawing } from '../utils/drawingImage.js';
 import { compressImage } from '../utils/image.js';
 import BrandMark from '../components/BrandMark.jsx';
+import ProductCard from '../components/ProductCard.jsx';
 
 // 고객모바일 (/{업체}/c, 알림톡 링크 /{업체}/c/{고유값})
 //   - 링크로 들어오면 입력 없이 바로 로그인
@@ -539,23 +540,6 @@ function CustDrawings({ contractId, count }) {
           />
         </>
       )}
-    </div>
-  );
-}
-
-// 제품 카드 (사진 누르면 크게)
-function ProductCard({ icon, line }) {
-  const [big, setBig] = useState(false);
-  return (
-    <div className="cust-product">
-      {line?.photo && <img className={big ? 'big' : ''} src={line.photo} alt={line.name} onClick={() => setBig((v) => !v)} />}
-      <div>
-        <div className="bold-text">{line ? line.name : ICONS[icon.type]?.label}</div>
-        <div className="sub-text">{ICONS[icon.type]?.label}{line?.qty > 1 ? ` · 이 제품 ${line.qty}개 시공` : ''}</div>
-        {line?.detail && <div className="pre-wrap">{line.detail}</div>}
-        {line?.spec && <div className="pre-wrap cust-product-spec">{line.spec}</div>}
-        {!line && <div className="sub-text">제품 설명이 아직 등록되지 않았습니다.</div>}
-      </div>
     </div>
   );
 }

@@ -14,7 +14,7 @@ import { addHistory } from './views.js';
 import { numberOf } from './numbering.js';
 import { formatAddress } from '../utils/format.js';
 import { today } from '../utils/date.js';
-import { STEP_KIND } from './stepPhotos.js';
+import { STEP_KIND, storePathsOf } from './stepPhotos.js';
 
 export const CLEAN_BATCH = 5; // clean 한 번에 계약 몇 건까지
 export const CLEAN_MONTHS = [1, 3, 6, 12]; // 시공일이 몇 개월 지난 사진을 정리할지 (고르는 값)
@@ -158,7 +158,7 @@ export const photoDrive = {
       kept += stay.length;
       patch[key] = stay.map((p) => p.id); // 남긴 것만 기록에 (나머지는 지웠거나 이미 없음)
       if (!gone.length) return;
-      gone.forEach((p) => String(p.image || '').startsWith('vbstore:') && paths.push(String(p.image).slice('vbstore:'.length)));
+      gone.forEach((p) => paths.push(...storePathsOf(p)));
       const goneIds = new Set(gone.map((p) => p.id));
       db.paymentReceipts = db.paymentReceipts.filter((p) => !goneIds.has(p.id));
       s.photosArchived = { at: nowIso(), count: (s.photosArchived?.count || 0) + gone.length, byName: user.name, drive: true };

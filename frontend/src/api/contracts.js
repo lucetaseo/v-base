@@ -7,7 +7,7 @@ import { loadDb, saveDb, nextId, publicBaseUrl, clientInfo, getSession, setSessi
 import { ApiError, authorize, authorizeAny, clone, companyOf, findContract, findReadableContract, ownsContract, readableContracts, requireFeature, isLoginIdTaken, nowIso, validatePassword, visibleContracts } from './core.js';
 import { addHistory, assigneeOf, contractListView, contractView, hideAmounts } from './views.js';
 import { addStepPhotos, listStepPhotos, removeStepPhoto, updateStepPhoto } from './stepPhotos.js';
-import { confirmDrawing, contractInstallCount, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
+import { confirmDrawing, contractInstallCount, copyDrawings, copyTypePlans, customerDrawingList, drawingSources, lineLooks, listDrawings, productLines, removeDrawing, saveAsTypePlan, saveDrawing, typePlansFor } from './drawings.js';
 import { addContractFile, contractFileList, customerDocsOf, removeContractFile, setCustomerDocs, confirmContractFile } from './customerDocs.js';
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, TAX_KINDS, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
@@ -1501,6 +1501,28 @@ export const contracts = {
     return { contracts: views, token, url: token ? signUrlOf(token) : '' };
   },
 
+  // 서명 당시 계약서들 (기능 signSnapshot, 최근 것부터) — 금액 권한이 없으면 금액을 가림
+  async signSnapshots(id) {
+    const { db, user } = await authorize('contract.view');
+    requireFeature(db, user, 'signSnapshot');
+    const c = findReadableContract(db, user, id);
+    const showAmount = ownsContract(user, c) && can(user, 'contract.amount');
+    return (db.paymentReceipts || [])
+      .filter((r) => r.contractId === c.id && r.kind === SNAPSHOT_KIND)
+      .sort((a, b) => b.id - a.id)
+      .map((r) => ({
+        id: r.id,
+        signedAt: r.signedAt,
+        signerName: r.signerName,
+        company: clone(r.company),
+        contracts: r.contracts.map((x) => {
+          const v = clone(x);
+          v.esign.signature = r.signature;
+          return showAmount ? v : hideAmounts(v);
+        }),
+      }));
+  },
+
   // POST /api/contracts/:id/esign  → 고객에게 서명 링크 발송
   //   같은 계약자·현장의 서명 안 된 계약(줄눈·청소 등)을 한 링크로 묶어 한 번에 서명
   //   서명요청 권한, 또는 계약 등록 권한(등록 직후 그 자리에서 고객 서명 받기)이 있으면 됨
@@ -1599,6 +1621,7 @@ export const esign = {
       delete view.happyCallMemo;
       delete view.notes;
       delete view.engineerNote;
+      INNER_FIELDS.forEach((k) => delete view[k]); // 기사 도급가·정산·접속 기록 등 사무실 자료는 고객에게 보내지 않음
       return view;
     });
     const brand = list[0].brand;
@@ -1636,9 +1659,35 @@ export const esign = {
       c.updatedAt = signedAt;
       addHistory(c, { id: null, name: `고객(${signerName.trim()})`, role: 'CUSTOMER' }, '전자서명 완료');
     }
+    if (hasFeature(company, 'signSnapshot')) saveSignSnapshot(db, company, list, signature);
     saveDb(db);
   },
 };
+
+// ---------------- 서명 당시 계약서 보관 (기능 signSnapshot) ----------------
+//   사진 표(paymentReceipts)에 kind 'signSnapshot' 으로 계약마다 한 줄 — 계약 자료와 따로라 목록이 무거워지지 않고, 나중에 계약을 고쳐도 바뀌지 않음
+//   다시 서명받으면 한 줄 더 쌓임 (예전 것도 남음). 도면 그림은 넣지 않음
+const SNAPSHOT_KIND = 'signSnapshot';
+// 계약서에 필요 없는 사무실 자료 (고객 서명 화면·보관본에서 모두 뺌)
+const INNER_FIELDS = ['customerToken', 'customerTokenAt', 'customerVisits', 'lineDone', 'settles', 'settlePrices', 'scheduleMemo', 'taxRequest', 'asLogs', 'review', 'links'];
+const SNAPSHOT_DROP = [...INNER_FIELDS, 'history', 'memo', 'happyCallMemo', 'notes', 'engineerNote', 'drawings', 'contractFiles', 'customerDocs'];
+
+function saveSignSnapshot(db, company, list, signature) {
+  const contracts = list.map((c) => {
+    const v = clone(c);
+    SNAPSHOT_DROP.forEach((k) => delete v[k]);
+    const { token, pastTokens, signature: _sig, ...esign } = v.esign; // eslint-disable-line no-unused-vars
+    return { ...v, esign, no: numberOf(db, c), ownerName: db.users.find((u) => u.id === c.ownerId)?.name || '' };
+  });
+  const co = {
+    ...Object.fromEntries(['name', 'ceo', 'bizNo', 'address', 'code', ...COMPANY_DOC_FIELDS].map((k) => [k, company[k] || ''])),
+    ...(hasFeature(company, 'paintContract') ? { features: { paintContract: true } } : {}),
+  };
+  db.paymentReceipts = db.paymentReceipts || [];
+  list.forEach((c) =>
+    db.paymentReceipts.push({ id: nextId(db, 'paymentReceipts'), companyId: c.companyId, contractId: c.id, paymentId: null, kind: SNAPSHOT_KIND, signedAt: c.esign.signedAt, signerName: c.esign.signerName, signature, contracts, company: co, createdAt: nowIso() }),
+  );
+}
 
 // 서명 링크 값 → 한 장으로 묶인 계약들
 //   /e/?q=값 에는 지금 서명 링크 값 말고도 이런 값이 올 수 있어 모두 받아 줌 (알림톡을 받은 고객이 '안 열린다'고 하지 않게)
@@ -2008,12 +2057,7 @@ export const customerApp = {
     if (!c) throw new ApiError('계약을 찾을 수 없습니다.', 'NOT_FOUND');
     requireFeature(db, cust.companyId, 'drawings');
     requireFeature(db, cust.companyId, 'customerDrawings');
-    const photoOf = (pid) => (db.paymentReceipts || []).find((r) => r.kind === 'productPhoto' && r.productId === pid && r.companyId === c.companyId)?.image || '';
-    const looks = lineLooks(db, c);
-    const lines = (c.lineItems || []).map((l, i) => {
-      const p = l.productId ? db.products.find((x) => x.id === l.productId && x.companyId === c.companyId) : null;
-      return { name: l.name, qty: l.qty, detail: l.detail || '', spec: p?.spec || '', photo: p?.hasPhoto ? photoOf(p.id) : '', ...looks[i] };
-    });
+    const lines = productLines(db, c);
     const shown = new Set(customerDrawingList(db, c).map((d) => d.id));
     const drawings = listDrawings(db, c).filter((d) => shown.has(d.id)).map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ id: iid, type, x, y, line, rot, scale }) => ({ id: iid, type, x, y, line, ...(rot ? { rot } : {}), ...(scale ? { scale } : {}) })) })); // 각도·크기도 (기능 drawingRotate·drawingDirect — 고객 도면이 사무실 도면과 똑같이 보이게)
     // 도면 아이콘 정보 (기능 drawingInfo): 이 도면들에 있는 종류의 설명·사진 유무만 (사진은 drawingInfoPhoto 로 따로)

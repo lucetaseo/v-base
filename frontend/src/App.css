@@ -8548,3 +8548,10 @@ a.import-no:hover {
 .gw-tpl pre { margin: 6px 0; padding: 8px 10px; border-radius: 6px; background: #f1f5f9; white-space: pre-wrap; font: inherit; }
 .gw-tpl p { margin: 6px 0; }
 .gw-tpl code { overflow-wrap: anywhere; }
+/* 서명 당시 계약서 고르기 (기능 signSnapshot) */
+.snap-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.snap-tabs button { padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font-size: 13px; cursor: pointer; }
+.snap-tabs button.on { border-color: #1d4ed8; background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+.snap-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #f1f5f9; font-size: 13px; }
+.snap-note.changed { background: #fff7ed; color: #9a3412; }
+.backup-photos { display: block; margin: 0 0 12px; font-size: 14px; }

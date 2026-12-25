@@ -62,6 +62,7 @@ import ContractViewModal from '../components/ContractViewModal.jsx';
 import OnSiteSign from '../components/OnSiteSign.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
 import HelpButton from '../components/HelpButton.jsx';
+import { confirmOverlap } from '../utils/overlap.js';
 
 const CIRCLED = ['①', '②', '③', '④'];
 
@@ -320,6 +321,14 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
     // 비어 있는 뒤쪽 회차는 저장하지 않음 (①은 항상 유지)
     const keepSteps = (list) => list.filter((s, i) => i === 0 || s.date || s.engineerId || s.teamId || s.time || s.ampm || s.mobileStatus);
     const schedules = keepSteps(form.schedules);
+    // 같은 기사·팀이 비슷한 시간에 다른 현장이 있으면 물어봄 (기능 overlapWarn, [+ 시공 추가]로 넣은 시공도)
+    if (form.status !== '취소') {
+      const steps = [...schedules, ...(isEdit ? [] : extras.flatMap((w) => w.schedules || []))];
+      setSaving(true); // 확인하는 동안 두 번 눌리지 않게
+      const ok = await confirmOverlap({ contractId: isEdit ? contractId : undefined, customerPhone: form.customerPhone, aptName: form.aptName, dong: form.dong, ho: form.ho, schedules: steps });
+      setSaving(false);
+      if (!ok) return;
+    }
     // 시공 도면: 고친 게 있으면 함께 저장할지 물어봄 (취소하면 계약만 저장, 도면은 화면에 그대로)
     let saveDrawings = false;
     if (currentHasFeature('drawings')) {

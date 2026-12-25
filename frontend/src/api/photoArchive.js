@@ -11,7 +11,7 @@ import { fileStore, saveDb } from './runtime.js';
 import { addHistory } from './views.js';
 import { numberOf } from './numbering.js';
 import { formatAddress } from '../utils/format.js';
-import { STEP_KIND } from './stepPhotos.js';
+import { STEP_KIND, storePathsOf } from './stepPhotos.js';
 
 export const ARCHIVE_BATCH = 5; // photos·purge 한 번에 계약 몇 건까지
 
@@ -90,7 +90,7 @@ export const photoArchive = {
       const want = new Set(stepsInRange(c, r).map(({ i }) => i));
       const gone = (db.paymentReceipts || []).filter((p) => p.contractId === c.id && p.kind === STEP_KIND && want.has(Number(p.stepIndex)));
       if (!gone.length) return;
-      gone.forEach((p) => String(p.image || '').startsWith('vbstore:') && paths.push(String(p.image).slice('vbstore:'.length)));
+      gone.forEach((p) => paths.push(...storePathsOf(p)));
       const goneIds = new Set(gone.map((p) => p.id));
       db.paymentReceipts = db.paymentReceipts.filter((p) => !goneIds.has(p.id));
       const changes = [];

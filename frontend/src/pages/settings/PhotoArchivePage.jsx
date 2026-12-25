@@ -4,6 +4,7 @@ import { zipSync } from 'fflate';
 import { photoArchive } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { addDays, today } from '../../utils/date.js';
+import { extOf, imageBytes } from '../../utils/image.js';
 
 // 설정 > 시공 사진 정리 (관리자, 기능 photoArchive)
 //   ① 기간(시공일 기준) 고르기 → [대상 확인]
@@ -13,22 +14,6 @@ const BATCH = 5; // 서버에 한 번에 보내는 계약 수 (photoArchive.js A
 const PART_BYTES = 300 * 1024 * 1024; // ZIP 한 개 최대 약 300MB (브라우저 메모리)
 // 폴더·파일 이름에 못 쓰는 글자 빼기
 const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-
-// 사진(data URL 또는 주소) → 파일 내용(바이트)
-async function imageBytes(src) {
-  if (src.startsWith('data:')) {
-    const b64 = src.slice(src.indexOf(',') + 1);
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-  const r = await fetch(src);
-  if (!r.ok) throw new Error(`사진을 받지 못했습니다 (${r.status})`);
-  return new Uint8Array(await r.arrayBuffer());
-}
-// 사진 종류(png / jpg)
-const extOf = (src, bytes) => (src.startsWith('data:image/png') || (bytes[0] === 0x89 && bytes[1] === 0x50) ? 'png' : 'jpg');
 
 // 파일들을 ZIP 하나로 묶어 내려받기
 function saveZip(files, name) {

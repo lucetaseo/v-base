@@ -87,7 +87,18 @@ export async function loadSnapshot(client, scope) {
   // scope.tables: 이 요청에 필요한 업체 표만 (없으면 전부) — 트래픽 절약
   const wanted = scope.tables || COMPANY_SCOPED.filter((k) => !HEAVY.includes(k));
   for (const key of COMPANY_SCOPED) {
-    if (key === 'paymentReceipts' && scope.companyId && (scope.receiptsFor || scope.productPhotos)) {
+    if (key === 'paymentReceipts' && scope.companyId && scope.receiptKinds) {
+      // 종류로 읽기 (전체 자료 내려받기의 설명용 사진): ids 가 없으면 목록만이라 그림은 빼고 — 읽기 전용 요청에만 사용
+      const { kinds, ids } = scope.receiptKinds;
+      db[key] = (
+        await rows(client, `SELECT ${ids ? 'data' : `data - 'image' - 'thumb'`} AS data FROM payment_receipts WHERE company_id = $1 AND data->>'kind' = ANY($2::text[]) AND ($3::bigint[] IS NULL OR id = ANY($3::bigint[])) ORDER BY id`, [
+          scope.companyId,
+          kinds,
+          ids || null,
+        ])
+      ).map(toObj);
+      readOnly.add(key);
+    } else if (key === 'paymentReceipts' && scope.companyId && (scope.receiptsFor || scope.productPhotos)) {
       db[key] = (
         // receiptsFor: 계약 번호 하나, 또는 여러 건(AS 접수 등 목록에서 고른 계약들)
         // productPhotos: 상품 사진(kind 'productPhoto')도 함께 — 상품관리 사진·고객 도면 제품 설명
@@ -259,9 +270,10 @@ export async function persistChanges(client, before, after, readOnly, seqWrite) 
           if (!hasFeature(after.companies?.find((c) => c.id === ch.after.companyId), 'photoStorage')) return;
           const ext = /^data:image\/(png|webp)/.exec(ch.after.image)?.[1] || 'jpg';
           const path = `${ch.after.companyId}/${ch.after.contractId || 0}/${ch.after.id}-${randomBytes(6).toString('hex')}.${ext}`;
-          const stored = await uploadPhoto(ch.after.image, path);
-          if (!stored) return;
-          ch.after = { ...ch.after, image: stored };
+          // 작은 미리보기(기능 photoThumb)도 함께 — 실패하면 그 값만 DB 에 남음
+          const [stored, thumb] = await Promise.all([uploadPhoto(ch.after.image, path), ch.after.thumb ? uploadPhoto(ch.after.thumb, path.replace(/\.\w+$/, '-s.jpg')) : null]);
+          if (!stored && !thumb) return;
+          ch.after = { ...ch.after, ...(stored ? { image: stored } : {}), ...(thumb ? { thumb } : {}) };
           datas[ids.indexOf(ch.after.id)] = JSON.stringify(ch.after);
         }),
       );
