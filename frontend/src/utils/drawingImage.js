@@ -127,6 +127,7 @@ export async function drawingToBlob(d, opts = {}) {
     ctx.save();
     ctx.translate(X(ic.x), Y(ic.y));
     if (ic.rot) ctx.rotate((ic.rot * Math.PI) / 180);
+    if (ic.scale && ic.scale !== 1) ctx.scale(ic.scale, ic.scale); // 크기 배율 (기능 drawingDirect)
     const cx = 0;
     const cy = 0;
     const half = t.wide ? r * 1.7 : r;
