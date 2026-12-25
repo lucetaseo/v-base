@@ -85,12 +85,12 @@
 | `stockShortage` | 계약 대비 재고 부족 (재고 품목 `productIds` × 앞으로 시공할 계약 수량) | services.js `stocks.shortage`·`saveItem` | pages/StockPage.jsx |
 | `scheduleMemoNote` | 일정 메모 = 기사전달사항 (`engineerNote` 한 칸) | contracts.js `setScheduleMemo`, schedule.js `schedules.list` | components/ScheduleManagement.jsx `HouseholdInfo` |
 | `toolEmbed` | 사내 도구 화면 안에서 열기 (바로가기 `embed`·HTML 파일 `htmlPath`) | services.js `companies.saveQuickLinks`·`toolUpload`·`toolHtml` | pages/settings/QuickLinksPage.jsx `ToolViewer` |
+| `signTogether` | 조명·목공·전선 한 장으로 서명 | constants.js `signTogetherOf`, api/contracts.js `signBundle` | — |
+| `unpaidFilter` | 잔금 남은 계약만 보기 (화면만) | — | pages/ContractPage.jsx `unpaid`·`rememberUnpaidOnly` |
+| `todayBoard`·`dayBefore` | 오늘 할 일 화면 · 시공 전날 안내 (계약 `dayBefore`, 업체 `dayBeforeText`) | api/todayBoard.js | pages/TodayPage.jsx, components/DayBeforeNotice.jsx |
+| `materialStockView` | 자재요청에서 남은 자재 창 | api/materials.js `stockBoard`·`canSeeStock`·`stockNeeds` | components/StockLeftModal.jsx, pages/MaterialPage.jsx |
 
 스위치 목록 원본: `constants.js` 의 `FEATURES` (세부 기능은 `parent: '큰 기능'` — `hasFeature` 가 큰 기능이 꺼지면 false, 세부 기본은 켜짐) / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
-| `signTogether` | 조명·목공·전선 한 장으로 서명 | `constants.js` `signTogetherOf` · `api/contracts.js` `signBundle` |
-| `unpaidFilter` | 잔금 남은 계약만 보기 | `pages/ContractPage.jsx` `unpaid`·`rememberUnpaidOnly` (화면만) |
-| `todayBoard` · `dayBefore` | 오늘 할 일 화면 · 시공 전날 안내 | `api/todayBoard.js` · `pages/TodayPage.jsx` · `components/DayBeforeNotice.jsx` (계약 `dayBefore`, 업체 `dayBeforeText`) |
-| `materialStockView` | 자재요청에서 남은 자재 창 | `api/materials.js` `stockBoard`·`canSeeStock`·`stockNeeds` · `components/StockLeftModal.jsx` |
 
 ## 3. 새 기능 체크리스트 (고칠 곳이 정해져 있음)
 1. `constants.js` `FEATURES` 에 한 줄 (`on: false` = 업체 전용). 큰 기능 안의 작은 기능이면 `parent: '<큰 기능 키>', on: true` 로 세부 스위치 (운영자 화면에 큰 기능 아래 들여 보임)
