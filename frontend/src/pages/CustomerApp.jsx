@@ -8,6 +8,7 @@ import { formatKoreanDate } from '../utils/date.js';
 import { navigate } from '../router.js';
 import DrawingEditor from '../components/DrawingEditor.jsx';
 import StatementModal from '../components/StatementModal.jsx';
+import WorkConfirm from '../components/WorkConfirm.jsx';
 import { downloadDrawing } from '../utils/drawingImage.js';
 import { compressImage } from '../utils/image.js';
 import BrandMark from '../components/BrandMark.jsx';
@@ -302,6 +303,16 @@ function MyContracts({ data, onChanged }) {
               </div>
             </div>
           )}
+          {/* 시공 확인 서명 (기능 workConfirm): 시공이 모두 끝난 계약 */}
+          <WorkConfirm
+            side="customer"
+            confirm={c.confirm}
+            customerName={data.customer.name}
+            save={async (v) => {
+              const nc = await customerApp.confirmWork(c.id, v);
+              onChanged({ ...data, contracts: data.contracts.map((x) => (x.id === nc.id ? nc : x)) });
+            }}
+          />
           {c.drawingCount > 0 && <CustDrawings contractId={c.id} count={c.drawingCount} />}
           {c.docCount > 0 && <CustDocs contractId={c.id} count={c.docCount} />}
           {c.tax && (c.tax.kinds || [1]).length > 0 && c.status !== '취소' && (

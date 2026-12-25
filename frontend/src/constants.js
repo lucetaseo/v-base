@@ -209,6 +209,11 @@ export const FEATURES = [
   { key: 'unpaidFilter', label: '잔금 남은 계약만 보기 (계약관리 제목 옆 단추 — 1년 지난 계약까지 찾음, 금액 권한 있는 계정만)', on: true },
   { key: 'todayBoard', label: '오늘 할 일 화면 (상단 메뉴 — 오늘·내일 시공, 기사 미배정, 서명 대기, 확정 안 된 도면, 자재 요청, 시공 끝난 잔금)', on: true },
   { key: 'dayBefore', parent: 'todayBoard', label: '시공 전날 안내 (내일 시공할 고객 목록과 보낼 글 — 복사·문자·보냄 표시, 자동 발송 아님)', on: true },
+  { key: 'todayAs', parent: 'todayBoard', label: '오늘 할 일에 AS 표시 (아직 안 끝난 AS — 요청 내용·담당 기사·방문일)', on: true },
+  { key: 'scheduleNotice', label: '기사님께 바뀐 일정 표시 (기사모바일 맨 위에 새 일정·바뀐 일정·빠진 일정 — [확인했어요] 누르면 사무실 계약 상세에 표시)', on: true },
+  { key: 'estimate', label: '견적서 (계약 등록 화면·계약 상세 → 유효기간·부가세·안내 글 넣어 인쇄 / PDF 저장, 금액 권한 있는 계정만)', on: true },
+  { key: 'stockOrder', parent: 'stocks', label: '부족한 자재 주문서 (재고체크 → 모자란 품목·수량을 모아 거래처에 보낼 글·엑셀, 주문함 표시)', on: true },
+  { key: 'workConfirm', label: '시공 확인 서명 (시공이 끝나면 고객이 기사님 휴대폰이나 고객 페이지에서 서명 — 계약 상세에서 보기)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)
 export function hasFeature(company, key) {

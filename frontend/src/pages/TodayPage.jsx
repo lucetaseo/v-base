@@ -32,6 +32,16 @@ export default function TodayPage() {
     { key: 'todayWork', icon: '🛠️', title: '오늘 시공', note: work, empty: '오늘 시공이 없습니다.' },
     { key: 'tomorrowWork', icon: '📅', title: '내일 시공', note: work, empty: '내일 시공이 없습니다.' },
     { key: 'unassigned', icon: '👷', title: '기사 미배정', sub: '7일 안 시공', tone: 'urgent', note: (r) => `${md(r.date)} ${r.time || '시간 협의'}`, empty: '모두 배정되었습니다.' },
+    {
+      key: 'as',
+      icon: '🚨',
+      title: '안 끝난 AS',
+      tone: 'urgent',
+      tab: '시공관리',
+      // 요청 내용 · 접수일 · 담당 기사(방문일)
+      note: (r) => [r.note, r.date && `${md(r.date)} 접수`, r.engineer !== undefined && (r.engineer ? `${r.engineer} ${r.visit ? `${md(r.visit)} 방문` : '방문일 미정'}` : '담당 미정'), r.report].filter(Boolean).join(' · '),
+      empty: '처리할 AS가 없습니다.',
+    },
     { key: 'sign', icon: '✍️', title: '서명 대기', tab: '계약정보', note: (r) => (r.date ? `${md(r.date)} 요청 · ${daysFrom(r.date, data.today) || '오늘'}${daysFrom(r.date, data.today) ? '일째' : ''}` : ''), empty: '기다리는 서명이 없습니다.' },
     { key: 'drawing', icon: '📐', title: '확정 안 된 도면', tab: '계약정보', note: (r) => `${r.n}장${r.date ? ` · 시공 ${md(r.date)}` : ''}`, empty: '모두 확정되었습니다.' },
     { key: 'material', icon: '📦', title: '처리할 자재 요청', all: ['자재요청 화면', () => navigateForward('/materials')], note: (r) => [r.date && `${md(r.date)}까지`, r.note].filter(Boolean).join(' · '), empty: '처리할 요청이 없습니다.' },

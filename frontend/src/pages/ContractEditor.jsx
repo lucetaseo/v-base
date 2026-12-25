@@ -15,6 +15,7 @@ import { navigateForward, setLeaveGuard } from '../router.js';
 import MoneyInput from '../components/MoneyInput.jsx';
 import PaymentPhotos from '../components/PaymentPhotos.jsx';
 import PaperPhotos from '../components/PaperPhotos.jsx';
+import EstimateModal from '../components/EstimateModal.jsx';
 import ContractScan from '../components/ContractScan.jsx';
 import DrawingEditor from '../components/DrawingEditor.jsx';
 import { createDrawingDraft } from '../utils/drawingDraft.js';
@@ -165,6 +166,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
   const [offs, setOffs] = useState([]);
   const [customerResults, setCustomerResults] = useState(null);
   const [viewOpen, setViewOpen] = useState(false);
+  const [estimateOpen, setEstimateOpen] = useState(false); // 견적서 창 (기능 estimate)
   const [paper, setPaper] = useState({ saved: null, add: [], remove: [] }); // 실물 계약서 사진 (저장 뒤 올림)
   // 시공 도면 (기능 drawings): 화면에서 그려 두고 계약 [저장] 때 함께 저장
   const drawingDraft = useMemo(() => createDrawingDraft(contractId || null), [contractId]);
@@ -947,6 +949,9 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
         <div className="form-bottom-btns">
           <button type="submit" className="btn-dark-lg" disabled={saving}>{saving ? '저장 중...' : '확인'}</button>
           <button type="button" className="btn-dark-lg cancel" onClick={() => close()}>취소</button>
+          {showAmount && currentHasFeature('estimate') && (
+            <button type="button" className="btn-outline-action" onClick={() => setEstimateOpen(true)} title="저장하기 전에도 지금 적은 내용으로 만듭니다">📄 견적서</button>
+          )}
           {isEdit && (
             <button type="button" className="btn-outline-action" onClick={() => setViewOpen(true)}>계약서 보기 / 서명요청</button>
           )}
@@ -988,6 +993,7 @@ export default function ContractEditor({ contractId, prefillFrom, prefillCategor
         </>
       )}
 
+      {estimateOpen && <EstimateModal contracts={[form, ...(isEdit ? [] : extras)]} company={company} onClose={() => setEstimateOpen(false)} />}
       {viewOpen && <ContractViewModal contractId={contractId} onClose={() => setViewOpen(false)} />}
       {signFlow && <OnSiteSign ids={signFlow.ids} onClose={() => close(signFlow.saved, false)} />}
     </div>
