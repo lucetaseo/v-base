@@ -22,7 +22,7 @@ import { turnOnOnce } from './featureOnce.js';
 import { hasFeature } from '../frontend/src/constants.js';
 import { CANNED_SLOT } from '../frontend/src/api/canned.js';
 import { BACKUP_PHOTO_KINDS } from '../frontend/src/api/backup.js';
-import { DRAWING_INFO_SLOT } from '../frontend/src/api/drawingInfo.js';
+import { DRAWING_INFO_SLOT, ICON_IMAGE_SLOT } from '../frontend/src/api/drawingInfo.js';
 import { ocrConfigured, readContract } from './ocr.js';
 import { driveGateway, handleCallback as handleDriveCallback, runDue as runDriveDue } from './drive.js';
 import { createUploadUrl, photoStoreConfigured, removeObjects, signDownloads, signPhotosIn } from './photoStore.js';
@@ -155,6 +155,7 @@ const READ_ONLY = new Set([
   'canned.images',
   'drawingInfo.list',
   'drawingInfo.photo',
+  'drawingInfo.icons',
   'customerApp.drawingInfoPhoto',
   'contracts.drawingSources',
   'contracts.typePlans',
@@ -548,12 +549,12 @@ async function handleRpcOnce(req, attempt) {
       scope = { companyId };
       if (name === 'esign.getByToken' && contractId) scope.signatureFor = contractId; // 서명 후 다시 열면 본인 서명 표시
       if (name === 'esign.sign') scope.receiptsFor = await contractIdsByEsignToken(client, args[0]); // 서명 당시 계약서를 남기려고 (기능 signSnapshot)
-      if (name === 'esign.drawings') scope.receiptsFor = await contractIdsByEsignToken(client, args[0]); // 계약서에 넣을 도면 그림
+      if (name === 'esign.drawings') scope.receiptsFor = [...(await contractIdsByEsignToken(client, args[0])), ICON_IMAGE_SLOT]; // 계약서에 넣을 도면 그림
     } else if (service === 'customerApp') {
       scope = { companyId: await companyIdForCustomer(client, name, args, ctx.session) }; // 고객모바일
-      if (name === 'customerApp.drawings') Object.assign(scope, { receiptsFor: args[0], productPhotos: true }); // 도면 그림 + 제품 사진
+      if (name === 'customerApp.drawings') Object.assign(scope, { receiptsFor: [args[0], ICON_IMAGE_SLOT], productPhotos: true }); // 도면 그림 + 올린 아이콘 이미지 + 제품 사진
       if (name === 'customerApp.confirmWork') scope.receiptsFor = args[0]; // 시공 확인 서명 (기능 workConfirm)
-      if (name === 'customerApp.documents') scope.receiptsFor = args[0]; // 내려받을 도면 그림
+      if (name === 'customerApp.documents') scope.receiptsFor = [args[0], ICON_IMAGE_SLOT]; // 내려받을 도면 그림
       if (name === 'customerApp.requestTax') scope.receiptsFor = args[0]; // 사업자등록증 사진 (한 장 — 새로 올리면 바꿈)
       if (name === 'customerApp.drawingInfoPhoto') scope.receiptsFor = [DRAWING_INFO_SLOT]; // 도면 아이콘 예시 사진 (기능 drawingInfo)
     } else {
@@ -573,6 +574,7 @@ async function handleRpcOnce(req, attempt) {
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
       if (CANNED_IMAGE_CALLS.has(name)) Object.assign(scope, { receiptsFor: [CANNED_SLOT], tables: [] }); // 상담 문구 그림만
       if (DRAWING_INFO_PHOTO_CALLS.has(name)) Object.assign(scope, { receiptsFor: [DRAWING_INFO_SLOT], tables: [] }); // 도면 아이콘 예시 사진만
+      if (name === 'drawingInfo.icons' || name === 'drawingInfo.setIcon') Object.assign(scope, { receiptsFor: [ICON_IMAGE_SLOT], tables: [] }); // 올린 아이콘 이미지만
       if (name === 'auditLogs.list') scope.auditLogs = true; // 수정 로그 화면
       if (name === 'auditLogs.undo') scope.auditLogId = Number(args[0]) || -1; // 되돌리기: 그 기록 하나 (+ 이미 되돌렸는지)
       if (SLIM_CALLS.has(name) && readOnlyCall) scope.slimContracts = true; // 목록: 긴 글·변경이력은 읽지 않음

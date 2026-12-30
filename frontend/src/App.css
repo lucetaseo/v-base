@@ -6488,12 +6488,22 @@ a.import-no:hover {
 }
 
 /* 조명 모양 그림 (기능 drawingSymbols) — 아이콘 크기를 따라감 */
-.dwg-icon:has(.dwg-symbol) { display: inline-flex; align-items: center; justify-content: center; }
-.dwg-symbol { display: block; height: 19px; width: auto; flex: none; pointer-events: none; }
+/* 제품 모양 그림: 색 바탕·테두리·그림자 없이 그림만 */
+.dwg-icon.pic,
+.dwg-legend-item .dwg-icon.pic,
+.dwg-check .dwg-icon.pic,
+.dwg-picker-item .dwg-icon.pic,
+.field-dwg-board .dwg-icon.pic { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 0; height: auto; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none; vertical-align: middle; }
+.dwg-own { max-width: 60px; object-fit: contain; }
+.dwg-symbol { display: block; height: 34px; width: auto; flex: none; pointer-events: none; }
 .dwg-legend-item .dwg-symbol,
 .dwg-check .dwg-symbol,
-.dwg-picker-item .dwg-symbol { height: 14px; }
-.field-dwg-board .dwg-symbol { height: 21px; }
+.dwg-picker-item .dwg-symbol,
+.data-table .dwg-symbol { height: 28px; }
+.field-dwg-board .dwg-symbol { height: 38px; }
+.dwg-icon.pic.locked { box-shadow: 0 0 0 2px #64748b; }
+.field-dwg-board .dwg-icon.pic.installed,
+.dwg-icon.pic.installed { box-shadow: 0 0 0 3px #16a34a; background: rgba(220, 252, 231, 0.8); }
 
 .dwg-icon.selected {
   outline: 3px solid #1a6fe0;
@@ -8539,7 +8549,7 @@ a.import-no:hover {
 .dwg-info-big { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #fff; cursor: zoom-out; }
 .dwg-info-big img { max-width: 94vw; max-height: 84vh; border-radius: 6px; }
 .dinfo-list { display: flex; flex-direction: column; gap: 10px; }
-.dinfo-row { display: grid; grid-template-columns: 90px minmax(0, 1fr) 200px; gap: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.dinfo-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 200px; gap: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
 .dinfo-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
 .dinfo-fields { display: flex; flex-direction: column; gap: 6px; }
 .dinfo-fields .input-text { width: 100%; box-sizing: border-box; }

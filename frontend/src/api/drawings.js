@@ -23,7 +23,7 @@ const IMAGE_MAX = 4 * 1024 * 1024; // 도면 그림 1장 최대 약 4MB (화면�
 export const SHAPES_MAX = 300; // 도면 하나에 도형·선·글자 최대
 export const SHAPE_KINDS = ['rect', 'ellipse', 'line', 'arrow', 'text', 'dim'];
 export const SHAPE_COLORS = ['#ef4444', '#2563eb', '#16a34a', '#111827', '#f59e0b', '#9333ea'];
-export const ICON_TYPES = ['downlight', 'recessed', 'ceilingfan', 'pendant', 'indirect', 'track', 'wall', 'spot', 'sensor', 'switch', 'outlet', 'etc'];
+export const ICON_TYPES = ['downlight', 'recessed', 'ceilingfan', 'pendant', 'indirect', 'track', 'wall', 'spot', 'sensor', 'switch', 'outlet', 'ceiling', 'panel', 'etc'];
 
 // 도면 그림 찾기 (사진 표에 kind 도면으로 저장)
 const imageOf = (db, c, imageId) => (db.paymentReceipts || []).find((r) => r.id === imageId && r.contractId === c.id && r.kind === DRAWING_KIND);

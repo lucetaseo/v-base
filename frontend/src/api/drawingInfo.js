@@ -14,6 +14,7 @@ import { hasFeature } from '../constants.js';
 
 export const FEATURE = 'drawingInfo';
 export const DRAWING_INFO_SLOT = -900000100; // 사진을 담는 계약 번호 자리 (상담 문구 그림 CANNED_SLOT 과도 다름)
+export const ICON_IMAGE_SLOT = -900000101; // 올린 아이콘 이미지 자리 (예시 사진과 따로 — 도면을 열 때 작은 이미지만 읽게)
 const IMAGE_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 // 업체의 아이콘 정보 (기능 꺼졌으면 빈 것)
@@ -23,6 +24,12 @@ export function drawingInfoOf(company) {
 }
 // 사진 한 장 찾기
 export const infoPhotoOf = (db, companyId, type) => (db.paymentReceipts || []).find((r) => r.kind === 'drawingInfoPhoto' && r.companyId === companyId && r.infoType === type)?.image || '';
+
+// 업체가 올린 아이콘 이미지 { [종류]: 그림 } (기능 drawingIconImage) — types 를 주면 그 종류만
+export function iconImagesOf(db, company, types = null) {
+  if (!company || !hasFeature(company, 'drawings') || !hasFeature(company, 'drawingIconImage')) return {};
+  return Object.fromEntries((db.paymentReceipts || []).filter((r) => r.kind === 'iconImage' && r.companyId === company.id && (!types || types.has(r.infoType))).map((r) => [r.infoType, r.image]));
+}
 
 // 업체 계정(직원·기사) + 기능 확인 → { db, user, company }
 async function member(manage = false) {
@@ -51,6 +58,26 @@ export const drawingInfo = {
   async photo(type) {
     const { db, company } = await member();
     return infoPhotoOf(db, company.id, checkType(type));
+  },
+
+  // 올린 아이콘 이미지 모두 (직원·기사)
+  async icons() {
+    const { db, company } = await member();
+    return iconImagesOf(db, company);
+  },
+
+  // 아이콘 이미지 바꾸기 (image 가 비면 기본 아이콘으로) → 전체 정보. icon: 올린 때 (화면이 다시 불러올지 알려고)
+  async setIcon(type, image) {
+    const { db, user, company } = await member(true);
+    requireFeature(db, user, 'drawingIconImage');
+    checkType(type);
+    if (image && (!IMAGE_RE.test(String(image)) || image.length > 300 * 1024)) throw new ApiError('이미지 파일(png·jpg)을 확인해 주세요.');
+    db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.kind === 'iconImage' && r.companyId === company.id && r.infoType === type));
+    if (image) db.paymentReceipts.push({ id: nextId(db, 'paymentReceipts'), companyId: company.id, contractId: ICON_IMAGE_SLOT, paymentId: null, kind: 'iconImage', infoType: type, image, createdAt: nowIso() });
+    const prev = (company.drawingInfo || {})[type] || {};
+    company.drawingInfo = { ...(company.drawingInfo || {}), [type]: { ...prev, icon: image ? nowIso() : '', updatedAt: nowIso() } };
+    saveDb(db);
+    return company.drawingInfo;
   },
 
   // 이름·설명 저장 → 전체

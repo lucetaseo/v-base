@@ -2880,6 +2880,77 @@ test('도면 아이콘 그림 (drawingSymbols): 모든 업체 기본 꺼짐(아�
   }
 });
 
+test('도면 아이콘 이미지 바꾸기 (drawingIconImage): 설정에서 올림 → 직원·기사·고객·서명 화면, 고객은 도면에 있는 종류만, 권한·스위치', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const png = (t) => 'data:image/png;base64,' + Buffer.from(t).toString('base64');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '이미지고객', customerPhone: '010-6161-5555' });
+  const other = await admin.ok('contracts', 'create', { ...base, customerName: '이미지고객2', customerPhone: '010-6161-6666' });
+  await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: png('room'), icons: [{ id: 'a', type: 'pendant', x: 10, y: 10 }] });
+  const { token } = await admin.ok('contracts', 'requestSign', c.id);
+  try {
+    await sup.ok('companies', 'update', good.id, { features: { customerDrawings: true, drawingConfirm: false } });
+    await admin.ok('drawingInfo', 'setPhoto', 'pendant', png('sample'));
+    const m = await admin.ok('drawingInfo', 'setIcon', 'pendant', png('my-lamp'));
+    assert.ok(m.pendant.icon && m.pendant.photo, '예시 사진은 그대로');
+    await admin.ok('drawingInfo', 'setIcon', 'switch', png('my-switch'));
+    assert.deepEqual(await eng.ok('drawingInfo', 'icons'), { pendant: png('my-lamp'), switch: png('my-switch') });
+    assert.equal((await eng('drawingInfo', 'setIcon', 'pendant', png('x'))).status, 403, '기사는 못 바꿈');
+    assert.equal((await admin('drawingInfo', 'setIcon', 'rocket', png('x'))).status, 400);
+    assert.equal((await admin('drawingInfo', 'setIcon', 'pendant', 'data:image/svg+xml;base64,AAAA')).status, 400, '그림 파일만');
+    assert.equal((await client()('drawingInfo', 'icons')).status, 401);
+    const cust = client();
+    await cust.ok('customerApp', 'login', 'thegood', '이미지고객', '01061615555');
+    const seen = await cust.ok('customerApp', 'drawings', c.id);
+    assert.deepEqual([seen.drawings.length, seen.iconImages], [1, { pendant: png('my-lamp') }], '도면에 있는 종류만');
+    assert.equal((await cust('customerApp', 'drawings', other.id)).status, 404, '남의 계약');
+    assert.deepEqual((await client().ok('esign', 'drawings', token)).map((g) => g.iconImages), [{ pendant: png('my-lamp') }]);
+    await admin.ok('drawingInfo', 'setIcon', 'pendant', '');
+    assert.deepEqual(await admin.ok('drawingInfo', 'icons'), { switch: png('my-switch') }, '기본으로 되돌림');
+    assert.equal(await admin.ok('drawingInfo', 'photo', 'pendant'), png('sample'));
+    await sup.ok('companies', 'update', good.id, { features: { drawingIconImage: false } });
+    assert.equal((await admin('drawingInfo', 'setIcon', 'pendant', png('x'))).status, 403);
+    assert.deepEqual(await admin.ok('drawingInfo', 'icons'), {}, '끄면 기본 아이콘');
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+    await admin.ok('drawingInfo', 'setIcon', 'switch', '');
+    await admin.ok('drawingInfo', 'setPhoto', 'pendant', '');
+  }
+});
+
+test('상품 분류로 도면 아이콘 고르기 (drawingIconSmart): 이름에 종류가 없어도 분류로, 끄면 예전처럼 이름만, 새 아이콘 직부등·엣지등 저장', async () => {
+  const { guessIcon } = await import('../frontend/src/utils/drawingGuess.js');
+  const { hasFeature } = await import('../frontend/src/constants.js');
+  assert.equal(hasFeature({ code: 'arte' }, 'drawingIconSmart'), true, '기본 켜짐');
+  const d = (g) => `${g} · 100,000원 · V22-1`;
+  for (const [name, detail, want] of [
+    ['루씨에어+보강+설치+매입등 3" 12EA', d('실링팬 / 실링팬_루씨에어'), 'ceilingfan'],
+    ['한변 4M이상인경우 추가', d('실링팬 / 도배확장형'), 'etc'],
+    ['루이스폴센PH5', d('등기구단품 / 식탁등_설치포함'), 'pendant'],
+    ['거실등 설치(상)', d('등기구단품 / 식탁등_고객제품설치'), 'ceiling'],
+    ['6구 텀블러', d('유선스위치 / 텀블러단독'), 'switch'],
+    ['640*640 5700K', d('엣지 / 대형'), 'panel'],
+    ['A130 1등', d('간접조명단품 / 현관상부등'), 'ceiling'],
+    ['거실 우물천정(실크)', d('도배 / 구역도배_일반화이트실크'), 'etc'],
+    ['거실 우물천장 T5 한줄 추가', d('우물천정 / 조명추가'), 'indirect'],
+    ['A세트[매입등(아트월3)]', d('옵션상품 / 조명실링팬옵션'), 'recessed'],
+    ['팬던트 2등', '', 'pendant'],
+    ['다운라이트 3인치', '거실 / 주방 사용', 'downlight'],
+  ]) assert.equal(guessIcon(name, detail, true), want, name);
+  assert.deepEqual([guessIcon('루이스폴센PH5', d('등기구단품 / 식탁등_설치포함'), false), guessIcon('실링팬', '', false)], ['etc', 'ceilingfan'], '끄면 이름만');
+
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '직부고객', customerPhone: '010-6161-4444' });
+  await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: 'data:image/png;base64,' + Buffer.from('room').toString('base64'), icons: [{ id: 'a', type: 'ceiling', x: 10, y: 10 }, { id: 'b', type: 'panel', x: 20, y: 10 }] });
+  assert.deepEqual((await admin.ok('contracts', 'drawings', c.id))[0].icons.map((i) => i.type), ['ceiling', 'panel']);
+});
+
 test('아르떼 예전 기능 한 번 켜기 (featureOnce): 꺼짐으로 저장된 것도 켬, 뺀 기능·다른 업체는 그대로, 두 번째부터는 운영자가 끈 것 유지', async () => {
   const { turnOnOnce, ONCE_FEATURES, ONCE_KEY } = await import('../server/featureOnce.js');
   const { hasFeature, FEATURES } = await import('../frontend/src/constants.js');
