@@ -15,6 +15,7 @@ import { useRefreshOnReturn } from '../utils/useRefreshOnReturn.js';
 import PhotoViewer from '../components/PhotoViewer.jsx';
 import StepPhotos from '../components/StepPhotos.jsx';
 import ScheduleNotices, { NOTICE_LABEL } from '../components/ScheduleNotices.jsx';
+import { WarrantyBadge } from '../components/WarrantyChip.jsx';
 import WorkConfirm from '../components/WorkConfirm.jsx';
 import FieldDrawings from '../components/FieldDrawings.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
@@ -199,6 +200,7 @@ function MyAsList({ items, onSaved }) {
             {a.customerPhone2 && <> · <a href={`tel:${a.customerPhone2}`}>{a.customerPhone2}</a></>}
           </div>
           <div className="as-request-text">요청: {a.request}</div>
+          <WarrantyBadge value={a.warranty} />
           {a.photoCount > 0 && (
             <button type="button" className="btn-receipt" onClick={() => showPhotos(a)}>📷 사진 {a.photoCount}장 보기</button>
           )}
@@ -438,6 +440,7 @@ function AsScheduleCard({ s, onReported }) {
         {s.customerName} · <a href={`tel:${s.customerPhone}`}>{s.customerPhone}</a>
       </div>
       <div className="as-request-text">요청: {s.request}</div>
+      <WarrantyBadge value={s.warranty} />
       {currentHasFeature('asReport') && <AsReportForm s={s} onReported={onReported} />}
     </div>
   );

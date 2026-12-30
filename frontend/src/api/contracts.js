@@ -647,6 +647,7 @@ export const contracts = {
       user.id,
       shortHash(JSON.stringify(user.permissions || []) + user.dataScope),
       shortHash(JSON.stringify(filters)),
+      shortHash(Object.keys(companyOf(db, user)?.warranty?.products || {}).join(',')), // 보증기간을 따로 정한 상품이 바뀌면 다시 받음 (기능 asWarranty)
       today(), // 최근 1년 기준일이 바뀌면 다시 받음
     ].join('/');
     if (knownVersion && knownVersion === version) return { version, unchanged: true };

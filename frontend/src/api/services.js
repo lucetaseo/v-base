@@ -24,6 +24,7 @@ import {
 } from './runtime.js';
 import { ROLES, DATA_SCOPES, permissionsOf, isOwnScopeOnly, ALL_PERMISSION_KEYS, can } from '../auth/permissions.js';
 import { digitsOnly, formatPhone } from '../utils/format.js';
+import { WARRANTY_MAX } from '../utils/warranty.js';
 import { PAGES } from '../routePages.js';
 import { BANK_FIELDS, CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENTS, brandTerms, companyCategories, hasFeature, parseCategories, parseFeatures, purchaseCategories, termsSource } from '../constants.js';
 import { today } from '../utils/date.js';
@@ -542,6 +543,26 @@ export const companies = {
     const s = fileStore();
     if (drop.length && s && s.configured()) await s.remove(drop).catch(() => {});
     return clean;
+  },
+
+  // AS 보증기간 (기능 asWarranty): { categories: { 구분: 개월 }, products: { 상품번호: 개월 } } — 0·빈칸은 저장 안 함 (계산은 utils/warranty.js)
+  async saveWarranty({ categories = {}, products: byProduct = {} } = {}) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'asWarranty');
+    const c = companyOf(db, user);
+    const known = new Set(companyCategories(c));
+    const mine = new Set(db.products.filter((p) => p.companyId === user.companyId).map((p) => String(p.id)));
+    const clean = (map, ok) =>
+      Object.fromEntries(
+        Object.entries(map || {}).flatMap(([k, v]) => {
+          const n = Number(v) || 0;
+          if (v !== '' && v !== null && v !== undefined && (!Number.isInteger(Number(v)) || n < 0 || n > WARRANTY_MAX)) throw new ApiError(`보증기간은 ${WARRANTY_MAX}개월(${WARRANTY_MAX / 12}년)까지 넣을 수 있습니다.`);
+          return n && ok.has(k) ? [[k, n]] : [];
+        }),
+      );
+    c.warranty = { categories: clean(categories, known), products: clean(byProduct, mine) };
+    saveDb(db);
+    return clone(c.warranty);
   },
 
   // 사내 도구 HTML 파일 올릴 자리 (기능 toolEmbed) → { path, uploadUrl } — 화면이 저장소로 직접 올린 뒤 바로가기 줄에 넣고 [저장]

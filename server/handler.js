@@ -308,6 +308,7 @@ const LIGHT_TABLES = {
   'auditLogs.list': [], // 수정 로그: 로그 표만 (scope.auditLogs)
   'todayBoard.saveText': [], // 시공 전날 안내 글: 업체 표만
   'companies.saveQuickLinks': [], // 업체 표만 바꿈
+  'companies.saveWarranty': ['products'], // AS 보증기간 (기능 asWarranty)
   'companies.toolUpload': [], // 사내 도구 HTML (기능 toolEmbed)
   'companies.toolHtml': [],
   'companies.drawingPresets': [], // 도면 자주 쓰는 배치: 업체 표만

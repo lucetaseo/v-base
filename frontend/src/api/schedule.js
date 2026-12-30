@@ -29,6 +29,7 @@ import {
 } from './core.js';
 import { addHistory, assigneeOf, contractView } from './views.js';
 import { saveWorkConfirm, workConfirmView } from './workConfirm.js';
+import { judgeWarranty, warrantyOf } from '../utils/warranty.js';
 import { seenSig, seenText } from '../utils/engSeen.js';
 import { ROLES, can } from '../auth/permissions.js';
 import { numberOf } from './numbering.js';
@@ -554,6 +555,12 @@ function isMine(me, s) {
   return s.assignType === 'team' ? !!me.teamId && s.teamId === me.teamId : s.engineerId === me.engineerId;
 }
 
+// 기사모바일 AS 의 보증 판단 (기능 asWarranty, 접수일 기준)
+const asWarranty = (db, user, c, l) => {
+  const company = companyOf(db, user);
+  return hasFeature(company, 'asWarranty') ? { warranty: judgeWarranty(warrantyOf(c, company.warranty), l.date || today()) } : {};
+};
+
 export const engineerApp = {
   ...engineerMaterials, // 자재 요청 (기능 materialRequest)
   ...engineerSettle, // 품목 완료 사진·내 정산 (기능 engineerSettle)
@@ -586,6 +593,7 @@ export const engineerApp = {
             address: formatAddress(c),
             aptName: c.aptName || '',
             request: l.request,
+            ...asWarranty(db, user, c, l),
             photoCount: l.photoCount || 0,
             mobileStatus: l.mobileStatus || '',
             mobileMemo: l.mobileMemo || '',
@@ -679,6 +687,7 @@ export const engineerApp = {
           asIndex,
           date: l.date,
           request: l.request,
+          ...asWarranty(db, user, c, l),
           photoCount: l.photoCount || 0,
           visitDate: l.visitDate || '',
           visitTime: l.visitTime || '',
