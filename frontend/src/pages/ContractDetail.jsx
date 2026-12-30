@@ -26,6 +26,7 @@ import { PAPER_MAX } from '../components/PaperPhotos.jsx';
 import PhotoViewer from '../components/PhotoViewer.jsx';
 import StepPhotos from '../components/StepPhotos.jsx';
 import DrawingEditor from '../components/DrawingEditor.jsx';
+import DrawingNotice from '../components/DrawingNotice.jsx';
 import LineItems from '../components/LineItems.jsx';
 import MapLink from '../components/MapLink.jsx';
 import WorkRecord from '../components/WorkRecord.jsx';
@@ -367,6 +368,8 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
             return n.total > 0 && <span className="dwg-install-sum">✓ 기사 설치 {n.done}/{n.total}</span>;
           })()}
       </h3>
+      {/* 고객·기사에게 보이는지 안내 (기능 drawingNotice) */}
+      {currentHasFeature('drawingNotice') && dwgList?.id === selected.id && <DrawingNotice drawings={dwgList.list} schedules={selected.schedules} />}
       <DrawingEditor
         ref={drawingRef}
         key={selected.id}

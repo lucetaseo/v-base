@@ -9,12 +9,12 @@ import {
   ROLES,
   permissionsOf,
 } from '../auth/permissions.js';
-import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, positionsFor, companyCategories, currentHasFeature, hasFeature } from '../constants.js';
+import { CATEGORIES, DEPARTMENTS, LIGHTING_CATEGORIES, FEATURES, positionsFor, companyCategories, currentHasFeature, featureValue, hasFeature } from '../constants.js';
 
 // 업체 기능 스위치 → { key: true/false } (화면 체크박스용)
-// 세부 기능은 저장된 값(없으면 기본) 그대로 — 큰 기능이 꺼져 있어도 고른 상태를 기억 (hasFeature 는 큰 기능이 꺼지면 false)
+// 저장된 값(없으면 기본) 그대로 — 큰 기능이 꺼져 있어도 고른 상태를 기억 (hasFeature 는 큰 기능이 꺼지면 false)
 const featureMap = (company) =>
-  Object.fromEntries(FEATURES.map((f) => [f.key, f.parent ? (typeof company?.features?.[f.key] === 'boolean' ? company.features[f.key] : f.on) : hasFeature(company, f.key)]));
+  Object.fromEntries(FEATURES.map((f) => [f.key, featureValue(company, f.key)]));
 import { addDays, today } from '../utils/date.js';
 import { formatPhone } from '../utils/format.js';
 import { backdrop } from '../utils/backdrop.js';
