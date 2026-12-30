@@ -6487,6 +6487,14 @@ a.import-no:hover {
   border-radius: 6px;
 }
 
+/* 조명 모양 그림 (기능 drawingSymbols) — 아이콘 크기를 따라감 */
+.dwg-icon:has(.dwg-symbol) { display: inline-flex; align-items: center; justify-content: center; }
+.dwg-symbol { display: block; height: 19px; width: auto; flex: none; pointer-events: none; }
+.dwg-legend-item .dwg-symbol,
+.dwg-check .dwg-symbol,
+.dwg-picker-item .dwg-symbol { height: 14px; }
+.field-dwg-board .dwg-symbol { height: 21px; }
+
 .dwg-icon.selected {
   outline: 3px solid #1a6fe0;
   outline-offset: 2px;

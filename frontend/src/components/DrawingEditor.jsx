@@ -9,6 +9,7 @@ import DrawingQuote from './DrawingQuote.jsx';
 import DrawingInfoCard from './DrawingInfoCard.jsx';
 import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLen, shapeLen, shapesInLayers } from '../utils/drawingPlus.js';
 import { downloadDrawing } from '../utils/drawingImage.js';
+import { SYMBOLS, symbolsOn } from '../utils/drawingSymbols.js';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
 //   공간별 도면(거실·안방·베란다 …) 위에 조명 아이콘을 놓고(누르기) · 옮기고(끌기) · 지우기, 확대·축소, 범례, 계약 상품 줄과 연결
@@ -72,6 +73,17 @@ const isPresetTool = (t) => typeof t === 'string' && t.startsWith('preset:');
 // 아이콘 하나를 놓는 도구인지 (도형·배치가 아님)
 const isIconTool = (t) => !!t && !isShapeTool(t) && !isPresetTool(t);
 
+// 조명 모양 그림 (기능 drawingSymbols)
+function IconSymbol({ type, wide }) {
+  return (
+    <svg className="dwg-symbol" viewBox={wide ? '0 0 36 24' : '0 0 24 24'} aria-hidden="true" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {(SYMBOLS[type] || SYMBOLS.etc).map((s, i) => (
+        <path key={i} d={s.d} {...(s.fill ? { fill: '#fff', stroke: 'none' } : s.w ? { strokeWidth: s.w } : {})} />
+      ))}
+    </svg>
+  );
+}
+
 // 아이콘 하나 그리기 (도면 위·목록 버튼 공통)
 //   rot: 돌린 각도 (기능 drawingRotate) — 위치 잡는 translate 뒤에 돌림 (목록 버튼처럼 transform 을 직접 준 곳은 그대로)
 //   scale: 크기 배율 (기능 drawingDirect — 모서리 손잡이로 키우고 줄임, 1 이면 기본)
@@ -91,7 +103,7 @@ export function DrawingIcon({ type, selected, title, onPointerDown, onClick, sty
       onPointerLeave={onPointerLeave}
       onContextMenu={onContextMenu}
     >
-      {ic.short}
+      {symbolsOn() ? <IconSymbol type={type} wide={ic.wide} /> : ic.short}
     </button>
   );
 }

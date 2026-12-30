@@ -3,6 +3,7 @@
 //   opts (도면 2단계 drawingPlus — 사무실 편집 화면 [🖼 수량표 붙은 그림 받기]):
 //     layers: 보기 층 { icons, circuits, shapes, dims } · circuits: 회로 선 그리기 · sheet: { lines } 도면 아래 수량표
 import { ICONS } from '../components/DrawingEditor.jsx';
+import { drawSymbol, symbolsOn } from './drawingSymbols.js';
 import { ALL_LAYERS, circuitPaths, dimLabel, mmPerPx, shapesInLayers } from './drawingPlus.js';
 
 // 그림 불러오기
@@ -148,11 +149,14 @@ export async function drawingToBlob(d, opts = {}) {
       ctx.strokeStyle = cColor[ic.circuit];
       ctx.stroke();
     }
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${r * (t.short.length > 2 ? 0.6 : 0.8)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(t.short, cx, cy);
+    if (symbolsOn()) drawSymbol(ctx, ic.type, t.wide, cx, cy, r * 1.35);
+    else {
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${r * (t.short.length > 2 ? 0.6 : 0.8)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(t.short, cx, cy);
+    }
     ctx.restore();
     ctx.textAlign = 'start';
   }
@@ -176,7 +180,7 @@ function addSheet(src, d, lines, paths, layers) {
   // 표 줄: [제목/글자, 색 점(있으면)]
   const rows = [];
   rows.push({ head: `${d.name || '도면'} — 수량표 (아이콘 ${icons.length}개)` });
-  if (byType.length) rows.push({ head: '범례' }, ...byType.map(([t, n]) => ({ dot: ICONS[t].color, short: ICONS[t].short, text: `${ICONS[t].label}  ${n}개` })));
+  if (byType.length) rows.push({ head: '범례' }, ...byType.map(([t, n]) => ({ type: t, dot: ICONS[t].color, short: ICONS[t].short, text: `${ICONS[t].label}  ${n}개` })));
   if (byLine.length) rows.push({ head: '제품별 (이 도면 / 계약 수량)' }, ...byLine.map((x) => ({ text: `${x.name}  ${x.n}개${x.q ? ` / 계약 ${x.q}개` : ''}` })));
   if (unlinked) rows.push({ text: `제품 연결 안 된 아이콘  ${unlinked}개` });
   if (paths.length) rows.push({ head: '회로' }, ...paths.map((p) => ({ dot: p.color, text: `${p.name}  ${p.count}개` })));
@@ -208,7 +212,8 @@ function addSheet(src, d, lines, paths, layers) {
       ctx.arc(x + fs * 0.6, y, fs * 0.6, 0, Math.PI * 2);
       ctx.fillStyle = r.dot;
       ctx.fill();
-      if (r.short) {
+      if (r.type && symbolsOn()) drawSymbol(ctx, r.type, ICONS[r.type].wide, x + fs * 0.6, y, fs * (ICONS[r.type].wide ? 0.62 : 0.85));
+      else if (r.short) {
         ctx.fillStyle = '#fff';
         ctx.font = `bold ${fs * (r.short.length > 2 ? 0.42 : 0.55)}px sans-serif`;
         ctx.textAlign = 'center';

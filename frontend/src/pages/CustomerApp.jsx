@@ -10,6 +10,7 @@ import DrawingEditor from '../components/DrawingEditor.jsx';
 import StatementModal from '../components/StatementModal.jsx';
 import WorkConfirm from '../components/WorkConfirm.jsx';
 import { downloadDrawing } from '../utils/drawingImage.js';
+import { setViewerSymbols } from '../utils/drawingSymbols.js';
 import { compressImage } from '../utils/image.js';
 import BrandMark from '../components/BrandMark.jsx';
 import ProductCard from '../components/ProductCard.jsx';
@@ -206,6 +207,7 @@ const STEP_LABEL = (c) => (c.status === '취소' ? '취소' : c.status === '시�
 
 // 내 계약 카드들 (계약마다 일정·금액·도면·문서·영수증 요청)
 function MyContracts({ data, onChanged }) {
+  setViewerSymbols(data.company.drawingSymbols); // 도면 아이콘 그림 (기능 drawingSymbols) — 도면·내려받는 그림을 그리기 전에
   if (!data.contracts.length) return <p className="no-data">확인할 계약이 없습니다.</p>;
   return (
     <div className="cust-body">
