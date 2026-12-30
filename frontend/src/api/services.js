@@ -24,6 +24,7 @@ import {
 } from './runtime.js';
 import { ROLES, DATA_SCOPES, permissionsOf, isOwnScopeOnly, ALL_PERMISSION_KEYS, can } from '../auth/permissions.js';
 import { digitsOnly, formatPhone } from '../utils/format.js';
+import { WARRANTY_MAX } from '../utils/warranty.js';
 import { PAGES } from '../routePages.js';
 import { BANK_FIELDS, CATEGORIES, COMPANY_DOC_FIELDS, HELP_FIELDS, LIGHTING_TEAMS, DEPARTMENTS, brandTerms, companyCategories, hasFeature, parseCategories, parseFeatures, purchaseCategories, termsSource } from '../constants.js';
 import { today } from '../utils/date.js';
@@ -322,7 +323,7 @@ export const auth = {
   async me() {
     const { db, user } = await session();
     const company = db.companies.find((c) => c.id === user.companyId) || null;
-    const { files: _files, ...co } = company || {}; // eslint-disable-line no-unused-vars -- 회사 자료 목록은 그 화면에서만 받음
+    const { files: _files, vendors: _vendors, ...co } = company || {}; // eslint-disable-line no-unused-vars -- 회사 자료 목록·자재 거래처는 그 화면에서만 받음
     // 바로가기 링크 (기능 quickLinks): 기능이 꺼져 있으면 빼고, 기사는 '기사에게도' 링크만
     if (company && (!hasFeature(company, 'quickLinks') || user.role === ROLES.ENGINEER)) {
       co.quickLinks = hasFeature(company, 'quickLinks') ? (company.quickLinks || []).filter((l) => l.forEngineer) : [];
@@ -542,6 +543,26 @@ export const companies = {
     const s = fileStore();
     if (drop.length && s && s.configured()) await s.remove(drop).catch(() => {});
     return clean;
+  },
+
+  // AS 보증기간 (기능 asWarranty): { categories: { 구분: 개월 }, products: { 상품번호: 개월 } } — 0·빈칸은 저장 안 함 (계산은 utils/warranty.js)
+  async saveWarranty({ categories = {}, products: byProduct = {} } = {}) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'asWarranty');
+    const c = companyOf(db, user);
+    const known = new Set(companyCategories(c));
+    const mine = new Set(db.products.filter((p) => p.companyId === user.companyId).map((p) => String(p.id)));
+    const clean = (map, ok) =>
+      Object.fromEntries(
+        Object.entries(map || {}).flatMap(([k, v]) => {
+          const n = Number(v) || 0;
+          if (v !== '' && v !== null && v !== undefined && (!Number.isInteger(Number(v)) || n < 0 || n > WARRANTY_MAX)) throw new ApiError(`보증기간은 ${WARRANTY_MAX}개월(${WARRANTY_MAX / 12}년)까지 넣을 수 있습니다.`);
+          return n && ok.has(k) ? [[k, n]] : [];
+        }),
+      );
+    c.warranty = { categories: clean(categories, known), products: clean(byProduct, mine) };
+    saveDb(db);
+    return clone(c.warranty);
   },
 
   // 사내 도구 HTML 파일 올릴 자리 (기능 toolEmbed) → { path, uploadUrl } — 화면이 저장소로 직접 올린 뒤 바로가기 줄에 넣고 [저장]
@@ -1232,6 +1253,10 @@ export const stocks = {
       const mine = new Set(db.products.filter((p) => p.companyId === user.companyId).map((p) => p.id));
       fields.productIds = [...new Set(d.productIds.map(Number))].filter((x) => mine.has(x)).slice(0, 30);
     }
+    // 거래처 (기능 vendorContact): 부족하면 연락할 곳 — 등록된 거래처만, 0 이면 지정 안 함
+    if (hasFeature(companyOf(db, user), 'vendorContact') && d.vendorId !== undefined) {
+      fields.vendorId = (companyOf(db, user).vendors || []).some((v) => v.id === Number(d.vendorId)) ? Number(d.vendorId) : 0;
+    }
     const dup = db.stocks.find((r) => r.companyId === user.companyId && r.id !== Number(d.id) && r.name === fields.name && (r.spec || '') === fields.spec);
     if (dup) throw new ApiError('같은 이름·규격의 품목이 이미 있습니다.');
     let item;
@@ -1275,6 +1300,45 @@ export const stocks = {
     });
     saveDb(db);
     return { ok: true };
+  },
+
+  // 자재 거래처 목록 (기능 vendorContact) → [{ id, name, phone }]
+  async vendors() {
+    const { db, user } = await authorize('stock.manage');
+    requireFeature(db, user, 'stocks');
+    requireFeature(db, user, 'vendorContact');
+    return clone(companyOf(db, user).vendors || []);
+  },
+
+  // 자재 거래처 저장 (목록 통째로, 최대 50곳): 빠진 거래처를 쓰던 품목은 '지정 안 함'으로
+  async saveVendors(list = []) {
+    const { db, user } = await authorize('stock.manage');
+    requireFeature(db, user, 'stocks');
+    requireFeature(db, user, 'vendorContact');
+    const c = companyOf(db, user);
+    const before = c.vendors || [];
+    let seq = Math.max(Number(c.vendorSeq) || 0, 0, ...before.map((v) => v.id)); // 지운 번호는 다시 쓰지 않음
+    const rows = (Array.isArray(list) ? list : [])
+      .map((v) => ({ id: Number(v?.id) || 0, name: String(v?.name || '').trim().slice(0, 30), phone: digitsOnly(String(v?.phone || '')) }))
+      .filter((v) => v.name || v.phone);
+    if (rows.length > 50) throw new ApiError('거래처는 50곳까지 넣을 수 있습니다.');
+    if (rows.some((v) => !v.name)) throw new ApiError('거래처 이름을 입력해 주세요.');
+    const bad = rows.find((v) => !/^\d{8,12}$/.test(v.phone));
+    if (bad) throw new ApiError(`[${bad.name}] 전화번호를 확인해 주세요.`);
+    if (new Set(rows.map((v) => v.name)).size !== rows.length) throw new ApiError('같은 이름의 거래처가 있습니다.');
+    const used = new Set();
+    c.vendors = rows.map((v) => {
+      const keep = before.some((b) => b.id === v.id) && !used.has(v.id);
+      const id = keep ? v.id : (seq += 1);
+      used.add(id);
+      return { ...v, id };
+    });
+    c.vendorSeq = seq;
+    db.stocks.forEach((r) => {
+      if (r.companyId === user.companyId && r.vendorId && !used.has(r.vendorId)) r.vendorId = 0;
+    });
+    saveDb(db);
+    return clone(c.vendors);
   },
 
   // 입출고 기록이 있는 품목은 기록 보존을 위해 삭제 대신 '사용 안 함'

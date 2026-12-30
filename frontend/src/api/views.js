@@ -66,7 +66,9 @@ export function contractListView(c, user, db) {
   out.esign = { status: out.esign?.status };
   out.schedules = (out.schedules || []).map((s) => pick({ ...s, assignType: s.assignType === 'team' ? 'team' : '' }, SCHEDULE_KEEP)); // 기사배정(기본)은 생략
   out.payments = (out.payments || []).map((p) => pick(p, ['amount', 'method', 'kind']));
-  out.lineItems = (out.lineItems || []).map((l) => pick(l, ['name', 'qty']));
+  // 상품 번호는 AS 보증기간을 따로 정한 상품만 (기능 asWarranty — 목록의 무상·유상 표시)
+  const own = db.companies.find((x) => x.id === c.companyId)?.warranty?.products || {};
+  out.lineItems = (out.lineItems || []).map((l) => pick({ ...l, productId: own[l.productId] ? l.productId : '' }, ['name', 'qty', 'productId']));
   if (c.taxRequest && taxStateOf(c)) out.taxReq = `${c.taxRequest.kind} ${taxStateOf(c)}`; // 고객 현금영수증·세금계산서 요청 (목록 표시)
   return out;
 }

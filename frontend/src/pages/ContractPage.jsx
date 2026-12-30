@@ -486,6 +486,7 @@ function ContractList({ mode = 'main', engineers }) {
         <AsModal
           title={`선택한 ${selectedIds.size}건`}
           engineers={engineers}
+          contract={selectedIds.size === 1 ? rows.find((x) => selectedIds.has(x.id)) : null}
           bulk={selectedIds.size > 1}
           defaultEngineerId={selectedIds.size === 1 ? (() => { const c = rows.find((x) => selectedIds.has(x.id)); return c?.schedules?.[0]?.assignType !== 'team' ? c?.schedules?.[0]?.engineerId : undefined; })() : undefined}
           onClose={() => setAsOpen(false)}

@@ -128,6 +128,7 @@ const READ_ONLY = new Set([
   'purchases.list',
   'stocks.list',
   'stocks.shortage',
+  'stocks.vendors',
   'customers.list',
   'customers.findByPhone',
   'contracts.list',
@@ -272,6 +273,8 @@ const LIGHT_TABLES = {
   'stocks.saveItem': ['stocks', 'products'], // 연결 상품 확인 (기능 stockShortage)
   'stocks.removeItem': ['stocks'],
   'stocks.addMove': ['stocks'],
+  'stocks.vendors': [], // 자재 거래처: 업체 표만 (기능 vendorContact)
+  'stocks.saveVendors': ['stocks'], // 지운 거래처를 품목에서도 뺌
   'stocks.setOrdered': ['stocks'], // 주문함 표시 (기능 stockOrder)
   'stocks.removeMove': ['stocks'],
   'callLogs.save': ['callLogs'],
@@ -305,6 +308,7 @@ const LIGHT_TABLES = {
   'auditLogs.list': [], // 수정 로그: 로그 표만 (scope.auditLogs)
   'todayBoard.saveText': [], // 시공 전날 안내 글: 업체 표만
   'companies.saveQuickLinks': [], // 업체 표만 바꿈
+  'companies.saveWarranty': ['products'], // AS 보증기간 (기능 asWarranty)
   'companies.toolUpload': [], // 사내 도구 HTML (기능 toolEmbed)
   'companies.toolHtml': [],
   'companies.drawingPresets': [], // 도면 자주 쓰는 배치: 업체 표만

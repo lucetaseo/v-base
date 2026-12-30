@@ -1,4 +1,5 @@
 // 계약 목록 표 (계약관리 · AS관리) — PC 는 표, 휴대폰은 카드 (자세히 / 간단히)
+import WarrantyChip from './WarrantyChip.jsx';
 import React, { useState } from 'react';
 import PaperChip from './PaperChip.jsx';
 import { calcAmounts, itemsSummary, kindBreakdown, timeLabel } from '../utils/contract.js';
@@ -236,6 +237,7 @@ function FullTable({ contracts, selectedIds, onToggle, onToggleAll, showAmount, 
                     <div className="as-request">
                       🔧 AS{item.asLogs?.length > 1 ? ` ${item.asLogs.length}회` : ''} {asLast(item).date} · {asLast(item).request}{asLast(item).photoCount > 0 && ` 📷${asLast(item).photoCount}`}
                       {asLast(item).doneAt && <b> (완료)</b>}
+                      {!asLast(item).doneAt && <WarrantyChip contract={item} date={asLast(item).date} />}
                       {!asLast(item).doneAt && asLast(item).engineerName && (
                         <div className="sub-text">
                           담당 {asLast(item).engineerName} · {asLast(item).visitDate ? `방문 ${asLast(item).visitDate}${asLast(item).visitTime ? ` ${asLast(item).visitTime}` : ''}` : <span className="text-red">방문일 미정</span>}

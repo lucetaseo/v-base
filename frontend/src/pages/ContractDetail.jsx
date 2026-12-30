@@ -10,6 +10,7 @@ import { BRANDS, currentHasFeature, currentWorkCategories } from '../constants.j
 const TALK_BRAND_ORDER = ['더좋은집', '더스타트']; // 상세시공 알림톡 버튼: 더좋은집이 위 (PC·태블릿·모바일 공통)
 import { calcAmounts, isRefund, kindBreakdown, sumAmounts, timeLabel } from '../utils/contract.js';
 import { formatAddress, won } from '../utils/format.js';
+import WarrantyChip from '../components/WarrantyChip.jsx';
 import AsModal, { sendAs } from '../components/AsModal.jsx';
 import KakaoModal from '../components/KakaoModal.jsx';
 import PaymentModal from '../components/PaymentModal.jsx';
@@ -466,6 +467,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
               {selected.status}
               {selected.status === '시공완료' && selected.completedDate && ` (${selected.completedDate})`}
               {selected.status === '취소' && ` (${selected.canceledDate} ${selected.cancelReason})`}
+              {currentHasFeature('as') && selected.status === '시공완료' && <div><WarrantyChip contract={selected} prefix="AS" /></div>}
             </td>
           </tr>
           <tr>
@@ -576,6 +578,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
                       {l.engineerName && ` · 담당 ${l.engineerName}`}
                       {!l.doneAt && l.engineerName && (l.visitDate ? ` · 방문 ${l.visitDate}${l.visitTime ? ` ${l.visitTime}` : ''}` : ' · 방문일 미정')}
                       {l.mobileStatus && ` · 기사 보고: ${l.mobileStatus}${l.mobileMemo ? ` (${l.mobileMemo})` : ''}`}
+                      {!l.doneAt && <div><WarrantyChip short contract={c} date={l.date} prefix="접수일 기준" /></div>}
                       {l.photoCount > 0 && (
                         <button
                           type="button"
@@ -1114,6 +1117,7 @@ export default function ContractDetail({ contractId, initialTab, focus, onBack, 
       {asTarget && (
         <AsModal
           title={`${asTarget.category} · ${asTarget.customerName} (No.${asTarget.no}) — ${asLogsOf(asTarget).length + 1}회차`}
+          contract={asTarget}
           engineers={engineers}
           defaultEngineerId={asTarget.schedules?.[0]?.assignType !== 'team' ? asTarget.schedules?.[0]?.engineerId : undefined}
           onClose={() => setAsTarget(null)}

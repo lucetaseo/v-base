@@ -5573,6 +5573,91 @@ test('부족한 자재 주문서 (stockOrder): 주문함 표시·더하기·지�
   assert.equal((await lit('stocks', 'setOrdered', [{ id: s.id, qty: 1 }])).status, 403);
 });
 
+test('자재 거래처 연락 (vendorContact): 등록·품목 지정, 빼면 지정 풀림, 번호 다시 안 씀, 권한·다른 업체·스위치', async () => {
+  const { formatTel } = await import('../frontend/src/utils/format.js');
+  assert.deepEqual(['01012345678', '023456789', '0212345678', '0311234567', '15881234', '050512345678', '02'].map(formatTel), ['010-1234-5678', '02-345-6789', '02-1234-5678', '031-123-4567', '1588-1234', '0505-1234-5678', '02']);
+  const { lit, set } = await lightSetup('vc');
+  const list = await lit.ok('stocks', 'saveVendors', [{ name: '한빛조명', phone: '010-1234-5678' }, { name: '대한전기', phone: '02-345-6789' }, { name: '', phone: '' }]);
+  assert.deepEqual(list.map((v) => [v.name, v.phone]), [['한빛조명', '01012345678'], ['대한전기', '023456789']]);
+  assert.deepEqual(await lit.ok('stocks', 'vendors'), list);
+  assert.equal((await lit.ok('auth', 'me')).company.vendors, undefined, '거래처는 재고 화면에서만 받음');
+  const s = await lit.ok('stocks', 'saveItem', { name: '레일', unit: '개', minQty: 5, vendorId: list[1].id });
+  const get = async () => (await lit.ok('stocks', 'list')).find((x) => x.id === s.id);
+  assert.equal((await get()).vendorId, list[1].id);
+  await lit.ok('stocks', 'saveItem', { id: s.id, name: '레일', unit: '개', minQty: 6 });
+  assert.equal((await get()).vendorId, list[1].id, '거래처를 안 보내면 그대로');
+  assert.equal((await lit.ok('stocks', 'saveItem', { name: '없는 거래처', vendorId: 999 })).vendorId, 0);
+  await lit.ok('stocks', 'saveVendors', [list[0]]);
+  assert.equal((await get()).vendorId, 0, '뺀 거래처는 품목에서도 풀림');
+  const again = await lit.ok('stocks', 'saveVendors', [list[0], { name: '새거래처', phone: '01099998888' }]);
+  assert.equal(again[0].id, list[0].id);
+  assert.notEqual(again[1].id, list[1].id, '지운 번호를 다시 쓰지 않음');
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '번호없음', phone: '12' }])).status, 400);
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '', phone: '01011112222' }])).status, 400);
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '같음', phone: '01011112222' }, { name: '같음', phone: '01011113333' }])).status, 400);
+  const { admin, gong } = await fiveSetup();
+  assert.ok(!(await admin.ok('stocks', 'vendors')).some((v) => v.name === '한빛조명'), '다른 업체 거래처는 안 보임');
+  assert.equal((await gong('stocks', 'vendors')).status, 403);
+  assert.equal((await gong('stocks', 'saveVendors', [])).status, 403);
+  await set({ vendorContact: false });
+  assert.equal((await lit('stocks', 'vendors')).status, 403);
+  assert.equal((await lit('stocks', 'saveVendors', [])).status, 403);
+});
+
+test('AS 보증기간 (asWarranty): 계산·품목별·저장·목록·기사모바일·권한·스위치', async () => {
+  const { addMonths, warrantyOf, judgeWarranty } = await import('../frontend/src/utils/warranty.js');
+  const { addDays, today } = await import('../frontend/src/utils/date.js');
+  assert.deepEqual([addMonths('2026-12-28', 24), addMonths('2026-08-31', 6), addMonths('2028-02-29', 12), addMonths('2026-01-31', 1)], ['2028-12-28', '2027-02-28', '2029-02-28', '2026-02-28']);
+  const set1 = { categories: { 조명: 12 }, products: { 7: 36 } };
+  const c = { category: '조명', status: '시공완료', schedules: [{ date: '2026-01-10' }, { date: '2026-02-10' }, {}], lineItems: [{ name: '다운라이트', productId: 5 }, { name: '실링팬', productId: 7 }] };
+  const kind = (x, date, w = set1) => judgeWarranty(warrantyOf(x, w), date)?.kind;
+  assert.equal(kind(c, '2027-02-10'), 'free', '끝나는 날 당일까지 (마지막 시공일부터)');
+  assert.equal(kind(c, '2027-02-11'), 'mixed');
+  assert.deepEqual(judgeWarranty(warrantyOf(c, set1), '2027-02-11').detail, ['실링팬 무상 (2029-02-10까지)', '다운라이트 유상 (2027-02-10 끝남)']);
+  assert.equal(warrantyOf(c, undefined), null, '한 번도 안 정한 업체는 표시 안 함');
+  assert.equal(kind(c, '2029-02-11'), 'paid');
+  assert.equal(kind(c, '2027-01-01', { products: { 7: 36 } }), 'mixed', '기간을 안 정한 품목이 섞이면 무상이라 하지 않음');
+  assert.equal(kind(c, '2030-01-01', { products: { 7: 36 } }), 'mixed', '안 정한 품목은 유상이라고도 하지 않음');
+  assert.equal(kind(c, '2027-01-01', {}), 'none');
+  assert.equal(kind({ ...c, lineItems: [] }, '2026-05-01'), 'free', '품목이 없으면 시공 구분 기간');
+  assert.equal(judgeWarranty(warrantyOf({ ...c, status: '기사배정' }, set1), '2026-05-01').label, '시공 완료 전');
+  assert.equal(judgeWarranty(warrantyOf({ ...c, schedules: [] }, set1), '2026-05-01').label, '시공일 없음');
+  assert.equal(warrantyOf({ ...c, schedules: [], completedDate: '2026-03-01' }, set1).start, '2026-03-01', '시공일이 없으면 완료 처리한 날');
+  assert.equal(warrantyOf({ ...c, status: '취소' }, set1), null);
+
+  const { lit, add, set } = await lightSetup('wa');
+  const fan = await lit.ok('products', 'save', { name: '실링팬', kind: '패키지', category: '조명', price: 100 });
+  const save = (w) => lit.ok('companies', 'saveWarranty', w);
+  assert.deepEqual(await save({ categories: { 조명: '24', 목공: '', 없는구분: 12 }, products: { [fan.id]: 36, 999999: 12 } }), { categories: { 조명: 24 }, products: { [fan.id]: 36 } });
+  assert.deepEqual((await lit.ok('auth', 'me')).company.warranty.categories, { 조명: 24 });
+  for (const bad of ['-1', '241', '1.5', '이년']) assert.equal((await lit('companies', 'saveWarranty', { categories: { 조명: bad } })).status, 400, bad);
+  const x = await add('조명', { lineItems: [{ productId: fan.id, name: '실링팬', qty: 1, unitPrice: 100 }, { name: '다운라이트', qty: 2, unitPrice: 50 }] });
+  const row = async () => (await lit.ok('contracts', 'list', {})).find((r) => r.id === x.id).lineItems;
+  assert.deepEqual((await row()).map((l) => l.productId), [fan.id, undefined], '목록에는 기간을 따로 정한 상품 번호만');
+  const v1 = (await lit.ok('contracts', 'listCached', {}, '')).version;
+  await save({ categories: { 조명: 24 } });
+  assert.equal((await row())[0].productId, undefined);
+  assert.notEqual((await lit.ok('contracts', 'listCached', {}, v1)).version, v1, '기간을 바꾸면 목록을 다시 받음');
+
+  const { admin, sup, good, gong, eng } = await fiveSetup();
+  assert.equal((await gong('companies', 'saveWarranty', {})).status, 403);
+  try {
+    await admin.ok('companies', 'saveWarranty', { categories: { 줄눈: 12 } });
+    const day = addDays(today(), -400);
+    const a = await admin.ok('contracts', 'create', { ...base, category: '줄눈', customerName: '보증고객', customerPhone: '010-7575-0001', status: '시공완료', schedules: [{ date: day, time: '09:00', engineerId: eng.id }] });
+    await admin.ok('contracts', 'setAs', [a.id], true, { request: '접수', date: today(), engineerId: eng.id });
+    const mine = async () => (await gong.ok('engineerApp', 'myAs')).find((r) => r.contractId === a.id);
+    assert.equal((await mine()).warranty.kind, 'paid');
+    await sup.ok('companies', 'update', good.id, { features: { asWarranty: false } });
+    assert.equal((await mine()).warranty, undefined);
+    assert.equal((await admin('companies', 'saveWarranty', {})).status, 403);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+  await set({ asWarranty: false });
+  assert.equal((await lit('companies', 'saveWarranty', {})).status, 403);
+});
+
 test('시공 확인 서명 (workConfirm): 끝난 시공만, 기사 휴대폰·고객 페이지, 한 번만, 사무실 보기·지우기, 남의 계약·스위치', async () => {
   const { today, addDays } = await import('../frontend/src/utils/date.js');
   const { admin, gong, eng, set } = await fiveSetup();

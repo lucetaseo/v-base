@@ -40,6 +40,7 @@ import PhotoArchivePage from './pages/settings/PhotoArchivePage.jsx';
 import PhotoDrivePage from './pages/settings/PhotoDrivePage.jsx';
 import CompanyFilesPage from './pages/settings/CompanyFilesPage.jsx';
 import BackupPage from './pages/settings/BackupPage.jsx';
+import WarrantyPage from './pages/settings/WarrantyPage.jsx';
 import QuickLinksPage, { QuickLinksMenu } from './pages/settings/QuickLinksPage.jsx';
 import DrawingInfoPage from './pages/settings/DrawingInfoPage.jsx';
 import { CannedButton } from './components/CannedMessages.jsx';
@@ -103,6 +104,7 @@ const MENUS = [
       { key: 'photoArchive', group: 'data', label: '시공 사진 정리', path: '/settings/photos', feature: 'photoArchive', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'photoDrive', group: 'data', label: '사진 드라이브 백업', path: '/settings/drive', feature: 'photoDrive', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'backup', group: 'data', label: '전체 자료 내려받기', path: '/settings/backup', feature: 'dataExport', visible: (u) => u.role === ROLES.ADMIN },
+      { key: 'warranty', group: 'data', label: 'AS 보증기간', path: '/settings/warranty', perm: 'settings.manage', feature: 'asWarranty' },
       { key: 'quickLinks', group: 'data', label: '바로가기 링크', path: '/settings/links', perm: 'settings.manage', feature: 'quickLinks' },
       { key: 'logs', group: 'mine', label: '수정로그', path: '/settings/logs', visible: (u) => u.role === ROLES.ADMIN },
       { key: 'me', group: 'mine', label: '내 정보', path: '/me' },
@@ -129,6 +131,7 @@ const SETTING_PAGES = {
   photoDrive: PhotoDrivePage,
   backup: BackupPage,
   quickLinks: QuickLinksPage,
+  warranty: WarrantyPage,
   drawingInfo: DrawingInfoPage,
   logs: AuditLogPage,
   me: SettingsPage,

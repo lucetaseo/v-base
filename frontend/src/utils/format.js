@@ -11,6 +11,15 @@ export function formatPhone(value = '') {
   return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
 }
 
+// 회사 전화까지 (02-345-6789 · 1588-1234 · 0505-1234-5678), 휴대폰은 formatPhone 과 같음
+export function formatTel(value = '') {
+  const d = String(value).replace(/\D/g, '');
+  if (/^1\d{7}$/.test(d)) return `${d.slice(0, 4)}-${d.slice(4)}`;
+  const head = d.startsWith('02') ? 2 : d.length === 12 ? 4 : 3;
+  if (d.length < head + 7) return d;
+  return `${d.slice(0, head)}-${d.slice(head, -4)}-${d.slice(-4)}`;
+}
+
 // 숫자만
 export const digitsOnly = (v = '') => String(v).replace(/\D/g, '');
 

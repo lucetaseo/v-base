@@ -5,6 +5,7 @@ import { backdrop } from '../utils/backdrop.js';
 import { today } from '../utils/date.js';
 import { compressImage } from '../utils/image.js';
 import { currentHasFeature, exampleText } from '../constants.js';
+import WarrantyChip from './WarrantyChip.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
 
 // AS 사진 장수 한도
@@ -26,7 +27,7 @@ export async function sendAs(api, ids, info) {
 }
 
 // AS 접수 창 (bulk: 여러 계약을 한꺼번에 — 기사는 계약마다 자동)
-export default function AsModal({ title, onSave, onClose, engineers = [], defaultEngineerId, bulk = false }) {
+export default function AsModal({ title, onSave, onClose, engineers = [], defaultEngineerId, contract = null, bulk = false }) {
   const pickEngineer = currentHasFeature('asEngineer');
   const [engineerId, setEngineerId] = useState(bulk ? 'auto' : defaultEngineerId ? String(defaultEngineerId) : '');
   const [date, setDate] = useState(today());
@@ -80,6 +81,7 @@ export default function AsModal({ title, onSave, onClose, engineers = [], defaul
                 <td className="label-col">접수일</td>
                 <td className="input-col">
                   <input type="date" className="input-text" value={date} onChange={(e) => setDate(e.target.value)} required />
+                  <WarrantyChip contract={contract} date={date} />
                 </td>
               </tr>
               <tr>

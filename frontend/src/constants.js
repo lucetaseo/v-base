@@ -226,6 +226,8 @@ export const FEATURES = [
   { key: 'scheduleNotice', label: '기사님께 바뀐 일정 표시 (기사모바일 맨 위에 새 일정·바뀐 일정·빠진 일정 — [확인했어요] 누르면 사무실 계약 상세에 표시)', on: true },
   { key: 'estimate', label: '견적서 (계약 등록 화면·계약 상세 → 유효기간·부가세·안내 글 넣어 인쇄 / PDF 저장, 금액 권한 있는 계정만)', on: true },
   { key: 'stockOrder', parent: 'stocks', label: '부족한 자재 주문서 (재고체크 → 모자란 품목·수량을 모아 거래처에 보낼 글·엑셀, 주문함 표시)', on: true },
+  { key: 'vendorContact', parent: 'stockOrder', label: '자재 거래처 연락 (재고체크에 거래처 이름·전화 등록, 품목마다 거래처 지정 → 부족한 자재를 거래처별로 모아 [문자 보내기]·[전화하기] — 휴대폰 문자 앱이 글이 채워진 채 열림, 자동 발송 아님)', on: true },
+  { key: 'asWarranty', parent: 'as', label: 'AS 보증기간 (설정 > AS 보증기간에 시공 구분·상품별 기간 → AS 접수 창·AS관리·계약 상세·기사모바일에 무상·유상 표시)', on: true },
   { key: 'workConfirm', label: '시공 확인 서명 (시공이 끝나면 고객이 기사님 휴대폰이나 고객 페이지에서 서명 — 계약 상세에서 보기)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)

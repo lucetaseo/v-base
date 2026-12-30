@@ -6,6 +6,7 @@ import { currentHasFeature, currentPurchaseCategories, exampleText } from '../co
 import { today } from '../utils/date.js';
 import { downloadExcel } from '../utils/excel.js';
 import StockOrderModal from '../components/StockOrderModal.jsx';
+import StockVendorsModal from '../components/StockVendorsModal.jsx';
 import { orderNeed } from '../utils/stockOrder.js';
 
 // 통계정보 > 재고체크: 페인트·자재 품목별 현재고, 입고 / 사용 / 실사(실제로 세어 본 수량) 기록
@@ -43,6 +44,13 @@ export default function StockPage() {
   const { can, company, handleError } = useAuth();
   const orderOn = currentHasFeature('stockOrder'); // 부족한 자재 주문서
   const [orderOpen, setOrderOpen] = useState(false);
+  // 자재 거래처 (기능 vendorContact): 품목마다 지정 → 주문서에서 거래처별 문자·전화
+  const vendorOn = currentHasFeature('vendorContact');
+  const [vendors, setVendors] = useState([]);
+  const [vendorOpen, setVendorOpen] = useState(false);
+  useEffect(() => {
+    if (vendorOn) stocks.vendors().then(setVendors).catch(handleError);
+  }, [vendorOn, handleError]);
   const [rows, setRows] = useState([]);
   const [item, setItem] = useState(emptyItem);
   const [pickedId, setPickedId] = useState(null);
@@ -270,6 +278,17 @@ export default function StockPage() {
             <input className="input-text text-right" inputMode="decimal" value={item.startQty} onChange={(e) => setItem({ ...item, startQty: cleanQty(e.target.value) })} placeholder="0" />
           </label>
         )}
+        {vendorOn && (
+          <label>
+            <span>거래처</span>
+            <select className="input-select" value={item.vendorId || 0} onChange={(e) => setItem({ ...item, vendorId: Number(e.target.value) })}>
+              <option value={0}>{vendors.length ? '지정 안 함' : '먼저 [📇 거래처] 등록'}</option>
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>{v.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="wide">
           <span>메모</span>
           <input className="input-text" value={item.memo} onChange={(e) => setItem({ ...item, memo: e.target.value })} />
@@ -324,8 +343,13 @@ export default function StockPage() {
         <label className="eng-done-only">
           <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> 사용 안 함 포함
         </label>
+        {vendorOn && (
+          <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={() => setVendorOpen(true)}>
+            📇 거래처{vendors.length > 0 && ` (${vendors.length})`}
+          </button>
+        )}
         {orderOn && (
-          <button type="button" className="btn-dark-lg sm" style={{ marginLeft: 'auto' }} onClick={() => setOrderOpen(true)}>
+          <button type="button" className="btn-dark-lg sm" style={vendorOn ? undefined : { marginLeft: 'auto' }} onClick={() => setOrderOpen(true)}>
             🧾 부족한 자재 주문서{orderCount > 0 && ` (${orderCount})`}
           </button>
         )}
@@ -455,11 +479,26 @@ export default function StockPage() {
         </table>
       </div>
 
+      {vendorOpen && (
+        <StockVendorsModal
+          vendors={vendors}
+          onError={handleError}
+          onClose={() => setVendorOpen(false)}
+          onSaved={(list) => {
+            setVendors(list);
+            setVendorOpen(false);
+            load();
+          }}
+        />
+      )}
+
       {orderOpen && (
         <StockOrderModal
           rows={rows}
           shortage={shortage}
           company={company}
+          vendors={vendorOn ? vendors : null}
+          onMarked={load}
           canExcel={can('excel.export')}
           onError={handleError}
           onClose={() => setOrderOpen(false)}
