@@ -5573,6 +5573,37 @@ test('부족한 자재 주문서 (stockOrder): 주문함 표시·더하기·지�
   assert.equal((await lit('stocks', 'setOrdered', [{ id: s.id, qty: 1 }])).status, 403);
 });
 
+test('자재 거래처 연락 (vendorContact): 등록·품목 지정, 빼면 지정 풀림, 번호 다시 안 씀, 권한·다른 업체·스위치', async () => {
+  const { formatTel } = await import('../frontend/src/utils/format.js');
+  assert.deepEqual(['01012345678', '023456789', '0212345678', '0311234567', '15881234', '050512345678', '02'].map(formatTel), ['010-1234-5678', '02-345-6789', '02-1234-5678', '031-123-4567', '1588-1234', '0505-1234-5678', '02']);
+  const { lit, set } = await lightSetup('vc');
+  const list = await lit.ok('stocks', 'saveVendors', [{ name: '한빛조명', phone: '010-1234-5678' }, { name: '대한전기', phone: '02-345-6789' }, { name: '', phone: '' }]);
+  assert.deepEqual(list.map((v) => [v.name, v.phone]), [['한빛조명', '01012345678'], ['대한전기', '023456789']]);
+  assert.deepEqual(await lit.ok('stocks', 'vendors'), list);
+  assert.equal((await lit.ok('auth', 'me')).company.vendors, undefined, '거래처는 재고 화면에서만 받음');
+  const s = await lit.ok('stocks', 'saveItem', { name: '레일', unit: '개', minQty: 5, vendorId: list[1].id });
+  const get = async () => (await lit.ok('stocks', 'list')).find((x) => x.id === s.id);
+  assert.equal((await get()).vendorId, list[1].id);
+  await lit.ok('stocks', 'saveItem', { id: s.id, name: '레일', unit: '개', minQty: 6 });
+  assert.equal((await get()).vendorId, list[1].id, '거래처를 안 보내면 그대로');
+  assert.equal((await lit.ok('stocks', 'saveItem', { name: '없는 거래처', vendorId: 999 })).vendorId, 0);
+  await lit.ok('stocks', 'saveVendors', [list[0]]);
+  assert.equal((await get()).vendorId, 0, '뺀 거래처는 품목에서도 풀림');
+  const again = await lit.ok('stocks', 'saveVendors', [list[0], { name: '새거래처', phone: '01099998888' }]);
+  assert.equal(again[0].id, list[0].id);
+  assert.notEqual(again[1].id, list[1].id, '지운 번호를 다시 쓰지 않음');
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '번호없음', phone: '12' }])).status, 400);
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '', phone: '01011112222' }])).status, 400);
+  assert.equal((await lit('stocks', 'saveVendors', [{ name: '같음', phone: '01011112222' }, { name: '같음', phone: '01011113333' }])).status, 400);
+  const { admin, gong } = await fiveSetup();
+  assert.ok(!(await admin.ok('stocks', 'vendors')).some((v) => v.name === '한빛조명'), '다른 업체 거래처는 안 보임');
+  assert.equal((await gong('stocks', 'vendors')).status, 403);
+  assert.equal((await gong('stocks', 'saveVendors', [])).status, 403);
+  await set({ vendorContact: false });
+  assert.equal((await lit('stocks', 'vendors')).status, 403);
+  assert.equal((await lit('stocks', 'saveVendors', [])).status, 403);
+});
+
 test('시공 확인 서명 (workConfirm): 끝난 시공만, 기사 휴대폰·고객 페이지, 한 번만, 사무실 보기·지우기, 남의 계약·스위치', async () => {
   const { today, addDays } = await import('../frontend/src/utils/date.js');
   const { admin, gong, eng, set } = await fiveSetup();

@@ -128,6 +128,7 @@ const READ_ONLY = new Set([
   'purchases.list',
   'stocks.list',
   'stocks.shortage',
+  'stocks.vendors',
   'customers.list',
   'customers.findByPhone',
   'contracts.list',
@@ -272,6 +273,8 @@ const LIGHT_TABLES = {
   'stocks.saveItem': ['stocks', 'products'], // 연결 상품 확인 (기능 stockShortage)
   'stocks.removeItem': ['stocks'],
   'stocks.addMove': ['stocks'],
+  'stocks.vendors': [], // 자재 거래처: 업체 표만 (기능 vendorContact)
+  'stocks.saveVendors': ['stocks'], // 지운 거래처를 품목에서도 뺌
   'stocks.setOrdered': ['stocks'], // 주문함 표시 (기능 stockOrder)
   'stocks.removeMove': ['stocks'],
   'callLogs.save': ['callLogs'],

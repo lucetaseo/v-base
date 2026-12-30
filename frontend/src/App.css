@@ -9031,3 +9031,53 @@ button.today-who {
     break-inside: avoid;
   }
 }
+
+/* 자재 거래처 연락 (기능 vendorContact) */
+.stock-order-vendors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.stock-order-vendors button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  cursor: pointer;
+}
+.stock-order-vendors button.on {
+  border-color: #1a6fe0;
+  background: #1a6fe0;
+  color: #fff;
+}
+.stock-order-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+}
+.stock-order-contact a {
+  text-decoration: none;
+}
+.stock-order-contact small {
+  flex-basis: 100%;
+}
+.stock-vendor-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.stock-vendor-row .input-text {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}

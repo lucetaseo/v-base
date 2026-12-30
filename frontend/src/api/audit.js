@@ -43,6 +43,7 @@ const ACTIONS = {
   'contracts.updateSchedule': '시공일정·기사 배정',
   'todayBoard.saveText': '시공 전날 안내 글 수정',
   'stocks.setOrdered': '자재 주문함 표시',
+  'stocks.saveVendors': '자재 거래처 저장',
   'engineerApp.confirmWork': '시공 확인 서명 (기사 휴대폰)',
   'customerApp.confirmWork': '시공 확인 서명 (고객 페이지)',
   'contracts.clearWorkConfirm': '시공 확인 서명 지움',
