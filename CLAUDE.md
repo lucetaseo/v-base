@@ -44,6 +44,7 @@
 - `handler.js` 요청 처리(호출 목록 `SERVICES`·`READ_ONLY`·`LIGHT_TABLES`·`FOCUS_CALLS`, 잠금·BUSY)
 - `pg.js` DB 읽기/쓰기(`loadSnapshot`·`persistChanges`) / `photoStore.js` 사진 저장소 / `page.js` 업체 주소별 첫 화면·앱 정보(manifest·아이콘)
 - `drive.js` 사진 드라이브 백업(구글·원드라이브 연결·월별 ZIP·자동 6개월, 환경변수 `GOOGLE_DRIVE_*`·`ONEDRIVE_*`)
+- `featureOnce.js` 예전 '기본 꺼짐' 기능을 아르떼에 한 번 켜기(뺀 것: `easyLogin`·`customerLinkExpiry`·`customerLinkOnly`·`photoDriveClean`)
 - `session.js` 쿠키 / `health.js` `/api/rpc` 점검 / `bizgo.js` 알림톡 발송 / `ocr.js` 계약서 스캔(Claude, `ANTHROPIC_API_KEY`)
 
 화면 `frontend/src/`

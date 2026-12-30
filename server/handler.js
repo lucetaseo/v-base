@@ -18,6 +18,7 @@ import { getPool, loadSnapshot, persistChanges, saveAuditLog, resolveCompanyId, 
 import { AUDIT_KEEP_DAYS, buildAuditEntry, skipAudit, undoSnapshot } from '../frontend/src/api/audit.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { bootstrap } from './bootstrap.js';
+import { turnOnOnce } from './featureOnce.js';
 import { hasFeature } from '../frontend/src/constants.js';
 import { CANNED_SLOT } from '../frontend/src/api/canned.js';
 import { BACKUP_PHOTO_KINDS } from '../frontend/src/api/backup.js';
@@ -389,6 +390,8 @@ function ensureReady() {
       const client = await getPool().connect();
       try {
         await bootstrap(client, { log: (m) => console.log(`[bootstrap] ${m}`) });
+        // 아르떼 예전 기능 한 번 켜기 — 실패해도 서비스는 그대로 (다음 서버 시작 때 다시)
+        await turnOnOnce(client, (m) => console.log(`[features] ${m}`)).catch((e) => console.error('[features] 실패:', e.message));
       } finally {
         client.release();
       }
