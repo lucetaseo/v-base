@@ -2816,6 +2816,45 @@ test('도면 확정 (drawingConfirm): 확정 전엔 고객·계약서에 안 보
   }
 });
 
+test('도면 모두 보이기 (drawingShowAll): 확정·기사 도면 기능 없이도 고객·기사에게 보임, 끄면 원래 스위치대로, 아르떼만 기본 켜짐', async () => {
+  const { hasFeature, featureValue } = await import('../frontend/src/constants.js');
+  assert.equal(hasFeature({ code: 'thegood' }, 'drawingShowAll'), false, '다른 업체는 꺼짐');
+  const saved = { drawingConfirm: true, drawingEasy: false, customerDrawings: false }; // 예전에 저장된 스위치
+  const arte = { code: 'arte', features: saved };
+  assert.deepEqual(['drawingConfirm', 'drawingField', 'customerDrawings'].map((k) => hasFeature(arte, k)), [false, true, true]);
+  assert.equal(featureValue(arte, 'drawingConfirm'), true, '스위치 화면은 저장된 값 그대로');
+  assert.equal(hasFeature({ code: 'arte', features: { ...saved, drawingShowAll: false } }, 'drawingConfirm'), true, '끄면 원래대로');
+  assert.equal(hasFeature({ code: 'arte', features: { drawings: false } }, 'drawingField'), false, '시공 도면을 끈 업체는 안 보임');
+
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const eng = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+  const c = await admin.ok('contracts', 'create', {
+    ...base, customerName: '모두고객', customerPhone: '010-6161-2222',
+    schedules: [{ date: '2026-07-20', time: '10:00', ampm: '', assignType: 'engineer', engineerId: eng.id, teamId: null }],
+  });
+  const img = 'data:image/png;base64,' + Buffer.from('room').toString('base64');
+  await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: img, icons: [{ id: 'a', type: 'downlight', x: 10, y: 10 }] });
+  const cust = client();
+  await cust.ok('customerApp', 'login', 'thegood', '모두고객', '01061612222');
+  const gisa = client();
+  await gisa.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  try {
+    await sup.ok('companies', 'update', good.id, { features: saved });
+    assert.equal((await gisa('engineerApp', 'drawings', c.id)).status, 403);
+    assert.equal((await cust('customerApp', 'drawings', c.id)).status, 403);
+    await sup.ok('companies', 'update', good.id, { features: { ...saved, drawingShowAll: true } });
+    assert.equal((await gisa.ok('engineerApp', 'drawings', c.id)).length, 1);
+    assert.equal((await cust.ok('customerApp', 'drawings', c.id)).drawings.length, 1);
+    assert.equal((await cust.ok('customerApp', 'me')).contracts.find((x) => x.id === c.id).drawingCount, 1);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('고객 문서 내려받기 (customerDocs): 사무실이 고른 문서만 고객에게, 파일 올리기·지우기, 거래명세서 자료, 다른 고객 불가, 기능 스위치', async () => {
   const admin = client();
   await admin.ok('auth', 'login', 'admin', 'admin1234');

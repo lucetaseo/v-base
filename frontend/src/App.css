@@ -8364,6 +8364,9 @@ a.import-no:hover {
 .dwg-icon.installed::after { content: '✓'; position: absolute; top: -9px; right: -9px; width: 16px; height: 16px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 11px; line-height: 16px; text-align: center; }
 .dwg-rot { display: inline-flex; align-items: center; gap: 4px; }
 .dwg-install-sum { margin-left: 8px; font-size: 13px; font-weight: 600; color: #16a34a; }
+.dwg-notice { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.dwg-notice li { padding: 6px 10px; border-radius: 6px; background: #f0fdf4; color: #166534; }
+.dwg-notice li.no { background: #fff7ed; color: #9a3412; }
 .field-dwg { margin-top: 8px; }
 .field-dwg-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; }
 .field-dwg-tabs button { flex: 0 0 auto; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 16px; background: #fff; font-size: 13px; }

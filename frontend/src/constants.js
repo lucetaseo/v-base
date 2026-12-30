@@ -172,6 +172,8 @@ export const FEATURES = [
   { key: 'drawingAlign', parent: 'drawingEasy', label: '맞춤 더하기 (왼쪽·오른쪽·위·아래 맞춤 · 도면 가운데로 · 격자로 고르게 배치 — 여러 개 선택 기능 drawingMulti 와 함께)', on: true },
   { key: 'drawingInfo', parent: 'drawings', label: '도면 아이콘 정보 (설정 › 도면 아이콘 정보에서 아이콘 종류마다 설명·예시 사진 → 사무실·기사·고객 도면에서 아이콘을 누르면 보임)', on: true },
   { key: 'drawingDirect', label: '도면 PPT식 직접 조작 (아이콘 모서리 손잡이로 크기·위 손잡이로 회전(Shift 15°씩) · 사각형·원 네 모서리 · Shift 로 선 45° · 오른쪽 클릭 메뉴 · 앞/뒤 순서 · 크기·각도 숫자 입력 · 단축키)', on: true },
+  { key: 'drawingNotice', parent: 'drawings', label: '도면 보임 안내 (계약 상세 시공 도면 위에 고객·기사에게 보이는지, 안 보이면 까닭을 표시)', on: true },
+  { key: 'drawingShowAll', parent: 'drawings', label: '도면 모두 보이기 ([확정]을 누르지 않아도 고객 화면·계약서에, 기능을 따로 켜지 않아도 기사모바일에 — 켜면 확정 버튼은 숨김)', on: false, onFor: ['arte'] },
   { key: 'drawingTools', label: '도면 도우미 (계약 품목 아이콘 버튼·견적서↔도면 수량 확인·같은 아파트 도면 불러오기·★스펙 도면·상품별 아이콘 색)', on: false },
   { key: 'drawingLinePalette', parent: 'drawingTools', label: '계약 품목 버튼 (견적 품목만 바로 놓기 · 놓은 수/계약 수)', on: true },
   { key: 'drawingQuoteCheck', parent: 'drawingTools', label: '견적서 ↔ 도면 수량 확인', on: true },
@@ -216,11 +218,19 @@ export const FEATURES = [
   { key: 'workConfirm', label: '시공 확인 서명 (시공이 끝나면 고객이 기사님 휴대폰이나 고객 페이지에서 서명 — 계약 상세에서 보기)', on: true },
 ];
 // 업체에 기능이 켜져 있는지 (세부 기능은 큰 기능도 켜져야)
+//   도면 모두 보이기(drawingShowAll)를 켜면: 확정 없이 공개, 고객·기사 도면 보기는 스위치와 상관없이 켜짐 (시공 도면 자체를 끈 업체는 그대로 꺼짐)
+const SHOW_ALL = { drawingConfirm: false, customerDrawings: true, drawingField: true };
 export function hasFeature(company, key) {
+  if (key in SHOW_ALL && hasFeature(company, 'drawingShowAll')) return SHOW_ALL[key];
   const f = FEATURES.find((x) => x.key === key);
   if (f?.parent && !hasFeature(company, f.parent)) return false; // 세부 기능: 큰 기능이 꺼져 있으면 함께 꺼짐
+  return featureValue(company, key);
+}
+// 스위치에 저장된 값 (없으면 기본값) — 다른 기능의 영향은 빼고. onFor: 그 업체 주소에만 기본으로 켜 두는 기능
+export function featureValue(company, key) {
+  const f = FEATURES.find((x) => x.key === key);
   const v = company?.features?.[key];
-  return typeof v === 'boolean' ? v : f ? f.on : true;
+  return typeof v === 'boolean' ? v : f ? f.on || !!f.onFor?.includes(company?.code) : true;
 }
 // 일정 달력 팀 색 (기능 scheduleBoard): 팀에 색을 안 정했으면 번호 순으로 자동
 export const TEAM_COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea', '#0891b2', '#db2777', '#ca8a04', '#4f46e5', '#059669', '#dc2626', '#65a30d', '#0d9488', '#7c3aed', '#c2410c'];
