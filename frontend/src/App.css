@@ -8548,6 +8548,14 @@ a.import-no:hover {
 .dwg-info-photo img { display: block; max-width: 100%; max-height: 220px; border-radius: 6px; }
 .dwg-info-big { position: fixed; inset: 0; z-index: 2000; background: rgba(15, 23, 42, 0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #fff; cursor: zoom-out; }
 .dwg-info-big img { max-width: 94vw; max-height: 84vh; border-radius: 6px; }
+.picon-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.picon-bar .input-text { width: auto; flex: 0 1 200px; }
+.picon-list { max-height: 46vh; overflow: auto; border: 1px solid #e2e8f0; border-radius: 8px; }
+.picon-row { display: grid; grid-template-columns: 24px 56px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
+.picon-row:hover { background: #f8fafc; }
+.picon-row > button { justify-self: center; }
+.picon-row b { font-weight: 600; }
+.picon-row .sub-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dinfo-list { display: flex; flex-direction: column; gap: 10px; }
 .dinfo-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) 200px; gap: 14px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; }
 .dinfo-icon { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }

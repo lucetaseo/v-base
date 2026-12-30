@@ -245,13 +245,14 @@ export function drawingMaterialText(c) {
 }
 // 기사에게 보낼 도면 (그림 + 아이콘·글자만 — 회로·치수·메모 등 내부 표시는 뺌)
 export function fieldDrawings(db, c) {
+  const looks = lineLooks(db, c); // 상품에 정한 색(세트 = 빨강)·올린 이미지도 사무실 도면과 같게
   return (c.drawings || []).map((d) => ({
     id: d.id,
     name: d.name,
     w: d.w || null,
     h: d.h || null,
     image: imageOf(db, c, d.imageId)?.image || '',
-    icons: (d.icons || []).map((ic) => ({ id: ic.id, type: ic.type, x: ic.x, y: ic.y, ...(ic.rot ? { rot: ic.rot } : {}), ...(ic.scale ? { scale: ic.scale } : {}), line: ic.line ?? null, note: ic.note || '', installed: !!d.installed?.[ic.id] })),
+    icons: (d.icons || []).map((ic) => ({ id: ic.id, type: ic.type, x: ic.x, y: ic.y, ...(ic.rot ? { rot: ic.rot } : {}), ...(ic.scale ? { scale: ic.scale } : {}), line: ic.line ?? null, ...(looks[ic.line]?.drawingColor ? { color: looks[ic.line].drawingColor } : {}), ...(looks[ic.line]?.iconKey ? { iconKey: looks[ic.line].iconKey } : {}), note: ic.note || '', installed: !!d.installed?.[ic.id] })),
     texts: (d.shapes || []).filter((sh) => sh.kind === 'text').map((sh) => ({ id: sh.id, x: sh.x, y: sh.y, text: sh.text, color: sh.color, size: sh.size })),
     ...installCount(d),
   }));
@@ -268,10 +269,12 @@ export const isHexColor = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ''));
 export function lineLooks(db, c) {
   const company = db.companies.find((x) => x.id === c.companyId);
   const on = hasFeature(company, 'drawingIconColors'); // 도면 도우미 세부 기능 (drawingTools 가 꺼지면 함께 꺼짐)
+  const own = hasFeature(company, 'productIconImage') ? company?.drawingInfo || {} : {}; // 상품마다 올린 아이콘 이미지 (기능 productIconImage): iconKey 'p상품번호'
   return (c.lineItems || []).map((l) => {
-    if (!on) return {};
+    const mine = l.productId && own[`p${l.productId}`]?.icon ? { iconKey: `p${l.productId}` } : {};
+    if (!on) return mine;
     const p = l.productId ? db.products.find((x) => x.id === l.productId && x.companyId === c.companyId) : null;
-    return { drawingIcon: ICON_TYPES.includes(p?.drawingIcon) ? p.drawingIcon : '', drawingColor: isHexColor(p?.drawingColor) ? p.drawingColor : '' };
+    return { drawingIcon: ICON_TYPES.includes(p?.drawingIcon) ? p.drawingIcon : '', drawingColor: isHexColor(p?.drawingColor) ? p.drawingColor : '', ...mine };
   });
 }
 

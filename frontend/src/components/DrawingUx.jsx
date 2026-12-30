@@ -4,6 +4,7 @@
 //   HelpCard: [?] 단축키 안내                                                         — drawingUxHelp
 //   StartGuide: 빈 도면 3단계 안내                                                     — drawingUxHelp
 import React, { useEffect, useState } from 'react';
+import { iconKeyOf } from '../utils/drawingSymbols.js';
 
 // 끌어다 놓기 자료 형식 (도면 판의 onDrop 이 읽음)
 export const DRAG_MIME = 'application/x-dwg-item';
@@ -13,7 +14,7 @@ export function ItemPicker({ lines, placed, icons, iconsMeta, tool, toolLine, re
   const [q, setQ] = useState('');
   const norm = (v) => String(v || '').toLowerCase().replace(/\s+/g, '');
   const hit = (txt) => !q.trim() || norm(txt).includes(norm(q));
-  const lineItems = lines.map((l, i) => ({ type: l.drawingIcon || 'etc', line: i, name: l.name, qty: Number(l.qty || 1), n: placed[i] || 0, color: colorOf(i) }));
+  const lineItems = lines.map((l, i) => ({ type: l.drawingIcon || 'etc', line: i, name: l.name, qty: Number(l.qty || 1), n: placed[i] || 0, color: colorOf(i), iconKey: iconKeyOf(l) }));
   const allItems = icons.map((t) => ({ type: t, line: null, name: iconsMeta[t].label }));
   const recentItems = recent
     .map((r) => (r.line !== null && lineItems[r.line] ? lineItems[r.line] : r.line === null ? allItems.find((a) => a.type === r.type) : null))
@@ -55,7 +56,7 @@ export function ItemPicker({ lines, placed, icons, iconsMeta, tool, toolLine, re
             }}
             title="눌러서 고른 뒤 도면을 누르거나, 도면 위로 끌어다 놓으세요"
           >
-            <Icon type={x.type} title={false} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(x.color ? { background: x.color } : {}) }} />
+            <Icon type={x.type} iconKey={x.iconKey} title={false} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(x.color ? { background: x.color } : {}) }} />
             <span className="dwg-picker-name">{x.name}</span>
             {x.line !== null && (
               <span className="dwg-count">

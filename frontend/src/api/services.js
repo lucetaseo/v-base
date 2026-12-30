@@ -896,7 +896,12 @@ export const teams = {
 const productTable = masterTable('products', {
   // 상품을 지우면 제품 사진도 함께 (사진 표에 남지 않게)
   beforeRemove: (db, row) => {
-    db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.kind === 'productPhoto' && r.productId === row.id && r.companyId === row.companyId));
+    db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(((r.kind === 'productPhoto' && r.productId === row.id) || (r.kind === 'iconImage' && r.infoType === `p${row.id}`)) && r.companyId === row.companyId));
+    const co = db.companies.find((x) => x.id === row.companyId);
+    if (co?.drawingInfo?.[`p${row.id}`]) {
+      const { [`p${row.id}`]: _gone, ...rest } = co.drawingInfo; // eslint-disable-line no-unused-vars
+      co.drawingInfo = rest; // 올린 아이콘 이미지 표시도
+    }
   },
   normalize: (d) => ({
     name: required(d.name, '상품명을 입력해 주세요.'),
@@ -919,6 +924,23 @@ const productTable = masterTable('products', {
 //   사진은 사진 표(paymentReceipts)에 kind 'productPhoto', productId 로 (사진 저장소를 켜면 저장소로), 상품에는 hasPhoto 만
 export const products = {
   ...productTable,
+  // 여러 상품의 도면 아이콘을 한 번에 (기능 productIconBulk) — icon: 종류 | '' (자동) | undefined (그대로), color: '#rrggbb' | '' (기본 색) | undefined → { changed }
+  async setIcons(ids, { icon, color } = {}) {
+    const { db, user } = await authorize('settings.manage');
+    requireFeature(db, user, 'productIconBulk');
+    if (icon !== undefined && icon !== '' && !ICON_TYPES.includes(icon)) throw new ApiError('아이콘 종류를 확인해 주세요.');
+    if (color !== undefined && color !== '' && !isHexColor(color)) throw new ApiError('색을 확인해 주세요.');
+    const want = new Set([].concat(ids || []).map(Number));
+    const rows = db.products.filter((p) => p.companyId === user.companyId && want.has(p.id));
+    if (!rows.length) throw new ApiError('바꿀 상품을 골라 주세요.');
+    rows.forEach((p) => {
+      if (icon !== undefined) p.drawingIcon = icon;
+      if (color !== undefined) p.drawingColor = String(color).toLowerCase();
+      p.updatedAt = nowIso();
+    });
+    saveDb(db);
+    return { changed: rows.length };
+  },
   // 상품 사진 보기
   async photo(id) {
     const { db, user } = await session();

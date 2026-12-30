@@ -11,6 +11,7 @@ import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLe
 import { downloadDrawing } from '../utils/drawingImage.js';
 import { symbolParts, symbolsOn } from '../utils/drawingSymbols.js';
 import { useIconImage } from '../utils/iconImages.js';
+import { iconKeyOf } from '../utils/drawingSymbols.js';
 import { NEW_ICONS, guessIcon } from '../utils/drawingGuess.js';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
@@ -93,10 +94,10 @@ function IconSymbol({ type, wide, color }) {
 // 아이콘 하나 그리기 (도면 위·목록 버튼 공통)
 //   rot: 돌린 각도 (기능 drawingRotate) — 위치 잡는 translate 뒤에 돌림 (목록 버튼처럼 transform 을 직접 준 곳은 그대로)
 //   scale: 크기 배율 (기능 drawingDirect — 모서리 손잡이로 키우고 줄임, 1 이면 기본)
-export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave, rot = 0, scale = 1, onContextMenu }) {
+export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave, rot = 0, scale = 1, onContextMenu, iconKey = '' }) {
   const ic = ICONS[type] || ICONS.etc;
   const sc = Number(scale) > 0 && Number(scale) !== 1 ? Number(scale) : 1;
-  const own = useIconImage(type); // 업체가 올린 이미지 (기능 drawingIconImage)
+  const own = useIconImage(type, iconKey); // 그 상품만의 이미지(iconKey) → 업체가 올린 이미지 (기능 drawingIconImage)
   const pic = !!own || symbolsOn(); // 제품 모양 그림 (바탕 동그라미 없이 — 정한 색은 그림의 주된 색으로)
   const { background: ownColor, ...rest } = style || {};
   const turn = (rot || sc !== 1) && !(style && 'transform' in style) ? { transform: `translate(-50%, -50%)${rot ? ` rotate(${rot}deg)` : ''}${sc !== 1 ? ` scale(${sc})` : ''}` } : {};
@@ -1311,7 +1312,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const downloadSheet = async () => {
     try {
       setBusy('그림 만드는 중...');
-      await downloadDrawing({ ...active, icons, shapes }, '시공도면', { sheet: { lines }, layers, circuits: plusCircuit });
+      await downloadDrawing({ ...active, icons, shapes }, '시공도면', { lines, sheet: { lines }, layers, circuits: plusCircuit });
     } catch (e) {
       onError?.(e);
     } finally {
@@ -1615,7 +1616,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
             }}
             title={`${l.name} 놓기: 도면을 누르세요 (전체 도면 ${n}개 / 계약 ${l.qty || 1}개)`}
           >
-            <DrawingIcon type={l.drawingIcon} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}{' '}
+            <DrawingIcon type={l.drawingIcon} iconKey={iconKeyOf(l)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}{' '}
             <span className="dwg-count">
               {n}/{l.qty || 1}
             </span>
@@ -1926,6 +1927,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               type={ic.type}
               rot={ic.rot}
               scale={ic.scale}
+              iconKey={iconKeyOf(lines[ic.line])}
               onContextMenu={direct ? (e) => openCtx(e, ic.id) : undefined}
               selected={ic.id === sel || multi.includes(ic.id)}
               className={`${isLocked(ic) ? 'locked' : ''} ${fieldOn && active?.installed?.[ic.id] ? 'installed' : ''}`}
@@ -1941,6 +1943,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
               <DrawingIcon
                 key={`g${k}`}
                 type={tool}
+                iconKey={iconKeyOf(toolLine === '' ? null : lines[Number(toolLine)])}
                 title={false}
                 className="dwg-ghost"
                 style={{ left: `${clamp100(ghost.x + 6 * (k % ghostN.cols))}%`, top: `${clamp100(ghost.y + 6 * Math.floor(k / ghostN.cols))}%`, ...colorStyle(lineColor(lines, toolLine === '' ? null : Number(toolLine))) }}
@@ -2132,7 +2135,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   );
   const iconSelEl = selected && (
     <div className="dwg-selected">
-      <DrawingIcon type={selected.type} style={{ position: 'static', transform: 'none' }} />
+      <DrawingIcon type={selected.type} iconKey={iconKeyOf(lines[selected.line])} style={{ position: 'static', transform: 'none' }} />
       {canEdit ? (
         <>
           <select className="input-text" value={selected.type} onChange={(e) => setSelected({ type: e.target.value })}>
@@ -2529,7 +2532,7 @@ function QuoteCheck({ lines, placed, unlinked, unlinkedEtc = 0 }) {
           {rows.map(({ l, n, q }, i) => (
             <tr key={i} className={n === q ? '' : 'diff'}>
               <td>
-                <DrawingIcon type={l.drawingIcon} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}
+                <DrawingIcon type={l.drawingIcon} iconKey={iconKeyOf(l)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...colorStyle(l.drawingColor) }} /> {l.name}
               </td>
               <td>계약 {q}개</td>
               <td>도면 {n}개</td>
@@ -2847,7 +2850,7 @@ export function DrawingView({ drawing: d, lines = [] }) {
         <img src={d.image} alt={d.name} draggable={false} />
         <ShapeLayer w={d.w || 1000} h={d.h || 700} shapes={d.shapes || []} sel={null} canEdit={false} onDown={() => {}} />
         {icons.map((ic) => (
-          <DrawingIcon key={ic.id} type={ic.type} rot={ic.rot} scale={ic.scale} title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line)].filter(Boolean).join(' · ')} style={{ left: `${ic.x}%`, top: `${ic.y}%`, pointerEvents: 'none', ...colorStyle(lineColor(lines, ic.line)) }} />
+          <DrawingIcon key={ic.id} type={ic.type} iconKey={iconKeyOf(lines[ic.line])} rot={ic.rot} scale={ic.scale} title={[ICONS[ic.type]?.label, lineLabel(lines, ic.line)].filter(Boolean).join(' · ')} style={{ left: `${ic.x}%`, top: `${ic.y}%`, pointerEvents: 'none', ...colorStyle(lineColor(lines, ic.line)) }} />
         ))}
       </div>
       {(byType.length > 0 || byLine.length > 0) && (

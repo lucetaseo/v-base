@@ -2923,6 +2923,67 @@ test('도면 아이콘 이미지 바꾸기 (drawingIconImage): 설정에서 올�
   }
 });
 
+test('상품 아이콘 한 번에 바꾸기 (productIconBulk) · 상품만의 아이콘 이미지 (productIconImage) → 기사·고객·서명·내려받기, 상품을 지우면 함께', async () => {
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const eng = client();
+  await eng.ok('auth', 'login', 'gong', 'gong1234', '', 'engineer');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const png = (t) => 'data:image/png;base64,' + Buffer.from(t).toString('base64');
+  const on = { drawings: true, drawingTools: true, customerDrawings: true, drawingConfirm: false, customerDocs: true, drawingField: true, drawingEasy: true, drawingShowAll: true };
+  try {
+    await sup.ok('companies', 'update', good.id, { features: on });
+    const make = (name) => admin.ok('products', 'save', { name, kind: '추가시공품목', category: '기타', price: 1000 });
+    const [a, b, other] = [await make('루이스폴센PH5'), await make('버블7등'), await make('안 바꿀 상품')];
+    // 한 번에 바꾸기
+    assert.deepEqual(await admin.ok('products', 'setIcons', [a.id, b.id], { icon: 'pendant', color: '#EF4444' }), { changed: 2 });
+    let ps = await admin.ok('products', 'list');
+    const get = (id) => ps.find((p) => p.id === id);
+    assert.deepEqual([get(a.id), get(b.id), get(other.id)].map((p) => [p.drawingIcon, p.drawingColor]), [['pendant', '#ef4444'], ['pendant', '#ef4444'], ['', '']]);
+    await admin.ok('products', 'setIcons', [b.id], { color: '' });
+    ps = await admin.ok('products', 'list');
+    assert.deepEqual([get(b.id).drawingIcon, get(b.id).drawingColor, get(b.id).price], ['pendant', '', 1000], '색만 바꾸면 아이콘은 그대로');
+    assert.equal((await admin('products', 'setIcons', [a.id], { icon: 'rocket' })).status, 400);
+    assert.equal((await admin('products', 'setIcons', [], { icon: 'etc' })).status, 400);
+    assert.equal((await eng('products', 'setIcons', [a.id], { icon: 'etc' })).status, 403);
+    // 상품만의 이미지
+    await admin.ok('drawingInfo', 'setIcon', `p${a.id}`, png('ph5'));
+    await admin.ok('drawingInfo', 'setIcon', `p${other.id}`, png('other'));
+    assert.equal((await admin('drawingInfo', 'setIcon', 'p99999999', png('x'))).status, 404, '없는 상품');
+    const gong = (await admin.ok('engineers', 'list')).find((e) => e.loginId === 'gong');
+    const line = (p) => ({ productId: p.id, kind: p.kind, name: p.name, detail: '', qty: 1, unitPrice: 1000 });
+    const c = await admin.ok('contracts', 'create', { ...base, customerName: '상품그림', customerPhone: '010-6161-7777', lineItems: [line(a), line(b)], schedules: [{ date: '2027-03-02', time: '09:00', assignType: 'engineer', engineerId: gong.id }] });
+    await admin.ok('contracts', 'saveDrawing', c.id, { name: '거실', image: png('room'), icons: [{ id: 'i1', type: 'pendant', x: 10, y: 10, line: 0 }, { id: 'i2', type: 'pendant', x: 30, y: 10, line: 1 }] });
+    const own = { [`p${a.id}`]: png('ph5') };
+    const field = (await eng.ok('engineerApp', 'drawings', c.id))[0].icons;
+    assert.deepEqual(field.map((i) => [i.iconKey, i.color]), [[`p${a.id}`, '#ef4444'], [undefined, undefined]], '기사 도면에도 색·이미지');
+    const { token } = await admin.ok('contracts', 'requestSign', c.id);
+    const cust = client();
+    await cust.ok('customerApp', 'login', 'thegood', '상품그림', '01061617777');
+    const seen = await cust.ok('customerApp', 'drawings', c.id);
+    assert.deepEqual([seen.iconImages, seen.lines.map((l) => l.iconKey)], [own, [`p${a.id}`, undefined]], '도면에 있는 상품 것만');
+    await admin.ok('contracts', 'setCustomerDocs', c.id, { contract: false, drawings: true, statement: false, fileIds: [] });
+    const docs = await cust.ok('customerApp', 'documents', c.id);
+    assert.deepEqual([docs.iconImages, docs.lines[0].drawingColor, docs.lines[0].iconKey], [own, '#ef4444', `p${a.id}`], '내려받는 그림에도');
+    assert.deepEqual((await client().ok('esign', 'drawings', token))[0].iconImages, own);
+    // 스위치를 끄면 원래 아이콘
+    await sup.ok('companies', 'update', good.id, { features: { ...on, productIconImage: false, productIconBulk: false } });
+    assert.deepEqual((await cust.ok('customerApp', 'drawings', c.id)).iconImages, {});
+    assert.equal((await admin('products', 'setIcons', [a.id], { icon: 'etc' })).status, 403);
+    assert.equal((await admin('drawingInfo', 'setIcon', `p${a.id}`, png('x'))).status, 403);
+    await sup.ok('companies', 'update', good.id, { features: on });
+    // 상품을 지우면 이미지도
+    await admin.ok('products', 'remove', other.id);
+    assert.deepEqual([await admin.ok('drawingInfo', 'icons'), Object.keys(await admin.ok('drawingInfo', 'list')).filter((k) => /^p\d/.test(k))], [own, [`p${a.id}`]]);
+    await admin.ok('drawingInfo', 'setIcon', `p${a.id}`, '');
+    assert.deepEqual(await admin.ok('drawingInfo', 'icons'), {});
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('상품 분류로 도면 아이콘 고르기 (drawingIconSmart): 이름에 종류가 없어도 분류로, 끄면 예전처럼 이름만, 새 아이콘 직부등·엣지등 저장', async () => {
   const { guessIcon } = await import('../frontend/src/utils/drawingGuess.js');
   const { hasFeature } = await import('../frontend/src/constants.js');

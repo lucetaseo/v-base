@@ -67,6 +67,7 @@ const ACTIONS = {
   'teams.save': '팀 저장',
   'teams.remove': '팀 삭제',
   'products.save': '상품 저장',
+  'products.setIcons': '상품 도면 아이콘 한 번에 바꾸기',
   'products.remove': '상품 삭제',
   'apartments.save': '아파트 저장',
   'apartments.remove': '아파트 삭제',

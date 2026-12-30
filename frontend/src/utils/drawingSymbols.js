@@ -74,6 +74,8 @@ export function setIconImages(map) {
   images = map || {};
   watchers.forEach((fn) => fn());
 }
+// 계약 품목 줄 → 그 상품만의 이미지 이름 'p상품번호' (기능 productIconImage)
+export const iconKeyOf = (l) => l?.iconKey || (l?.productId ? `p${l.productId}` : '');
 export const watchIconImages = (fn) => {
   watchers.add(fn);
   return () => watchers.delete(fn);

@@ -1621,7 +1621,7 @@ export const esign = {
     const list = bundleByToken(db, token);
     const company = db.companies.find((x) => x.id === list[0].companyId);
     if (!hasFeature(company, 'drawings') || !hasFeature(company, 'drawingsInContract')) return [];
-    return list.filter((c) => customerDrawingList(db, c).length).map((c) => ({ ...drawingGroup(db, c, { forCustomer: true }), iconImages: iconImagesOf(db, company, new Set(customerDrawingList(db, c).flatMap((d) => (d.icons || []).map((ic) => ic.type)))) }));
+    return list.filter((c) => customerDrawingList(db, c).length).map((c) => ({ ...drawingGroup(db, c, { forCustomer: true }), iconImages: iconImagesOf(db, company, iconKeysIn(db, c, customerDrawingList(db, c))) }));
   },
 
   // 한 링크에 묶인 계약들(줄눈·청소 등)을 한 장의 계약서로
@@ -2103,7 +2103,7 @@ export const customerApp = {
     const infoAll = drawingInfoOf(db.companies.find((x) => x.id === c.companyId));
     const used = new Set(drawings.flatMap((d) => d.icons.map((ic) => ic.type)));
     const info = Object.fromEntries(Object.entries(infoAll).filter(([t, v]) => used.has(t) && (v.desc || v.photo || v.label)).map(([t, v]) => [t, { label: v.label || '', desc: v.desc || '', photo: !!v.photo }]));
-    return { drawings, lines, info, iconImages: iconImagesOf(db, db.companies.find((x) => x.id === c.companyId), used) };
+    return { drawings, lines, info, iconImages: iconImagesOf(db, db.companies.find((x) => x.id === c.companyId), iconKeysIn(db, c, drawings)) };
   },
 
   // 도면 아이콘 예시 사진 (기능 drawingInfo) — 내 계약의 고객 공개 도면에 그 종류의 아이콘이 있을 때만
@@ -2145,8 +2145,9 @@ export const customerApp = {
     const drawings = listDrawings(db, c)
       .filter((x) => ids.has(x.id))
       .map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ note, circuit, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
-    const lines = (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty }));
-    const iconImages = iconImagesOf(db, company, new Set(drawings.flatMap((d) => d.icons.map((ic) => ic.type)))); // 내려받는 그림에도 올린 아이콘으로
+    const looks = lineLooks(db, c); // 상품에 정한 색·이미지
+    const lines = (c.lineItems || []).map((l, i) => ({ name: l.name, qty: l.qty, ...looks[i] }));
+    const iconImages = iconImagesOf(db, company, iconKeysIn(db, c, drawings)); // 내려받는 그림에도 올린 아이콘으로
     return { contract: it.contract, drawings, iconImages, lines, statement, files: it.fileIds.length ? await contractFileList(c, it.fileIds) : [] };
   },
 
@@ -2189,6 +2190,13 @@ export const customerApp = {
     await setSession(keep);
   },
 };
+
+// 이 도면들에 쓰인 아이콘 이미지 이름: 아이콘 종류 + 이어진 상품의 'p상품번호' (기능 drawingIconImage·productIconImage)
+function iconKeysIn(db, c, drawings) {
+  const looks = lineLooks(db, c);
+  const icons = drawings.flatMap((d) => d.icons || []);
+  return new Set([...icons.map((ic) => ic.type), ...icons.map((ic) => looks[ic.line]?.iconKey).filter(Boolean)]);
+}
 
 // 계약서에 넣는 도면 묶음: 계약 하나의 도면들 + 상품 줄(이름·수량)
 function drawingGroup(db, c, { forCustomer = false } = {}) {

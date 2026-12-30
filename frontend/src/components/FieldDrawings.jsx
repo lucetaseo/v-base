@@ -118,9 +118,10 @@ export default function FieldDrawings({ api, onError, onCount }) {
                 type={ic.type}
                 rot={ic.rot}
                 scale={ic.scale}
+                iconKey={ic.iconKey}
                 className={ic.installed ? 'installed' : ''}
                 title={false}
-                style={{ left: `${ic.x}%`, top: `${ic.y}%` }}
+                style={{ left: `${ic.x}%`, top: `${ic.y}%`, ...(ic.color ? { background: ic.color } : {}) }}
                 onClick={() => {
                   setTip(ic);
                   if (!looking) toggle(d, [ic.id], !ic.installed);

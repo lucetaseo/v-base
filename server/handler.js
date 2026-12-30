@@ -262,6 +262,7 @@ const LIGHT_TABLES = {
   'products.list': ['products'],
   'products.photo': ['products'],
   'products.setPhoto': ['products'],
+  'products.setIcons': ['products'],
   'imports.products': ['products'],
   'callLogs.list': ['callLogs'],
   'purchases.list': ['purchases'],
@@ -572,9 +573,10 @@ async function handleRpcOnce(req, attempt) {
       if (name === 'backup.photoList') scope.receiptKinds = { kinds: Object.keys(BACKUP_PHOTO_KINDS) };
       if (name === 'backup.photos') scope.receiptKinds = { kinds: Object.keys(BACKUP_PHOTO_KINDS), ids: [].concat(args[0] || []).map(Number).filter(Number.isSafeInteger).slice(0, 20) };
       if (PRODUCT_PHOTO_CALLS.has(name)) scope.productPhotos = true; // 상품 사진 (kind 'productPhoto')
+      if (name === 'products.remove') scope.receiptsFor = [ICON_IMAGE_SLOT]; // 그 상품만의 아이콘 이미지도 함께 지움
       if (CANNED_IMAGE_CALLS.has(name)) Object.assign(scope, { receiptsFor: [CANNED_SLOT], tables: [] }); // 상담 문구 그림만
       if (DRAWING_INFO_PHOTO_CALLS.has(name)) Object.assign(scope, { receiptsFor: [DRAWING_INFO_SLOT], tables: [] }); // 도면 아이콘 예시 사진만
-      if (name === 'drawingInfo.icons' || name === 'drawingInfo.setIcon') Object.assign(scope, { receiptsFor: [ICON_IMAGE_SLOT], tables: [] }); // 올린 아이콘 이미지만
+      if (name === 'drawingInfo.icons' || name === 'drawingInfo.setIcon') Object.assign(scope, { receiptsFor: [ICON_IMAGE_SLOT], tables: ['products'].slice(name === 'drawingInfo.icons' ? 1 : 0) }); // 올린 아이콘 이미지만
       if (name === 'auditLogs.list') scope.auditLogs = true; // 수정 로그 화면
       if (name === 'auditLogs.undo') scope.auditLogId = Number(args[0]) || -1; // 되돌리기: 그 기록 하나 (+ 이미 되돌렸는지)
       if (SLIM_CALLS.has(name) && readOnlyCall) scope.slimContracts = true; // 목록: 긴 글·변경이력은 읽지 않음
