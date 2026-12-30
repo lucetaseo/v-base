@@ -99,7 +99,7 @@
 스위치 목록 원본: `constants.js` 의 `FEATURES` (세부 기능은 `parent: '큰 기능'` — `hasFeature` 가 큰 기능이 꺼지면 false, 세부 기본은 켜짐) / 운영자 켜고 끄기 화면: `pages/AccountManagement.jsx` 의 `FeatureSwitches`
 
 ## 3. 새 기능 체크리스트 (고칠 곳이 정해져 있음)
-1. `constants.js` `FEATURES` 에 한 줄 (`on: false` = 업체 전용). 큰 기능 안의 작은 기능이면 `parent: '<큰 기능 키>', on: true` 로 세부 스위치 (운영자 화면에 큰 기능 아래 들여 보임)
+1. `constants.js` `FEATURES` 에 한 줄 — **켜진 상태로 넣기**: 모든 업체용 `on: true`, 아르떼용 `on: false, onFor: ['arte']` (아르떼만 자동으로 켜짐). 큰 기능이 꺼져 있으면 세부 기능도 꺼지니, 꼭 보여야 하면 꺼진 큰 기능 밑에 넣지 않기. 큰 기능 안의 작은 기능이면 `parent: '<큰 기능 키>', on: true` 로 세부 스위치 (운영자 화면에 큰 기능 아래 들여 보임)
 2. 업무 로직 `api/<영역>.js` — 함수 첫 줄에 `authorize('<권한>')` + `requireFeature(db, user, '<키>')`, 끝에 `saveDb(db)`
 3. 새 권한이면 `auth/permissions.js` `PERMISSIONS` 에 한 줄
 4. `server/handler.js`
