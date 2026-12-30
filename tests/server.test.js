@@ -2855,6 +2855,41 @@ test('도면 모두 보이기 (drawingShowAll): 확정·기사 도면 기능 없
   }
 });
 
+test('아르떼 예전 기능 한 번 켜기 (featureOnce): 꺼짐으로 저장된 것도 켬, 뺀 기능·다른 업체는 그대로, 두 번째부터는 운영자가 끈 것 유지', async () => {
+  const { turnOnOnce, ONCE_FEATURES, ONCE_KEY } = await import('../server/featureOnce.js');
+  const { hasFeature, FEATURES } = await import('../frontend/src/constants.js');
+  for (const k of ONCE_FEATURES) assert.ok(FEATURES.some((f) => f.key === k), `${k}: 있는 기능`);
+  for (const k of ['easyLogin', 'customerLinkExpiry', 'customerLinkOnly', 'photoDriveClean']) assert.ok(!ONCE_FEATURES.includes(k), `${k}: 뺌`);
+  const db = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await db.connect();
+  const read = async (code) => (await db.query(`SELECT data FROM companies WHERE data->>'code' = $1`, [code])).rows[0].data;
+  const id = 990001;
+  const rename = (from, to) => db.query(`UPDATE companies SET data = jsonb_set(data, '{code}', to_jsonb($2::text)) WHERE data->>'code' = $1`, [from, to]);
+  await rename('arte', 'arte-hold'); // 앞 시험이 만든 아르떼는 잠시 비켜 둠
+  try {
+    assert.equal(await turnOnOnce(db), false, '아르떼가 없으면 아무것도 안 함');
+    const goodBefore = await read('thegood');
+    const saved = { engineerSettle: false, settleInContract: false, easyLogin: false, customerLinkExpiry: false, estimate: false };
+    await db.query('INSERT INTO companies (id, company_id, data) VALUES ($1, NULL, $2)', [id, JSON.stringify({ id, code: 'arte', name: '시험아르떼', brands: ['가'], features: saved })]);
+    assert.equal(await turnOnOnce(db), true);
+    const co = await read('arte');
+    assert.equal(co.name, '시험아르떼');
+    for (const k of ONCE_FEATURES) assert.equal(hasFeature(co, k), true, `${k}: 켜짐`);
+    assert.deepEqual(['easyLogin', 'customerLinkExpiry', 'estimate'].map((k) => co.features[k]), [false, false, false], '나머지는 그대로');
+    assert.deepEqual(await read('thegood'), goodBefore, '다른 업체는 그대로');
+    assert.deepEqual((await db.query('SELECT value FROM meta WHERE key = $1', [ONCE_KEY])).rows[0].value.before, saved, '바꾸기 전 값 보관');
+    // 운영자가 다시 끈 뒤에는 켜지 않음
+    await db.query(`UPDATE companies SET data = jsonb_set(data, '{features,engineerSettle}', 'false') WHERE id = $1`, [id]);
+    assert.equal(await turnOnOnce(db), false);
+    assert.equal((await read('arte')).features.engineerSettle, false);
+  } finally {
+    await db.query('DELETE FROM companies WHERE id = $1', [id]);
+    await db.query('DELETE FROM meta WHERE key = $1', [ONCE_KEY]);
+    await rename('arte-hold', 'arte');
+    await db.end();
+  }
+});
+
 test('고객 문서 내려받기 (customerDocs): 사무실이 고른 문서만 고객에게, 파일 올리기·지우기, 거래명세서 자료, 다른 고객 불가, 기능 스위치', async () => {
   const admin = client();
   await admin.ok('auth', 'login', 'admin', 'admin1234');

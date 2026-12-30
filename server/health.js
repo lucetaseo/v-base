@@ -1,6 +1,7 @@
 // 서버 연결 점검: 브라우저로 https://(사이트주소)/api/rpc 를 열면 표시됩니다.
 //   비밀값 자체는 절대 보여주지 않고, "있음/없음"과 연결 결과만 알려줍니다.
 import { getPool } from './pg.js';
+import { ONCE_KEY } from './featureOnce.js';
 
 // 환경변수가 설정됐는지
 const has = (k) => !!String(process.env[k] || '').trim();
@@ -67,6 +68,8 @@ export async function healthReport() {
       else {
         const { rows } = await client.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE data->>'role' = 'SUPER')::int AS s FROM users`);
         report.계정 = `전체 ${rows[0].n}개 (운영자 ${rows[0].s}개)`;
+        const once = await client.query('SELECT 1 FROM meta WHERE key = $1', [ONCE_KEY]);
+        report.예전기능켜기 = once.rows.length ? '완료' : '아직 (첫 화면 요청 때 자동 실행)';
       }
     } finally {
       client.release();
