@@ -6,7 +6,8 @@
 //     저장은 계약 [저장] 때 (계약 등록·수정 화면)
 import React, { useEffect, useState } from 'react';
 import { products as productsApi } from '../api/index.js';
-import { ICONS, NOT_PRICED, guessIcon } from './DrawingEditor.jsx'; // NOT_PRICED: 스위치·콘센트 — 기본으로 체크 안 함
+import { guessIcon } from '../utils/drawingGuess.js';
+import { ICONS, NOT_PRICED } from './DrawingEditor.jsx'; // NOT_PRICED: 스위치·콘센트 — 기본으로 체크 안 함
 
 export default function DrawingQuote({ lines, icons, onApply, onClose }) {
   const [products, setProducts] = useState(null);
@@ -29,7 +30,7 @@ export default function DrawingQuote({ lines, icons, onApply, onClose }) {
         const byType = {};
         icons.filter((ic) => !Number.isInteger(ic.line)).forEach((ic) => (byType[ic.type] = (byType[ic.type] || 0) + 1));
         const addRows = Object.entries(byType).map(([type, count]) => {
-          const p = live.find((x) => x.drawingIcon === type) || live.find((x) => guessIcon(x.name) === type);
+          const p = live.find((x) => x.drawingIcon === type) || live.find((x) => guessIcon(x.name, x.detail) === type);
           return { key: `a${type}`, mode: 'add', type, count, productId: p ? String(p.id) : '', on: !!p && !NOT_PRICED.includes(type) };
         });
         setRows([...qtyRows.map((r) => ({ ...r, on: r.to > 0 })), ...addRows]);

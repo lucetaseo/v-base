@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
-import { DrawingIcon, ICONS, guessIcon } from '../../components/DrawingEditor.jsx';
+import { DrawingIcon, ICONS, pickTypes } from '../../components/DrawingEditor.jsx';
+import { guessIcon } from '../../utils/drawingGuess.js';
 import { currentHasFeature, currentWorkCategories, PRODUCT_KINDS, teamColor, exampleText, scheduleSettingsOf } from '../../constants.js';
 import { formatPhone, won } from '../../utils/format.js';
 import Pagination from '../../components/Pagination.jsx';
@@ -495,7 +496,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
         ...(currentHasFeature('drawingIconColors')
-          ? [{ key: 'drawingIcon', label: '아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
+          ? [{ key: 'drawingIcon', label: '아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name, r.detail)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
           : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
@@ -516,7 +517,7 @@ export function ProductSettings({ path = '' }) {
                 key: 'drawingIcon',
                 label: '도면 아이콘',
                 type: 'select',
-                options: [{ value: '', label: '자동 (상품명으로 짐작)' }, ...Object.entries(ICONS).map(([value, v]) => ({ value, label: v.label }))],
+                options: [{ value: '', label: currentHasFeature('drawingIconSmart') ? '자동 (상품 분류·이름으로 짐작)' : '자동 (상품명으로 짐작)' }, ...pickTypes().map((value) => ({ value, label: ICONS[value].label }))],
                 help: '시공 도면에서 이 상품을 [계약 품목] 버튼으로 놓을 때 쓰는 아이콘입니다.',
               },
               {
@@ -525,7 +526,7 @@ export function ProductSettings({ path = '' }) {
                 type: 'custom',
                 render: (form, setField) => (
                   <span className="team-color-field">
-                    <input type="color" value={form.drawingColor || ICONS[form.drawingIcon || guessIcon(form.name)]?.color || '#94a3b8'} onChange={(e) => setField('drawingColor', e.target.value)} />
+                    <input type="color" value={form.drawingColor || ICONS[form.drawingIcon || guessIcon(form.name, form.detail)]?.color || '#94a3b8'} onChange={(e) => setField('drawingColor', e.target.value)} />
                     {['#ef4444', '#2563eb', '#16a34a', '#9333ea'].map((c) => (
                       <button key={c} type="button" className="team-color-swatch" style={{ background: c }} onClick={() => setField('drawingColor', c)} title={c === '#ef4444' ? '빨강 (예: 세트 상품)' : '색'} />
                     ))}

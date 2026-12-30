@@ -1,6 +1,7 @@
 // 계약서 안의 시공 도면 묶음
 import React, { useEffect, useState } from 'react';
 import { DrawingView } from './DrawingEditor.jsx';
+import { iconImages, setIconImages } from '../utils/drawingSymbols.js';
 
 // 계약서에 함께 넣는 시공 도면 (기능 drawings + drawingsInContract)
 //   load(): [{ contractId, category, lines, drawings: [{ id, name, image, w, h, icons, shapes }] }] 를 돌려주는 함수
@@ -11,7 +12,12 @@ export default function ContractDrawings({ load }) {
   useEffect(() => {
     let alive = true;
     load().then(
-      (g) => alive && setGroups(g || []),
+      (g) => {
+        if (!alive) return;
+        const own = Object.assign({}, ...(g || []).map((x) => x.iconImages)); // 서명 화면: 업체가 올린 아이콘 이미지 (기능 drawingIconImage)
+        if (Object.keys(own).length) setIconImages({ ...iconImages(), ...own });
+        setGroups(g || []);
+      },
       () => alive && setGroups([]),
     );
     return () => {

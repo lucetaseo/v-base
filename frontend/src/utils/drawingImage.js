@@ -3,7 +3,7 @@
 //   opts (도면 2단계 drawingPlus — 사무실 편집 화면 [🖼 수량표 붙은 그림 받기]):
 //     layers: 보기 층 { icons, circuits, shapes, dims } · circuits: 회로 선 그리기 · sheet: { lines } 도면 아래 수량표
 import { ICONS } from '../components/DrawingEditor.jsx';
-import { drawSymbol, symbolsOn } from './drawingSymbols.js';
+import { drawSymbol, iconImages, symbolsOn } from './drawingSymbols.js';
 import { ALL_LAYERS, circuitPaths, dimLabel, mmPerPx, shapesInLayers } from './drawingPlus.js';
 
 // 그림 불러오기
@@ -23,6 +23,10 @@ export async function drawingToBlob(d, opts = {}) {
   const img = await loadImage(d.image);
   const w = img.naturalWidth || d.w || 1000;
   const h = img.naturalHeight || d.h || 700;
+  // 업체가 올린 아이콘 이미지 (기능 drawingIconImage) — 못 불러오면 원래 아이콘으로
+  const own = {};
+  const kinds = [...new Set((d.icons || []).map((ic) => ic.type))].filter((t) => iconImages()[t]);
+  await Promise.all(kinds.map((t) => loadImage(iconImages()[t]).then((im) => (own[t] = im)).catch(() => {})));
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -132,14 +136,17 @@ export async function drawingToBlob(d, opts = {}) {
     const cx = 0;
     const cy = 0;
     const half = t.wide ? r * 1.7 : r;
-    ctx.beginPath();
-    if (t.wide) ctx.roundRect(cx - half, cy - r * 0.8, half * 2, r * 1.6, r * 0.4);
-    else ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = t.color;
-    ctx.fill();
-    ctx.lineWidth = Math.max(2, r * 0.15);
-    ctx.strokeStyle = '#fff';
-    ctx.stroke();
+    // 글자 아이콘일 때만 색 바탕 (제품 모양 그림은 바탕 없이)
+    if (!symbolsOn() && !own[ic.type]) {
+      ctx.beginPath();
+      if (t.wide) ctx.roundRect(cx - half, cy - r * 0.8, half * 2, r * 1.6, r * 0.4);
+      else ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = t.color;
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, r * 0.15);
+      ctx.strokeStyle = '#fff';
+      ctx.stroke();
+    }
     if (cColor[ic.circuit]) {
       // 회로 색 테두리
       ctx.beginPath();
@@ -149,7 +156,7 @@ export async function drawingToBlob(d, opts = {}) {
       ctx.strokeStyle = cColor[ic.circuit];
       ctx.stroke();
     }
-    if (symbolsOn()) drawSymbol(ctx, ic.type, t.wide, cx, cy, r * 1.35);
+    if (own[ic.type] || symbolsOn()) drawSymbol(ctx, ic.type, t.wide, cx, cy, r * 2.1, '', own[ic.type]);
     else {
       ctx.fillStyle = '#fff';
       ctx.font = `bold ${r * (t.short.length > 2 ? 0.6 : 0.8)}px sans-serif`;
@@ -161,12 +168,12 @@ export async function drawingToBlob(d, opts = {}) {
     ctx.textAlign = 'start';
   }
 
-  const out = opts.sheet ? addSheet(canvas, d, opts.sheet.lines || [], paths, layers) : canvas;
+  const out = opts.sheet ? addSheet(canvas, d, opts.sheet.lines || [], paths, layers, own) : canvas;
   return new Promise((ok, fail) => out.toBlob((b) => (b ? ok(b) : fail(new Error('그림 파일을 만들지 못했습니다.'))), 'image/png'));
 }
 
 // 도면 그림 아래에 수량표(범례 · 제품별 수량 · 회로)를 붙인 새 그림
-function addSheet(src, d, lines, paths, layers) {
+function addSheet(src, d, lines, paths, layers, own) {
   const w = src.width;
   const fs = Math.max(14, Math.round(w * 0.014)); // 글자 크기
   const pad = fs;
@@ -207,13 +214,15 @@ function addSheet(src, d, lines, paths, layers) {
     const x = pad + Math.floor(i / perCol) * colW;
     const y = src.height + pad + (i % perCol) * rowH + rowH / 2;
     let tx = x;
-    if (r.dot) {
+    if (r.type && (own[r.type] || symbolsOn())) {
+      drawSymbol(ctx, r.type, ICONS[r.type].wide, x + fs * 0.6, y, fs * (ICONS[r.type].wide ? 0.95 : 1.35), '', own[r.type]);
+      tx = x + fs * 1.6;
+    } else if (r.dot) {
       ctx.beginPath();
       ctx.arc(x + fs * 0.6, y, fs * 0.6, 0, Math.PI * 2);
       ctx.fillStyle = r.dot;
       ctx.fill();
-      if (r.type && symbolsOn()) drawSymbol(ctx, r.type, ICONS[r.type].wide, x + fs * 0.6, y, fs * (ICONS[r.type].wide ? 0.62 : 0.85));
-      else if (r.short) {
+      if (r.short) {
         ctx.fillStyle = '#fff';
         ctx.font = `bold ${fs * (r.short.length > 2 ? 0.42 : 0.55)}px sans-serif`;
         ctx.textAlign = 'center';

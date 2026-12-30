@@ -9,7 +9,9 @@ import DrawingQuote from './DrawingQuote.jsx';
 import DrawingInfoCard from './DrawingInfoCard.jsx';
 import { ALL_LAYERS, circuitColors, circuitPaths, dimLabel, fmtMm, mmPerPx, pxLen, shapeLen, shapesInLayers } from '../utils/drawingPlus.js';
 import { downloadDrawing } from '../utils/drawingImage.js';
-import { SYMBOLS, symbolsOn } from '../utils/drawingSymbols.js';
+import { symbolParts, symbolsOn } from '../utils/drawingSymbols.js';
+import { useIconImage } from '../utils/iconImages.js';
+import { NEW_ICONS, guessIcon } from '../utils/drawingGuess.js';
 
 // 시공 도면 (계약 상세 > 시공관리, 기능 drawings) — 아르떼(조명)
 //   공간별 도면(거실·안방·베란다 …) 위에 조명 아이콘을 놓고(누르기) · 옮기고(끌기) · 지우기, 확대·축소, 범례, 계약 상품 줄과 연결
@@ -40,10 +42,14 @@ export const ICONS = {
   sensor: { label: '센서등', short: '센서', color: '#14b8a6' },
   switch: { label: '스위치', short: 'S', color: '#334155' },
   outlet: { label: '콘센트', short: '콘', color: '#475569' },
+  ceiling: { label: '직부등(거실·방등)', short: '직부', color: '#2563eb' },
+  panel: { label: '엣지등(평판)', short: '엣지', color: '#65a30d' },
   etc: { label: '기타', short: '?', color: '#94a3b8' },
 };
 // 아이콘 종류 이름 목록
 const TYPES = Object.keys(ICONS);
+// 새로 고를 수 있는 종류 (직부등·엣지등은 기능 drawingIconSmart 를 켠 업체만 — 이미 놓은 것은 꺼도 그대로 보임)
+export const pickTypes = (keep) => TYPES.filter((t) => !NEW_ICONS.includes(t) || t === keep || currentHasFeature('drawingIconSmart'));
 
 // 도형·선·글자 (api/drawings.js SHAPE_KINDS·SHAPE_COLORS 와 같게)
 export const SHAPES = {
@@ -74,11 +80,11 @@ const isPresetTool = (t) => typeof t === 'string' && t.startsWith('preset:');
 const isIconTool = (t) => !!t && !isShapeTool(t) && !isPresetTool(t);
 
 // 조명 모양 그림 (기능 drawingSymbols)
-function IconSymbol({ type, wide }) {
+function IconSymbol({ type, wide, color }) {
   return (
-    <svg className="dwg-symbol" viewBox={wide ? '0 0 36 24' : '0 0 24 24'} aria-hidden="true" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      {(SYMBOLS[type] || SYMBOLS.etc).map((s, i) => (
-        <path key={i} d={s.d} {...(s.fill ? { fill: '#fff', stroke: 'none' } : s.w ? { strokeWidth: s.w } : {})} />
+    <svg className="dwg-symbol" viewBox={wide ? '-1 -1 38 26' : '-1 -1 26 26'} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+      {symbolParts(type, color).map((s, i) => (
+        <path key={i} d={s.d} fill={s.f || 'none'} stroke={s.s || 'none'} strokeWidth={s.w} />
       ))}
     </svg>
   );
@@ -90,12 +96,15 @@ function IconSymbol({ type, wide }) {
 export function DrawingIcon({ type, selected, title, onPointerDown, onClick, style, className = '', onPointerEnter, onPointerLeave, rot = 0, scale = 1, onContextMenu }) {
   const ic = ICONS[type] || ICONS.etc;
   const sc = Number(scale) > 0 && Number(scale) !== 1 ? Number(scale) : 1;
+  const own = useIconImage(type); // 업체가 올린 이미지 (기능 drawingIconImage)
+  const pic = !!own || symbolsOn(); // 제품 모양 그림 (바탕 동그라미 없이 — 정한 색은 그림의 주된 색으로)
+  const { background: ownColor, ...rest } = style || {};
   const turn = (rot || sc !== 1) && !(style && 'transform' in style) ? { transform: `translate(-50%, -50%)${rot ? ` rotate(${rot}deg)` : ''}${sc !== 1 ? ` scale(${sc})` : ''}` } : {};
   return (
     <button
       type="button"
-      className={`dwg-icon ${ic.wide ? 'wide' : ''} ${selected ? 'selected' : ''} ${className}`}
-      style={{ background: ic.color, ...style, ...turn }}
+      className={`dwg-icon ${pic ? 'pic' : ''} ${ic.wide ? 'wide' : ''} ${selected ? 'selected' : ''} ${className}`}
+      style={pic ? { ...rest, ...(own && ownColor ? { boxShadow: `0 0 0 2px ${ownColor}` } : {}), ...turn } : { background: ic.color, ...style, ...turn }}
       title={title === false ? undefined : title || ic.label}
       onPointerDown={onPointerDown}
       onClick={onClick}
@@ -103,28 +112,13 @@ export function DrawingIcon({ type, selected, title, onPointerDown, onClick, sty
       onPointerLeave={onPointerLeave}
       onContextMenu={onContextMenu}
     >
-      {symbolsOn() ? <IconSymbol type={type} wide={ic.wide} /> : ic.short}
+      {own ? <img className="dwg-symbol dwg-own" src={own} alt="" draggable={false} /> : pic ? <IconSymbol type={type} wide={ic.wide} color={ownColor} /> : ic.short}
     </button>
   );
 }
 
 // 계약 품목 줄 이름 (수량이 2개 이상이면 함께)
 const lineLabel = (lines, i) => (i === null || i === undefined || !lines[i] ? '' : `${lines[i].name}${lines[i].qty > 1 ? ` (계약 ${lines[i].qty}개)` : ''}`);
-// 품목 이름으로 아이콘 종류 짐작 (상품관리에서 '도면 아이콘'을 정하지 않은 품목)
-const GUESS = [
-  [/실링팬|팬/, 'ceilingfan'],
-  [/다운라이트|다운/, 'downlight'],
-  [/매입|우물/, 'recessed'],
-  [/펜던트|식탁등/, 'pendant'],
-  [/간접|라인조명|LED바|T5/i, 'indirect'],
-  [/레일|트랙/, 'track'],
-  [/벽등|브라켓/, 'wall'],
-  [/스포트|스팟/, 'spot'],
-  [/센서/, 'sensor'],
-  [/스위치/, 'switch'],
-  [/콘센트/, 'outlet'],
-];
-export const guessIcon = (name) => GUESS.find(([re]) => re.test(String(name || '')))?.[1] || 'etc';
 // 품목에 정한 색 (상품관리 세트 색)
 const lineColor = (lines, i) => (i === null || i === undefined ? '' : lines[i]?.drawingColor || '');
 const colorStyle = (c) => (c ? { background: c } : {});
@@ -159,7 +153,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
   const lines = helper
     ? rawLines.map((l) => {
         const p = colorOn ? prodMap?.get(Number(l.productId)) : null;
-        return { ...l, drawingIcon: (colorOn && l.drawingIcon) || p?.drawingIcon || guessIcon(l.name), drawingColor: colorOn ? l.drawingColor || p?.drawingColor || '' : '' };
+        return { ...l, drawingIcon: (colorOn && l.drawingIcon) || p?.drawingIcon || guessIcon(l.name, p?.detail || l.detail), drawingColor: colorOn ? l.drawingColor || p?.drawingColor || '' : '' };
       })
     : rawLines;
   const [showAllIcons, setShowAllIcons] = useState(!palOn || !rawLines.length);
@@ -1648,7 +1642,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
         </button>
       )}
       {showAllIcons &&
-        TYPES.map((t) => (
+        pickTypes().map((t) => (
           <button
             key={t}
             type="button"
@@ -1671,7 +1665,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       <ItemPicker
         lines={lines}
         placed={placed}
-        icons={TYPES}
+        icons={pickTypes()}
         iconsMeta={ICONS}
         tool={tool}
         toolLine={toolLine}
@@ -2142,7 +2136,7 @@ export default forwardRef(function DrawingEditor({ api, lines: rawLines = [], ca
       {canEdit ? (
         <>
           <select className="input-text" value={selected.type} onChange={(e) => setSelected({ type: e.target.value })}>
-            {TYPES.map((t) => (
+            {pickTypes(selected.type).map((t) => (
               <option key={t} value={t}>{ICONS[t].label}</option>
             ))}
           </select>

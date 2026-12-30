@@ -17,7 +17,7 @@ const DEFAULT_PART = 1000;
 const SECRET_KEY = /^(password|passwordHash|pin|pinHash)$|secret|apikey|api_key|senderkey|token|signature/i;
 
 // 전체 자료에 함께 넣는 설명용 사진 종류 → 폴더 이름 (고객 사진·영수증·계약서 사진은 아님)
-export const BACKUP_PHOTO_KINDS = { productPhoto: '상품 사진', drawingInfoPhoto: '도면 아이콘 예시', cannedImage: '상담 문구 그림', aptPlan: '아파트 타입 기본 도면' };
+export const BACKUP_PHOTO_KINDS = { productPhoto: '상품 사진', drawingInfoPhoto: '도면 아이콘 예시', iconImage: '도면 아이콘 이미지', cannedImage: '상담 문구 그림', aptPlan: '아파트 타입 기본 도면' };
 const PHOTO_BYTES = 3 * 1024 * 1024; // 한 번에 보내는 크기 (서버 응답 한도 약 4.5MB)
 
 // 비밀값 빼기 (모든 깊이)
@@ -81,7 +81,7 @@ export const backup = {
     const company = db.companies.find((c) => c.id === user.companyId);
     const nameOf = (r) => {
       if (r.kind === 'productPhoto') return db.products.find((p) => p.id === r.productId)?.name;
-      if (r.kind === 'drawingInfoPhoto') return company?.drawingInfo?.[r.infoType]?.label || r.infoType;
+      if (r.kind === 'drawingInfoPhoto' || r.kind === 'iconImage') return company?.drawingInfo?.[r.infoType]?.label || r.infoType;
       if (r.kind === 'cannedImage') return (company?.cannedMessages || []).find((m) => m.id === r.cannedId)?.title;
       return db.apartments.find((a) => a.id === r.apartmentId)?.name;
     };

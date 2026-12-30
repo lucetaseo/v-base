@@ -55,6 +55,9 @@ export function setCurrentCompany(company) {
 // 로그인한 업체의 시공 구분
 // 로그인한 업체 정보가 있는 화면인지 (고객·서명 화면은 없음)
 export const hasCurrentCompany = () => !!currentCompany;
+// 올린 도면 아이콘 이미지 표시 (기능 drawingIconImage): '업체번호|종류:올린때,…' — 바뀌었을 때만 다시 불러오려고
+export const currentIconMarks = () =>
+  currentCompany ? `${currentCompany.id}|${Object.entries(currentCompany.drawingInfo || {}).filter(([, v]) => v?.icon).map(([t, v]) => `${t}:${v.icon}`).join(',')}` : '';
 export const currentCategories = () => companyCategories(currentCompany);
 // ---------------- 조명 업체용 예시 글 · 기본값 ----------------
 // 시공 구분에 '조명'이 있으면 조명 업체로 봄 (아르떼) — 화면의 '예: …' 글과 기본 목록만 달라지고 기능은 같음
@@ -174,6 +177,8 @@ export const FEATURES = [
   { key: 'drawingAlign', parent: 'drawingEasy', label: '맞춤 더하기 (왼쪽·오른쪽·위·아래 맞춤 · 도면 가운데로 · 격자로 고르게 배치 — 여러 개 선택 기능 drawingMulti 와 함께)', on: true },
   { key: 'drawingInfo', parent: 'drawings', label: '도면 아이콘 정보 (설정 › 도면 아이콘 정보에서 아이콘 종류마다 설명·예시 사진 → 사무실·기사·고객 도면에서 아이콘을 누르면 보임)', on: true },
   { key: 'drawingDirect', label: '도면 PPT식 직접 조작 (아이콘 모서리 손잡이로 크기·위 손잡이로 회전(Shift 15°씩) · 사각형·원 네 모서리 · Shift 로 선 45° · 오른쪽 클릭 메뉴 · 앞/뒤 순서 · 크기·각도 숫자 입력 · 단축키)', on: true },
+  { key: 'drawingIconSmart', parent: 'drawings', label: '상품 분류까지 보고 도면 아이콘 고르기 (실링팬·식탁등·스위치 등 — 이름에 종류가 없어도 맞게) + 새 아이콘 직부등·엣지등', on: true },
+  { key: 'drawingIconImage', parent: 'drawingInfo', label: '도면 아이콘 이미지 바꾸기 (설정 › 도면 아이콘 정보에서 종류마다 원하는 이미지를 올리면 사무실·기사·고객 도면에 그 이미지로 보임)', on: true },
   // 사용자 요청: 확인 전에는 켜지 않음 — 그래서 모든 업체 기본 꺼짐
   { key: 'drawingSymbols', parent: 'drawings', label: "도면 아이콘을 조명 모양 그림으로 ('DL'·'팬' 글자 대신 — 사무실·기사·고객 도면, 계약서, 내려받는 그림 모두)", on: false },
   { key: 'drawingNotice', parent: 'drawings', label: '도면 보임 안내 (계약 상세 시공 도면 위에 고객·기사에게 보이는지, 안 보이면 까닭을 표시)', on: true },

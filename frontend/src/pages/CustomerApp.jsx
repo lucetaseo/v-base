@@ -10,7 +10,7 @@ import DrawingEditor from '../components/DrawingEditor.jsx';
 import StatementModal from '../components/StatementModal.jsx';
 import WorkConfirm from '../components/WorkConfirm.jsx';
 import { downloadDrawing } from '../utils/drawingImage.js';
-import { setViewerSymbols } from '../utils/drawingSymbols.js';
+import { iconImages, setIconImages, setViewerSymbols } from '../utils/drawingSymbols.js';
 import { compressImage } from '../utils/image.js';
 import BrandMark from '../components/BrandMark.jsx';
 import ProductCard from '../components/ProductCard.jsx';
@@ -457,7 +457,9 @@ function CustDocs({ contractId, count }) {
     if (!open && !data) {
       try {
         setError('');
-        setData(await customerApp.documents(contractId));
+        const got = await customerApp.documents(contractId);
+        setIconImages({ ...iconImages(), ...got.iconImages }); // 업체가 올린 아이콘 이미지 (기능 drawingIconImage)
+        setData(got);
       } catch (e) {
         setError(e.message || '문서를 불러오지 못했습니다.');
         return;
@@ -525,7 +527,9 @@ function CustDrawings({ contractId, count }) {
     if (!open && !data) {
       try {
         setError('');
-        setData(await customerApp.drawings(contractId));
+        const got = await customerApp.drawings(contractId);
+        setIconImages({ ...iconImages(), ...got.iconImages }); // 업체가 올린 아이콘 이미지 (기능 drawingIconImage)
+        setData(got);
       } catch (e) {
         setError(e.message || '도면을 불러오지 못했습니다.');
         return;

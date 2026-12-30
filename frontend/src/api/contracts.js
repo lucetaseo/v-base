@@ -13,7 +13,7 @@ import { addContractFile, contractFileList, customerDocsOf, removeContractFile, 
 import { assertAssignable } from './schedule.js';
 import { BIZ_CERT_KIND, TAX_KINDS, cleanTaxInput, setTaxDone, taxField, taxRequestRow, taxRequestView, taxStateOf } from './taxRequests.js';
 import { invalidateNumbers, numberOf } from './numbering.js';
-import { drawingInfoOf, infoPhotoOf } from './drawingInfo.js';
+import { drawingInfoOf, iconImagesOf, infoPhotoOf } from './drawingInfo.js';
 import { can, ROLES, DATA_SCOPES, DEFAULT_MANAGER_PERMISSIONS, isOwnScopeOnly } from '../auth/permissions.js';
 import {
   ASSIGN_TYPES,
@@ -1621,7 +1621,7 @@ export const esign = {
     const list = bundleByToken(db, token);
     const company = db.companies.find((x) => x.id === list[0].companyId);
     if (!hasFeature(company, 'drawings') || !hasFeature(company, 'drawingsInContract')) return [];
-    return list.filter((c) => customerDrawingList(db, c).length).map((c) => drawingGroup(db, c, { forCustomer: true }));
+    return list.filter((c) => customerDrawingList(db, c).length).map((c) => ({ ...drawingGroup(db, c, { forCustomer: true }), iconImages: iconImagesOf(db, company, new Set(customerDrawingList(db, c).flatMap((d) => (d.icons || []).map((ic) => ic.type)))) }));
   },
 
   // 한 링크에 묶인 계약들(줄눈·청소 등)을 한 장의 계약서로
@@ -2103,7 +2103,7 @@ export const customerApp = {
     const infoAll = drawingInfoOf(db.companies.find((x) => x.id === c.companyId));
     const used = new Set(drawings.flatMap((d) => d.icons.map((ic) => ic.type)));
     const info = Object.fromEntries(Object.entries(infoAll).filter(([t, v]) => used.has(t) && (v.desc || v.photo || v.label)).map(([t, v]) => [t, { label: v.label || '', desc: v.desc || '', photo: !!v.photo }]));
-    return { drawings, lines, info };
+    return { drawings, lines, info, iconImages: iconImagesOf(db, db.companies.find((x) => x.id === c.companyId), used) };
   },
 
   // 도면 아이콘 예시 사진 (기능 drawingInfo) — 내 계약의 고객 공개 도면에 그 종류의 아이콘이 있을 때만
@@ -2146,7 +2146,8 @@ export const customerApp = {
       .filter((x) => ids.has(x.id))
       .map(({ id: did, name, image, w, h, icons, shapes }) => ({ id: did, name, image, w, h, shapes: shapes || [], icons: (icons || []).map(({ note, circuit, ...ic }) => ic) })); // eslint-disable-line no-unused-vars
     const lines = (c.lineItems || []).map((l) => ({ name: l.name, qty: l.qty }));
-    return { contract: it.contract, drawings, lines, statement, files: it.fileIds.length ? await contractFileList(c, it.fileIds) : [] };
+    const iconImages = iconImagesOf(db, company, new Set(drawings.flatMap((d) => d.icons.map((ic) => ic.type)))); // 내려받는 그림에도 올린 아이콘으로
+    return { contract: it.contract, drawings, iconImages, lines, statement, files: it.fileIds.length ? await contractFileList(c, it.fileIds) : [] };
   },
 
   // 현금영수증 · 세금계산서 요청 (기능 taxRequest) — photo: 사업자등록증 사진(data URL, 세금계산서는 처음 요청 때 꼭)
