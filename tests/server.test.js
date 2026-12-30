@@ -2855,6 +2855,31 @@ test('도면 모두 보이기 (drawingShowAll): 확정·기사 도면 기능 없
   }
 });
 
+test('도면 아이콘 그림 (drawingSymbols): 모든 업체 기본 꺼짐(아르떼도), 아이콘 종류마다 그림이 있음, 고객·서명 화면에 켜짐 여부를 알려 줌', async () => {
+  const { hasFeature } = await import('../frontend/src/constants.js');
+  const { SYMBOLS } = await import('../frontend/src/utils/drawingSymbols.js');
+  const { ICON_TYPES } = await import('../frontend/src/api/drawings.js');
+  assert.deepEqual(Object.keys(SYMBOLS).sort(), [...ICON_TYPES].sort());
+  assert.deepEqual(['arte', 'thegood'].map((code) => hasFeature({ code }, 'drawingSymbols')), [false, false]);
+  const admin = client();
+  await admin.ok('auth', 'login', 'admin', 'admin1234');
+  const c = await admin.ok('contracts', 'create', { ...base, customerName: '그림고객', customerPhone: '010-6161-3333' });
+  const { token } = await admin.ok('contracts', 'requestSign', c.id);
+  const cust = client();
+  await cust.ok('customerApp', 'login', 'thegood', '그림고객', '01061613333');
+  const sup = client();
+  await sup.ok('auth', 'login', 'super', 'super-test-1234');
+  const good = (await sup.ok('companies', 'list')).find((x) => x.code === 'thegood');
+  const seen = async () => [(await cust.ok('customerApp', 'me')).company.drawingSymbols, (await client().ok('esign', 'getByToken', token)).company.drawingSymbols];
+  try {
+    assert.deepEqual(await seen(), [false, false]);
+    await sup.ok('companies', 'update', good.id, { features: { drawingSymbols: true } });
+    assert.deepEqual(await seen(), [true, true]);
+  } finally {
+    await sup.ok('companies', 'update', good.id, { features: {} });
+  }
+});
+
 test('아르떼 예전 기능 한 번 켜기 (featureOnce): 꺼짐으로 저장된 것도 켬, 뺀 기능·다른 업체는 그대로, 두 번째부터는 운영자가 끈 것 유지', async () => {
   const { turnOnOnce, ONCE_FEATURES, ONCE_KEY } = await import('../server/featureOnce.js');
   const { hasFeature, FEATURES } = await import('../frontend/src/constants.js');

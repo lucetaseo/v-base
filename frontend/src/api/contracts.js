@@ -1656,6 +1656,7 @@ export const esign = {
       contracts: views,
       // 계약 조건은 이 계약 브랜드 것만 (ContractDocument 가 brandTerms 로 계산)
       company: {
+        drawingSymbols: hasFeature(company, 'drawingSymbols'), // 도면 아이콘 그림 (서명 화면은 로그인이 없어 여기서 알려 줌)
         name: company.name,
         ceo: company.ceo,
         bizNo: company.bizNo,
@@ -2047,7 +2048,7 @@ export const customerApp = {
       .map((c) => customerContractView(db, c));
     // 상담 버튼(기능 customerHelp): 고객센터 전화 · 카카오톡 상담 주소 · 상담 시간
     const help = hasFeature(company, 'customerHelp') ? { csPhone: company?.csPhone || '', kakaoUrl: company?.kakaoUrl || '', csHours: company?.csHours || '' } : null;
-    return { company: { name: company?.name || '', code: company?.code || '', help, scheduleText: hasFeature(company, 'customerScheduleText'), logVisits: hasFeature(company, 'customerAccessLog') }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
+    return { company: { name: company?.name || '', code: company?.code || '', help, scheduleText: hasFeature(company, 'customerScheduleText'), logVisits: hasFeature(company, 'customerAccessLog'), drawingSymbols: hasFeature(company, 'drawingSymbols') }, customer: { name: db.contracts.find((c) => ownedBy(c, cust))?.customerName || '' }, contracts: list };
   },
 
   // 고객 링크 접근 기록 (기능 customerAccessLog): 고객 화면이 들어온 뒤 한 번 부름 → 내 계약마다 customerVisits [{ at, via }] (최근 30개)
