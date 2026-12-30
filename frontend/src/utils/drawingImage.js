@@ -1,9 +1,10 @@
 // 시공 도면 → 그림 파일(PNG) 한 장: 도면 그림 위에 도형·선·글자와 조명 아이콘을 그려 넣음
 //   고객 확인 페이지 [📄 문서 내려받기]에서 사용 (화면의 DrawingEditor / ShapeLayer 와 같은 크기 비율)
 //   opts (도면 2단계 drawingPlus — 사무실 편집 화면 [🖼 수량표 붙은 그림 받기]):
+//     lines: 계약 품목 줄 (상품에 정한 색·그 상품만의 아이콘 이미지)
 //     layers: 보기 층 { icons, circuits, shapes, dims } · circuits: 회로 선 그리기 · sheet: { lines } 도면 아래 수량표
 import { ICONS } from '../components/DrawingEditor.jsx';
-import { drawSymbol, iconImages, symbolsOn } from './drawingSymbols.js';
+import { drawSymbol, iconImages, iconKeyOf, symbolsOn } from './drawingSymbols.js';
 import { ALL_LAYERS, circuitPaths, dimLabel, mmPerPx, shapesInLayers } from './drawingPlus.js';
 
 // 그림 불러오기
@@ -25,7 +26,8 @@ export async function drawingToBlob(d, opts = {}) {
   const h = img.naturalHeight || d.h || 700;
   // 업체가 올린 아이콘 이미지 (기능 drawingIconImage) — 못 불러오면 원래 아이콘으로
   const own = {};
-  const kinds = [...new Set((d.icons || []).map((ic) => ic.type))].filter((t) => iconImages()[t]);
+  const lines = opts.lines || opts.sheet?.lines || [];
+  const kinds = [...new Set((d.icons || []).flatMap((ic) => [ic.type, iconKeyOf(lines[ic.line])]))].filter((t) => iconImages()[t]);
   await Promise.all(kinds.map((t) => loadImage(iconImages()[t]).then((im) => (own[t] = im)).catch(() => {})));
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -137,11 +139,19 @@ export async function drawingToBlob(d, opts = {}) {
     const cy = 0;
     const half = t.wide ? r * 1.7 : r;
     // 글자 아이콘일 때만 색 바탕 (제품 모양 그림은 바탕 없이)
-    if (!symbolsOn() && !own[ic.type]) {
+    const color = lines[ic.line]?.drawingColor || ''; // 상품에 정한 색 (세트 = 빨강)
+    const pic = own[iconKeyOf(lines[ic.line])] || own[ic.type];
+    if (pic && color) {
+      // 올린 이미지: 화면처럼 정한 색 테두리로
+      ctx.lineWidth = Math.max(2, r * 0.15);
+      ctx.strokeStyle = color;
+      ctx.strokeRect(cx - r * 1.2, cy - r * 1.2, r * 2.4, r * 2.4);
+    }
+    if (!symbolsOn() && !pic) {
       ctx.beginPath();
       if (t.wide) ctx.roundRect(cx - half, cy - r * 0.8, half * 2, r * 1.6, r * 0.4);
       else ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = t.color;
+      ctx.fillStyle = color || t.color;
       ctx.fill();
       ctx.lineWidth = Math.max(2, r * 0.15);
       ctx.strokeStyle = '#fff';
@@ -156,7 +166,7 @@ export async function drawingToBlob(d, opts = {}) {
       ctx.strokeStyle = cColor[ic.circuit];
       ctx.stroke();
     }
-    if (own[ic.type] || symbolsOn()) drawSymbol(ctx, ic.type, t.wide, cx, cy, r * 2.1, '', own[ic.type]);
+    if (pic || symbolsOn()) drawSymbol(ctx, ic.type, t.wide, cx, cy, r * 2.1, color, pic);
     else {
       ctx.fillStyle = '#fff';
       ctx.font = `bold ${r * (t.short.length > 2 ? 0.6 : 0.8)}px sans-serif`;

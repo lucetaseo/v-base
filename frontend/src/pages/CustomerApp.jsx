@@ -471,7 +471,7 @@ function CustDocs({ contractId, count }) {
   const saveDrawing = async (d) => {
     try {
       setBusy(d.name);
-      await downloadDrawing(d);
+      await downloadDrawing(d, '시공도면', { lines: data.lines });
     } catch (e) {
       setError(e.message);
     } finally {

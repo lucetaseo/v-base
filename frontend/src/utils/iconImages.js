@@ -14,14 +14,14 @@ function load() {
   if (!has) setIconImages({});
   else drawingInfo.icons().then(setIconImages).catch(() => (loadedFor = ''));
 }
-export function useIconImage(type) {
+export function useIconImage(type, key = '') {
   const map = useSyncExternalStore(watchIconImages, iconImages);
   useEffect(load, []);
-  return map[type] || '';
+  return map[key] || map[type] || '';
 }
 
 // 고른 파일 → 아이콘용 작은 그림 (긴 변 160px, 투명 바탕 유지)
-export function iconFileToImage(file) {
+export function iconFileToImage(file, size = 160) {
   return new Promise((ok, fail) => {
     if (!file.type.startsWith('image/')) return fail(new Error('이미지 파일(png·jpg)만 올릴 수 있습니다.'));
     const url = URL.createObjectURL(file);
@@ -29,7 +29,7 @@ export function iconFileToImage(file) {
     img.onload = () => {
       const w0 = img.naturalWidth || 160;
       const h0 = img.naturalHeight || 160;
-      const k = Math.min(1, 160 / Math.max(w0, h0));
+      const k = Math.min(1, size / Math.max(w0, h0));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(w0 * k));
       canvas.height = Math.max(1, Math.round(h0 * k));

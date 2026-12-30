@@ -1,10 +1,13 @@
 // 설정 > 기초코드 화면들 — 기사 · 팀 · 상품 · 아파트 · 일정 설정
 //   공통 틀 MasterPage(목록·검색·등록/수정 창) 위에 화면마다 칸만 다르게
 import React, { useCallback, useEffect, useState } from 'react';
-import { apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
+import { drawingInfo, apartments, engineers, products, scheduleSettings, teams } from '../../api/index.js';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { DrawingIcon, ICONS, pickTypes } from '../../components/DrawingEditor.jsx';
 import { guessIcon } from '../../utils/drawingGuess.js';
+import { iconImages, setIconImages } from '../../utils/drawingSymbols.js';
+import { iconFileToImage, useIconImage } from '../../utils/iconImages.js';
+import ProductIconModal from '../../components/ProductIconModal.jsx';
 import { currentHasFeature, currentWorkCategories, PRODUCT_KINDS, teamColor, exampleText, scheduleSettingsOf } from '../../constants.js';
 import { formatPhone, won } from '../../utils/format.js';
 import Pagination from '../../components/Pagination.jsx';
@@ -471,8 +474,12 @@ export function TeamSettings() {
 export function ProductSettings({ path = '' }) {
   const WORK_CATEGORIES = currentWorkCategories(); // 업체 구분 (운영자가 정한 순서)
   const productInfo = currentHasFeature('drawings') && currentHasFeature('customerDrawings'); // 고객 도면 제품 설명 (사양·사진)
+  const [iconModal, setIconModal] = useState(null); // 아이콘 한 번에 바꾸기 창: 닫은 뒤 목록을 다시 읽을 함수
   return (
+    <>
+    {iconModal && <ProductIconModal onClose={() => setIconModal(null)} onSaved={iconModal.reload} />}
     <MasterPage
+      extraActions={currentHasFeature('productIconBulk') ? (reload) => <button type="button" className="btn-dark-sm" onClick={() => setIconModal({ reload })}>🎨 아이콘 한 번에</button> : undefined}
       title="상품관리"
       formTitle="상품"
       pagePath="/settings/products"
@@ -496,7 +503,7 @@ export function ProductSettings({ path = '' }) {
         { key: 'detail', label: '상세품목', className: 'text-left' },
         { key: 'price', label: '금액', className: 'text-right', render: (r) => won(r.price) },
         ...(currentHasFeature('drawingIconColors')
-          ? [{ key: 'drawingIcon', label: '아이콘', render: (r) => <DrawingIcon type={r.drawingIcon || guessIcon(r.name, r.detail)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
+          ? [{ key: 'drawingIcon', label: '아이콘', render: (r) => <DrawingIcon iconKey={`p${r.id}`} type={r.drawingIcon || guessIcon(r.name, r.detail)} style={{ position: 'static', transform: 'none', pointerEvents: 'none', ...(r.drawingColor ? { background: r.drawingColor } : {}) }} /> }]
           : []),
         ...(currentHasFeature('engineerSettle') ? [{ key: 'contractPrice', label: '도급가', className: 'text-right', render: (r) => (r.contractPrice ? won(r.contractPrice) : <span className="sub-text">미입력</span>) }] : []),
         ...(currentHasFeature('paintContract') ? [{ key: 'warranty', label: '품질보증', render: (r) => r.warranty || '-' }] : []),
@@ -520,6 +527,7 @@ export function ProductSettings({ path = '' }) {
                 options: [{ value: '', label: currentHasFeature('drawingIconSmart') ? '자동 (상품 분류·이름으로 짐작)' : '자동 (상품명으로 짐작)' }, ...pickTypes().map((value) => ({ value, label: ICONS[value].label }))],
                 help: '시공 도면에서 이 상품을 [계약 품목] 버튼으로 놓을 때 쓰는 아이콘입니다.',
               },
+              ...(currentHasFeature('productIconImage') ? [{ key: 'iconImage', label: '이 상품만의 아이콘 이미지', type: 'custom', render: (form) => <ProductIconField id={form.id} />, help: '올리면 도면에서 이 상품 아이콘이 이 이미지로 보입니다 (사무실 · 기사 · 고객). 비우면 위에서 고른 아이콘으로 보입니다.' }] : []),
               {
                 key: 'drawingColor',
                 label: '도면 아이콘 색',
@@ -556,6 +564,50 @@ export function ProductSettings({ path = '' }) {
         { key: 'visible', label: '활성화', type: 'checkbox', checkLabel: '활성화', note: '사용하지 않는 상품은 비활성화 하세요. 비활성화 하시면 계약서 작성 시 상품리스트에 표시되지 않습니다.' },
       ]}
     />
+    </>
+  );
+}
+
+// 이 상품만의 도면 아이콘 이미지 (기능 productIconImage) — 고르면 바로 저장
+function ProductIconField({ id }) {
+  const image = useIconImage('', `p${id}`);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (!id) return <span className="field-note">ⓘ 상품을 먼저 저장한 뒤 [수정]에서 이미지를 올릴 수 있습니다.</span>;
+  const put = async (file) => {
+    try {
+      setBusy(true);
+      setError('');
+      const img = file ? await iconFileToImage(file, 120) : '';
+      await drawingInfo.setIcon(`p${id}`, img);
+      const { [`p${id}`]: _old, ...rest } = iconImages(); // eslint-disable-line no-unused-vars
+      setIconImages(img ? { ...rest, [`p${id}`]: img } : rest);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="inline-fields">
+      {image ? <img src={image} alt="이 상품의 도면 아이콘" style={{ width: 56, height: 56, objectFit: 'contain' }} /> : <span className="sub-text">이미지 없음</span>}
+      <label className="btn-link">
+        {busy ? '올리는 중...' : image ? '이미지 바꾸기' : '+ 이미지 올리기'}
+        <input
+          type="file"
+          accept="image/*"
+          hidden
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) put(f);
+          }}
+        />
+      </label>
+      {image && <button type="button" className="btn-text-danger" disabled={busy} onClick={() => put(null)}>이미지 지우기</button>}
+      {error && <span className="text-red">{error}</span>}
+    </div>
   );
 }
 

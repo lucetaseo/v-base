@@ -28,7 +28,7 @@ export const infoPhotoOf = (db, companyId, type) => (db.paymentReceipts || []).f
 // 업체가 올린 아이콘 이미지 { [종류]: 그림 } (기능 drawingIconImage) — types 를 주면 그 종류만
 export function iconImagesOf(db, company, types = null) {
   if (!company || !hasFeature(company, 'drawings') || !hasFeature(company, 'drawingIconImage')) return {};
-  return Object.fromEntries((db.paymentReceipts || []).filter((r) => r.kind === 'iconImage' && r.companyId === company.id && (!types || types.has(r.infoType))).map((r) => [r.infoType, r.image]));
+  return Object.fromEntries((db.paymentReceipts || []).filter((r) => r.kind === 'iconImage' && r.companyId === company.id && (!types || types.has(r.infoType)) && (r.infoType[0] !== 'p' || !/^p\d+$/.test(r.infoType) || hasFeature(company, 'productIconImage'))).map((r) => [r.infoType, r.image]));
 }
 
 // 업체 계정(직원·기사) + 기능 확인 → { db, user, company }
@@ -66,16 +66,21 @@ export const drawingInfo = {
     return iconImagesOf(db, company);
   },
 
-  // 아이콘 이미지 바꾸기 (image 가 비면 기본 아이콘으로) → 전체 정보. icon: 올린 때 (화면이 다시 불러올지 알려고)
+  // 아이콘 이미지 바꾸기 — type: 아이콘 종류, 또는 'p상품번호' = 그 상품만의 이미지 (기능 productIconImage) (image 가 비면 기본 아이콘으로) → 전체 정보. icon: 올린 때 (화면이 다시 불러올지 알려고)
   async setIcon(type, image) {
     const { db, user, company } = await member(true);
     requireFeature(db, user, 'drawingIconImage');
-    checkType(type);
+    const pid = /^p(\d{1,12})$/.exec(String(type))?.[1];
+    if (pid) {
+      requireFeature(db, user, 'productIconImage');
+      if (!db.products.some((p) => p.id === Number(pid) && p.companyId === company.id)) throw new ApiError('상품을 찾을 수 없습니다.', 'NOT_FOUND');
+    } else checkType(type);
     if (image && (!IMAGE_RE.test(String(image)) || image.length > 300 * 1024)) throw new ApiError('이미지 파일(png·jpg)을 확인해 주세요.');
     db.paymentReceipts = (db.paymentReceipts || []).filter((r) => !(r.kind === 'iconImage' && r.companyId === company.id && r.infoType === type));
     if (image) db.paymentReceipts.push({ id: nextId(db, 'paymentReceipts'), companyId: company.id, contractId: ICON_IMAGE_SLOT, paymentId: null, kind: 'iconImage', infoType: type, image, createdAt: nowIso() });
     const prev = (company.drawingInfo || {})[type] || {};
-    company.drawingInfo = { ...(company.drawingInfo || {}), [type]: { ...prev, icon: image ? nowIso() : '', updatedAt: nowIso() } };
+    const { [type]: _old, ...others } = company.drawingInfo || {}; // eslint-disable-line no-unused-vars
+    company.drawingInfo = pid && !image ? others : { ...others, [type]: { ...prev, icon: image ? nowIso() : '', updatedAt: nowIso() } };
     saveDb(db);
     return company.drawingInfo;
   },

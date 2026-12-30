@@ -24,6 +24,7 @@
 - 도면 아이콘 그림 `drawingSymbols`(기본 꺼짐, `utils/drawingSymbols.js` — 화면 svg 와 내려받는 그림이 같은 선을 씀)
 - 상품 → 도면 아이콘 짐작 `drawingIconSmart`(`utils/drawingGuess.js` `guessIcon(이름, 내용)` — 상품 분류 먼저, 이름 다음 / 직부등 `ceiling`·엣지등 `panel`)
 - 도면 아이콘 이미지 바꾸기 `drawingIconImage`(설정 › 도면 아이콘 정보에서 올림 — `drawingInfo.setIcon`·`icons`, 화면 `utils/iconImages.js`)
+- 상품만의 아이콘 이미지 `productIconImage`(이름 'p상품번호') · 상품 아이콘 한 번에 바꾸기 `productIconBulk`(`products.setIcons`, `components/ProductIconModal.jsx`)
 - `customerDocs.js` 고객 공개 문서(계약별 고를 문서·올린 파일, 고객 내려받기 `customerApp.documents`)
 - `taxRequests.js` 고객 현금영수증·세금계산서 요청(계약 `taxRequest`, [발급 완료] 때 승인번호·금액·발급일 기능 `taxIssueInfo`, 사무실 목록 `components/TaxRequestModal.jsx`) / 고객 링크 30일·링크로만은 `contracts.js` 의 `customerLink`·`linkLogin`
 - `materials.js` 자재 요청 `materials`(사무실·자재 담당, 권한 `material.manage`) + 기사 `engineerApp.materialRequests` 등 — 화면 `pages/MaterialPage.jsx`·`components/MaterialRequests.jsx` / 배송 상태 기능 `materialShipping`(요청 `ship`: 택배사·송장·도착 예정, `engineerApp.materialArrived`) / 특이 자재 달력 `specialMaterials`(기능 `materialCalendar`, `components/SpecialMaterialCalendar.jsx`) / 자재 담당 주소 `/업체/material`(기능 `materialApp`, `pages/MaterialApp.jsx` — 운영자 super 로그인도 기능 `materialAppSuper`: 세션 `materialCo`, `core.js` `superAsMaterial`)
